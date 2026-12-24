@@ -1,0 +1,1 @@
+The advice of `temp-as-param` names a temperature sweep that works on each simulator: `.step temp` on LTspice, and on ngspice `.temp {tc}` with the parameter `tc` varied by `variations`. It offered `.step temp` on ngspice, which stops on `.step`, and a list on `.temp`, which ngspice ignores with a warning and runs at 27 °C.

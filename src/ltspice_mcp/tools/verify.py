@@ -136,7 +136,6 @@ from ltspice_mcp.lib.lint_rules import (
     export_writer,
     finding_rule_id,
     meas_angle_sites,
-    reported_as,
     rule_severity,
     unreadable_card_sites,
     value_suffix_evidence,
@@ -163,6 +162,7 @@ from ltspice_mcp.lib.pointers import remedies, say
 from ltspice_mcp.lib.presenter import SourceStamp, stamp_sources
 from ltspice_mcp.lib.raster import RenderedImage
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
+from ltspice_mcp.lib.rule_ids import rules_named
 from ltspice_mcp.lib.run_preflight import Preflight, Refusal, preflight_deck
 from ltspice_mcp.lib.schematic_scene import (
     WINDOW_ATTRIBUTES,
@@ -1075,6 +1075,45 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                 "render that was skipped. Facts to weigh — none carries a single "
                 "required action."
             ),
+        },
+        "library_files_read": {
+            "type": ["object", "null"],
+            "description": (
+                "preflight: the cards whose bare name was found in LTspice's library or "
+                "its Library Search Path folders and not beside the file holding them, "
+                "as a run's library_file_read observation gives them in its evidence."
+            ),
+            "properties": {
+                "build": {"type": "string", "description": "The LTspice that reads them."},
+                "read": {
+                    "type": "array",
+                    CUT: ITEMS,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "file": {"type": "string", "description": "Holds the card."},
+                            "line": {"type": "integer"},
+                            "reference": {"type": "string", "description": "As written."},
+                            "path": {"type": "string", "description": "The file read."},
+                            "looked": {
+                                "type": "array",
+                                CUT: NEVER,
+                                "items": {"type": "string"},
+                                "description": "The folders looked in, in order.",
+                            },
+                            "others": {
+                                "type": "array",
+                                CUT: NEVER,
+                                "items": {"type": "string"},
+                                "description": "Other files of the name, not read.",
+                            },
+                        },
+                        "required": ["file", "line", "reference", "path", "looked"],
+                    },
+                },
+                "not_searched": {"type": "array", CUT: NEVER, "items": {"type": "string"}},
+            },
+            "required": ["build", "read"],
         },
         "warnings": {
             **WARNINGS_SCHEMA,
@@ -2552,6 +2591,9 @@ class _PreflightOutcome:
     failures: list[dict[str, Any]]
     skipped: str | None = None
     coverage: str | None = None
+    #: The evidence of staging's ``library_file_read`` observation, whose
+    #: sentence is in ``observations``.
+    library_files_read: dict[str, Any] | None = None
 
 
 #: The staging refusals that are faults of the store rather than of the
@@ -2614,19 +2656,20 @@ def _not_repeated(
     findings: list[dict[str, Any]], others: Sequence[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """The lint findings no other check of the call reports: the same fact
-    under the same rule (``lint_rules.reported_as``) at the same file and line."""
+    under an id naming the same rule (``rule_ids.rules_named``) at the same
+    file and line."""
     reported = {
-        (other["rule_id"], other["at"].get("file"), other["at"].get("line")) for other in others
+        (rule, other["at"].get("file"), other["at"].get("line"))
+        for other in others
+        for rule in rules_named(other["rule_id"])
     }
     return [
         finding
         for finding in findings
-        if (
-            reported_as(finding["rule_id"]),
-            finding["at"].get("file"),
-            finding["at"].get("line"),
+        if not any(
+            (rule, finding["at"].get("file"), finding["at"].get("line")) in reported
+            for rule in rules_named(finding["rule_id"])
         )
-        not in reported
     ]
 
 
@@ -2743,7 +2786,14 @@ async def _preflight(
         )
         for found in preflight.findings
     ]
-    return _PreflightOutcome(findings, observations, [], coverage=coverage)
+    library = [one for one in preflight.observations if one["code"] == "library_file_read"]
+    return _PreflightOutcome(
+        findings,
+        observations,
+        [],
+        coverage=coverage,
+        library_files_read=library[0]["evidence"] if library else None,
+    )
 
 
 def _comparison_unverified(comparison: dict[str, Any] | None) -> bool:
@@ -3312,6 +3362,7 @@ async def evaluate_verify_circuit(
             observations.extend(preflight.observations)
             failures.extend(preflight.failures)
             coverage = preflight.coverage
+            data["library_files_read"] = preflight.library_files_read
             if preflight.skipped is not None:
                 skip("preflight", preflight.skipped)
             else:

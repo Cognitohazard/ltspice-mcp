@@ -89,6 +89,9 @@ from ltspice_mcp.lib.result_observations import (
     subcircuit_nodes_not_saved,
 )
 from ltspice_mcp.lib.run_end import (
+    RAW_LEFT_HOLDS_KEY,
+    RAW_LEFT_KEY,
+    raw_left_evidence,
     write_run_end,  # noqa: TID251 - the coordinator records a run it read as produced
 )
 from ltspice_mcp.lib.runner_base import (
@@ -1928,7 +1931,11 @@ class ExperimentRunner(RunnerBase):
                 if reason == OWNER_STOPPED
                 else f"Case stopped because {cause}"
             ),
-            evidence=_with_partial_raw(_stopped_run_evidence(limits, outcome), kept),
+            evidence=await _with_raw_left(
+                execution.job,
+                case,
+                _with_partial_raw(_stopped_run_evidence(limits, outcome), kept),
+            ),
         )
         self._release_slot(execution, case.case_id)
 
@@ -2034,7 +2041,9 @@ class ExperimentRunner(RunnerBase):
                 execution, case, outcome, kept=_keeps_stopped_artifacts(execution.job)
             )
             kept = await self._record_progress_then_remove(execution, case)
-            case.failure_evidence = _with_partial_raw(case.failure_evidence, kept)
+            case.failure_evidence = await _with_raw_left(
+                execution.job, case, _with_partial_raw(case.failure_evidence, kept)
+            )
         finally:
             await self._persist_job(execution)
 
@@ -2121,7 +2130,7 @@ class ExperimentRunner(RunnerBase):
         if kept:
             await self._read_steps(execution, case)
             await self._check_raw_names(execution, case)
-            await self._check_subcircuit_nodes(execution, case)
+            await self._check_subcircuit_nodes(execution, case, outcome.logs)
             await self._check_saves(execution, case)
         return outcome
 
@@ -2225,16 +2234,20 @@ class ExperimentRunner(RunnerBase):
         )
         case.measurement_facts = run_measurement_facts(table, names)
 
-    async def _check_subcircuit_nodes(self, execution: _Execution, case: ExperimentCase) -> None:
+    async def _check_subcircuit_nodes(
+        self, execution: _Execution, case: ExperimentCase, logs: DecodedLog | None
+    ) -> None:
         """Say on ``case`` when its raw holds no node inside the deck's
         subcircuits (``result_observations.subcircuit_nodes_not_saved``), read
-        off the raw's header and the deck as the run's simulator reads it."""
+        off the raw's header, the deck as the run's simulator reads it, and
+        what the run's log says of its ``.save``."""
         if case.raw_file is None:
             return
         found = await asyncio.to_thread(
             _subcircuit_nodes_observation,
             case.raw_file,
             case.staged_deck,
+            _save_refused(logs),
             services.run_producer(execution.job, case),
             run_ngbehavior(self.simulator_class) if is_ngspice(self.simulator_class) else None,
             case.circuit,
@@ -2646,6 +2659,18 @@ def _with_partial_raw(
     return {**(evidence or {}), PARTIAL_RAW_KEY: held}
 
 
+async def _with_raw_left(
+    job: ExperimentJob, case: ExperimentCase, evidence: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """A stopped case's evidence, with the raw its run left where the job
+    keeps one: only a recoverable job does, so no other names a file that was
+    removed."""
+    if not _keeps_stopped_artifacts(job):
+        return evidence
+    named = await asyncio.to_thread(raw_left_evidence, experiment_store.case_raw_path(job, case))
+    return {**(evidence or {}), **named} or None
+
+
 def _stop_bound(execution: _Execution, reason: StopReason) -> tuple[str, dict[str, Any]]:
     """Why the coordinator stopped a case, and the bound behind it as evidence."""
     if reason == "run_timeout":
@@ -2672,9 +2697,16 @@ def _stopped_run_evidence(limits: dict[str, Any], outcome: RunOutcome) -> dict[s
     omitted when the collector fell back to ``execution_failed`` because the
     log named nothing), that cause's own evidence, and the log excerpt. The
     collector's ``error`` text is not kept: it describes a run that ended on
-    its own ("no output generated"), which a killed run did not.
+    its own, which a killed run did not. Nor is what it says the run left
+    (``run_end.RunLeft``): ``partial_progress`` says how far a stopped run got
+    and whether its raw is kept.
     """
-    evidence: dict[str, Any] = {**limits, **(outcome.failure_evidence or {})}
+    read = {
+        key: value
+        for key, value in (outcome.failure_evidence or {}).items()
+        if key not in (RAW_LEFT_KEY, RAW_LEFT_HOLDS_KEY)
+    }
+    evidence: dict[str, Any] = {**limits, **read}
     if outcome.failure_code and outcome.failure_code != "execution_failed":
         evidence["log_failure_code"] = outcome.failure_code
     if outcome.log_excerpt:
@@ -2869,13 +2901,28 @@ def _saves_observation(
     return saves_not_stored(saves, traces, naming_for(producer), circuit=circuit)
 
 
+def _save_refused(logs: DecodedLog | None) -> bool | None:
+    """Whether a run's log says LTspice refused a ``.save`` of its deck
+    (``log_conditions.save_refused``), or None where the log was not read."""
+    if logs is None or "log" in logs.captured.absent:
+        return None
+    found = logs.section("diagnostics")["value"]
+    return None if found is None else found.get("save_refused", False)
+
+
 def _subcircuit_nodes_observation(
-    raw: Path, deck: Path, producer: Producer, ngbehavior: str | None, circuit: str
+    raw: Path,
+    deck: Path,
+    save_refused: bool | None,
+    producer: Producer,
+    ngbehavior: str | None,
+    circuit: str,
 ) -> Observation | None:
     """``subcircuit_nodes_not_saved`` for a run: the traces its raw's header
-    holds, and the deck flattened as ``producer`` reads it, with whether it
-    has a ``.save`` card. None for a run on another family, and where the raw
-    or the deck cannot be read, which other observations report."""
+    holds, and the deck flattened as ``producer`` reads it, with how many
+    ``.save`` cards it and its includes have and whether the run's log refused one. None for a
+    run on another family, and where the raw or the deck cannot be read, which
+    other observations report."""
     from ltspice_mcp.errors import NetlistError
     from ltspice_mcp.lib.hierarchy import SUPPORTED_FAMILIES, SemanticProfile
     from ltspice_mcp.lib.netlist_graph import (
@@ -2884,7 +2931,7 @@ def _subcircuit_nodes_observation(
         parse_netlist_graph,
     )
     from ltspice_mcp.lib.raw_parser import first_plot_traces
-    from ltspice_mcp.lib.spice_lex import SpiceLexError, directive_head
+    from ltspice_mcp.lib.spice_lex import SpiceLexError
 
     if producer.family not in SUPPORTED_FAMILIES:
         return None
@@ -2897,5 +2944,6 @@ def _subcircuit_nodes_observation(
         flat = flatten_graph(graph)
     except (NetlistError, NetlistGraphError, SpiceLexError, OSError, ValueError):
         return None
-    saves = any(directive_head(card) == ".save" for card in graph.directives)
-    return subcircuit_nodes_not_saved(flat, traces, profile.names, saves=saves, circuit=circuit)
+    return subcircuit_nodes_not_saved(
+        flat, traces, profile.names, saves=graph.saves, save_refused=save_refused, circuit=circuit
+    )

@@ -931,14 +931,14 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         cards = lex(_DEFINED_TWICE).cards
         reader = _profile("ltspice", program)
         assert validate_netlist_bias_topology(cards, reader) == []
-        assert subcircuits_not_read(cards, reader) == {"s": 4}
+        assert subcircuits_not_read(cards, reader) == {"s": (4, "several_definitions")}
 
     def test_a_subcircuit_defined_nowhere_is_a_sink_and_is_named(self):
         from ltspice_mcp.lib.spice_validator import subcircuits_not_read
 
         cards = lex("* main\nC1 a 0 1n\nR2 a b 1k\nX1 b mysub\n.op\n.end\n").cards
         assert validate_netlist_bias_topology(cards, LTSPICE_READER) == []
-        assert subcircuits_not_read(cards, LTSPICE_READER) == {"mysub": 4}
+        assert subcircuits_not_read(cards, LTSPICE_READER) == {"mysub": (4, "no_definition")}
 
     def test_a_definition_in_an_include_is_read(self, tmp_path):
         from ltspice_mcp.lib.spice_validator import subcircuits_not_read
@@ -985,7 +985,7 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         found = floating_nets(cards, _profile(family, program), snapshot)
         x1 = text.splitlines().index("X1 b s") + 1
         if kept is None:
-            assert (found.issues, found.not_read) == ([], {"s": x1})
+            assert (found.issues, found.not_read) == ([], {"s": (x1, "several_definitions")})
             return
         takes_the_include = (kept == "last") != include_first
         assert [issue["evidence"] for issue in found.issues] == (
@@ -1102,7 +1102,8 @@ class TestBiasTopologyReadsOnlyWhatItCan:
         )
         found = floating_nets(lex(text).cards, _profile(family, program), snapshots)
         if kept is None:
-            assert (found.issues, found.not_read) == ([], {"s": text.splitlines().index("X1 y s") + 1})
+            x1 = text.splitlines().index("X1 y s") + 1
+            assert (found.issues, found.not_read) == ([], {"s": (x1, "several_definitions")})
             return
         assert found.not_read == {}
         assert [issue["evidence"] for issue in found.issues] == (
@@ -1140,8 +1141,8 @@ class TestBiasTopologyReadsOnlyWhatItCan:
             ".subckt s p\nR1 p q w={a+b\nC9 q 0 1n\n.ends\n.op\n.end\n"
         ).cards
         assert validate_netlist_bias_topology(cards, LTSPICE_READER) == []
-        assert subcircuits_not_read(cards, LTSPICE_READER) == {"s": 4}
-        assert floating_nets(cards, LTSPICE_READER).not_read == {"s": 4}
+        assert subcircuits_not_read(cards, LTSPICE_READER) == {"s": (4, "unreadable_card")}
+        assert floating_nets(cards, LTSPICE_READER).not_read == {"s": (4, "unreadable_card")}
 
 
 class TestIssuesNameTheirNodes:

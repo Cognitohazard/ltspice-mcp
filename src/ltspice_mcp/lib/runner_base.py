@@ -49,10 +49,16 @@ from ltspice_mcp.lib.ngspice_mode import ModeCheck, check_run
 from ltspice_mcp.lib.pdk_native import LAUNCH_POLICY, NativeLaunchPolicy
 from ltspice_mcp.lib.proc_kill import kill_simulator_by_token, simulator_executable_names
 from ltspice_mcp.lib.raw_parser import other_raws
+from ltspice_mcp.lib.run_end import (
+    RunLeft,
+    left_by_run,  # noqa: TID251 - the runner asks it as a run ends
+)
 from ltspice_mcp.lib.simulator import (
     NGSPICE_NO_USER_INIT,
     is_ngspice,
+    raw_extension_for,
     run_ngbehavior,
+    simulator_dialect,
     simulator_family,
 )
 from ltspice_mcp.lib.simulator_build import (
@@ -136,8 +142,8 @@ class RunOutcome(NamedTuple):
     failure_evidence: dict[str, Any] | None = None
     # The end of the log (or the lines around its errors) as a failed run left
     # it, apart from the prose ``error`` wraps it in. A run the coordinator
-    # stopped keeps this, not the error: "no output generated" describes a
-    # run that ended on its own.
+    # stopped keeps this, not the error, which describes a run that ended on
+    # its own.
     log_excerpt: str | None = None
     # The build the run named in its own output (``simulator_build``). Read
     # for every run, stopped ones included: which program ran is a fact about
@@ -526,6 +532,7 @@ def collect_run_outcome(
     requirements: DeckRequirements | None = None,
     exit_code: int | None = None,
     *,
+    left: RunLeft,
     logs: DecodedLog | None,
     logs_error: str | None = None,
     netlist: Path | None = None,
@@ -539,6 +546,8 @@ def collect_run_outcome(
     No log source is reopened here. Exit status and spicelib's caught exception
     remain separate process facts even when capture or section decoding fails.
     The deck may still be read to classify ngspice's sectioned-library failure.
+    ``left`` is what the run left at its results path (``run_end.left_by_run``),
+    which a failure says first and keeps as evidence.
     """
     sim_failed = raw_file in ("", ".") or Path(log_file).suffix == ".fail"
     errors: list[str] = []
@@ -584,10 +593,9 @@ def collect_run_outcome(
             if analyses:
                 return _missing_required_raw_outcome(log_file, context, analyses, has_save)
 
+    error = left.sentence()
     if context is not None:
-        error = f"Simulation failed (no output generated)\n\nLog excerpt:\n{context}"
-    else:
-        error = "Simulation failed (no output generated, log file missing)"
+        error += f"\n\nLog excerpt:\n{context}"
     if failures:
         error += "\nCompletion log facts unavailable: " + "; ".join(failures)
     # The diagnostics above already name the cause; classifying here is what
@@ -598,6 +606,8 @@ def collect_run_outcome(
         if mode is not None:
             code = "ngspice_lib_section"
             evidence = {**(evidence or {}), "ngbehavior": mode}
+    if left_evidence := left.evidence():
+        evidence = {**(evidence or {}), **left_evidence}
     if exit_code not in (None, 0):
         error += f"\nSimulator exit code: {exit_code}"
         # Copy rather than mutate: classify_failure_code's return is typed
@@ -1134,6 +1144,20 @@ class RunnerBase:
             # (``ExperimentRunner``), outside the run's time limit.
             logs: DecodedLog | None = None
             logs_error: str | None = None
+
+            def left() -> RunLeft:
+                # A run that exited with a failure is reported with no raw,
+                # whatever it wrote: the raw is where the runner put it.
+                return left_by_run(
+                    (self.output_folder / run_filename).with_suffix(
+                        raw_extension_for(self.simulator_class)
+                    ),
+                    Path(log_name) if log_name not in ("", ".") else None,
+                    simulator_dialect(self.simulator_class),
+                    logs=logs,
+                    build=version,
+                )
+
             try:
                 # Read here, before the callback: a stopped case's artifacts
                 # are removed once it lands. Both outcomes below carry it.
@@ -1159,6 +1183,7 @@ class RunnerBase:
                         ngbehavior=passed_mode,
                         exit_code=exit_code,
                         simulator_exception=simulator_exception,
+                        left=left(),
                         logs=logs,
                         logs_error=logs_error,
                     )._replace(logs=logs, logs_error=logs_error)
@@ -1174,6 +1199,7 @@ class RunnerBase:
                     raw_name,
                     log_name,
                     requirements,
+                    left=left(),
                     logs=None,
                     logs_error=f"Outcome collection: {type(exc).__name__}: {exc}",
                     exit_code=exit_code,

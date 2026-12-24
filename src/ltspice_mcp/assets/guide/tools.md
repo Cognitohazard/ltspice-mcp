@@ -61,22 +61,28 @@ stopped case's raw is deleted unless the run set
 up to the point where the run stopped, and every read reports a `partial_raw`
 observation.
 
+A run that failed part way can leave the points it reached. Its failure says
+how many and up to where, and names the call that reads them by the file's
+path; no read by the job takes them.
+
 A raw or log you read by its path is read even when the run that wrote it did
 not end: the read then says `run_not_ended` (no `Total elapsed time` line in
 the LTspice log, or a job case whose run was stopped or still runs),
-`run_stopped_on_failure` (LTspice ended an analysis on the quoted line), or
+`run_stopped_on_failure` (the simulator ended an analysis on the quoted line), or
 `run_end_unknown` with the reason it cannot be told. A file of a job's case
 that its job did not count as produced, whose run's end its files do not
 settle, says `case_not_produced`. Each of these but `run_end_unknown` states
 the last axis value the file holds, where the raw was read.
 
-Such a raw is read up to the points its header declares; bytes held after
-them are left unread, and `results_tail_not_read` gives how many, on every
-read, a window or a choice of signals included. An LTspice raw that declares
-no point and holds records (a stopped AC sweep) is refused with
-`raw_count_not_written`; the refusal names the `analyze_results` call that
-reads its log. Read by path with no `dialect`, a raw that declares no point
-and holds bytes is refused until `dialect` names its writer.
+Such a raw is read up to the points its header declares; bytes held after them
+are left unread, and `results_tail_not_read` gives how many, on every read, a
+window or a choice of signals included. An LTspice raw that declares no point
+and holds records (a stopped AC sweep) is refused with `raw_count_not_written`;
+the refusal names the `analyze_results` call that says how its run ended. A text raw of
+any simulator that declares no point and holds values is refused the same way,
+and so is an ngspice raw whose first plot declares none and which holds points.
+Read by path with no `dialect`, a binary raw that declares no point and holds
+bytes is refused until `dialect` names its writer.
 
 ## Finding a recipe, op or check and its fields
 
@@ -116,7 +122,11 @@ calls one of the random functions `rand`, `random`, `gauss`, `agauss`, `unif`,
 does not know is refused the same way. Every
 card of every included library is checked, and a vendor library often fails a
 check. One refusal names the constructs it found, up to twelve, each with its
-file, line and card; fixing those and submitting again lists the rest. On
+file, line and card; fixing those and submitting again lists the rest. When a
+case failed before the server could save its inputs, the refusal is
+`recovery_input_unavailable`: submit the same request without `recoverable`
+(and `simulator_seed`) to see each case's own cause. That runs the other cases
+and uses the `request_id`: give the repaired recoverable request a new one. On
 ngspice, `simulator_seed`, or a deck that fixes its own seed with
 `.options seed=<positive integer>` (a `random` entry with `simulator_draws`
 writes one), allows `agauss`, `gauss`, `aunif`, `unif` and `limit` (guide
@@ -226,8 +236,8 @@ in one `analyze_results` call with the same `sources`.
   is now a different build; submit under a new id to run again. For changed
   arguments, the refusal names the job created under that id, which `jobs`
   reads by its `job_id`. A `skipped` case means lint blocked its deck. Fix the
-  deck, or drop that one rule with `suppress` (the `rule_id` from the finding,
-  such as `"save-meas-coverage"`) rather than setting `lint: "warn"`.
+  deck, or drop that one rule with `suppress` (the `rule_id` of any reply's
+  finding; an unknown id is refused) rather than setting `lint: "warn"`.
   `circuit_checks` lists the run's own checks; they never block, and
   `suppress` drops them too.
 - `jobs`: `{"action": "status", "request_id": "ldo-load-1"}` finds a job whose
@@ -290,8 +300,8 @@ each source holds: give the recipe only the sources that hold it (`sources`).
 Give `title` only to name what the chart shows; never put a job or case id in
 it. To show margins or a step response on the chart, pass the recipe in
 `marks`: `{"key": "pm", "metric": "stability", "signal": "V(loop)"}` marks each
-crossover and phase margin, and a `transient_response` recipe the dip, band and
-settling time. The values are those `analyze_results` returns, in the reply's
+crossover, phase margin and gain margin, and a `transient_response` recipe the
+dip, band and settling time. The values are those `analyze_results` returns, in the reply's
 `marks`; `marks_not_drawn` names what had no value to draw. Leave `palette` at
 `auto` unless the user asks for colours.
 

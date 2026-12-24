@@ -74,7 +74,7 @@ from tests.conftest import (
     resolve_local_ref,
     wait_until,
 )
-from tests.test_completion_logs import captured_completion_facts
+from tests.test_completion_logs import captured_completion_facts, left_beside
 
 
 def test_step_and_all_steps_are_exclusive_on_the_attached_block():
@@ -2391,10 +2391,8 @@ class TestLintModes:
         work_dir: Path,
         monkeypatch: pytest.MonkeyPatch,
     ):
-        """ngspice ignores .step in batch mode and reports no error, so the run
-        comes back complete having swept nothing. The default lint mode has to
-        say so — this is the deck's only warning that the answer is one point,
-        not a curve."""
+        """ngspice has no .step (``tests/test_ngspice_step.py``). The default
+        lint mode says so before the run and names what sweeps instead."""
         from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
         state_with_sim.available_simulators["ngspice"] = NGspiceSimulator
@@ -2882,7 +2880,7 @@ def _failing_simulator(
         self.loop.call_soon_threadsafe(
             callback,
             collect_run_outcome(
-                ".", str(log), logs=captured_completion_facts(log.parent, log), **extra
+                ".", str(log), left=left_beside(log), logs=captured_completion_facts(log.parent, log), **extra
             ),
         )
         return object()
@@ -2920,7 +2918,7 @@ def _per_case_simulator(
             fail = log.with_suffix(".fail")
             fail.write_text(text)
             outcome = collect_run_outcome(
-                ".", str(fail), logs=captured_completion_facts(fail.parent, fail)
+                ".", str(fail), left=left_beside(fail), logs=captured_completion_facts(fail.parent, fail)
             )
         self.loop.call_soon_threadsafe(callback, outcome)
         return object()
@@ -3090,8 +3088,7 @@ class TestFailureChannel:
         whose lint the caller turned off or whose sectioned .lib arrived through
         an include.
         """
-        # The spicelib default; set explicitly because it is process-wide state
-        # another test may have overridden.
+        # The spicelib default, named because the failure depends on it.
         monkeypatch.setattr(NGspiceSimulator, "_compatibility_mode", "kiltpsa")
         state = SessionState.create(config, available={"ngspice": NGspiceSimulator})
         _failing_simulator(

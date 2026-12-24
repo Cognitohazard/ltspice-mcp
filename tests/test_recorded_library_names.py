@@ -28,7 +28,13 @@ from typing import Any
 
 import pytest
 
-from ltspice_mcp.lib.deck_staging import LibraryReader, Located, locate_reference, stage_deck
+from ltspice_mcp.lib.deck_staging import (
+    DeckStagingError,
+    LibraryReader,
+    Located,
+    locate_reference,
+    stage_deck,
+)
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.simulator import LtspiceLibrary, SearchPath, ltspice_library_of
 from ltspice_mcp.lib.simulator_build import Producer
@@ -171,15 +177,15 @@ def _files_loaded(build: str, case_id: str, tree: Tree) -> list[Path]:
     return mapped
 
 
-def _followed(pairs: list[tuple[str, str]]) -> list[Any]:
+def _followed(pairs: list[tuple[str, str]], raises: type[Exception]) -> list[Any]:
     """``pairs`` of a build and a case, with those whose search the server
-    calls not recorded marked as failing, the file the build read as the
-    reason."""
+    calls not recorded marked as failing with ``raises``, the file the build read
+    as the reason."""
     marked = []
     for build, case_id in pairs:
         read = SEARCH_THE_SERVER_CALLS_NOT_RECORDED.get(case_id, {}).get(build)
         reason = f"{build} read {_WHAT_WAS_READ[read]}, and the server refuses" if read else ""
-        marks = pytest.mark.xfail(strict=True, reason=reason) if read else ()
+        marks = pytest.mark.xfail(strict=True, raises=raises, reason=reason) if read else ()
         marked.append(pytest.param(build, case_id, marks=marks))
     return marked
 
@@ -202,7 +208,10 @@ RUN_CASES = [case.case_id for case in rec.CASES.of(BEHAVIOUR) if case.kind == "r
 
 @pytest.mark.parametrize(
     ("build", "case_id"),
-    _followed([pair for pair in rec.per_build(RUN_CASES) if pair not in LIBRARY_READ_FIRST]),
+    _followed(
+        [pair for pair in rec.per_build(RUN_CASES) if pair not in LIBRARY_READ_FIRST],
+        AssertionError,
+    ),
 )
 def test_the_server_names_the_file_each_build_read(build: str, case_id: str, tmp_path: Path):
     tree = _lay_out(build, case_id, tmp_path / "tree")
@@ -308,7 +317,7 @@ STAGED_RUNS = [
 ]
 
 
-@pytest.mark.parametrize(("build", "case_id"), _followed(STAGED_RUNS))
+@pytest.mark.parametrize(("build", "case_id"), _followed(STAGED_RUNS, DeckStagingError))
 def test_the_staged_copies_hold_the_file_each_build_read(build: str, case_id: str, tmp_path: Path):
     """A run reads staged copies whose cards name each other by path, so the
     staged deck reaches the copy of the file the build read, by any reader."""

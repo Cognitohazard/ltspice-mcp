@@ -633,7 +633,11 @@ def _op_runs() -> list[Any]:
                 continue
             if plot.plot_name.lower().startswith("operating point"):
                 reason = NAMES_SELECTED_APART.get((build, case_id))
-                marks = pytest.mark.xfail(strict=True, reason=reason) if reason else ()
+                marks = (
+                    pytest.mark.xfail(strict=True, raises=AssertionError, reason=reason)
+                    if reason
+                    else ()
+                )
                 runs.append(pytest.param(build, case_id, id=f"{build}/{case_id}", marks=marks))
     return runs
 

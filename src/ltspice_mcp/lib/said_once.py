@@ -29,8 +29,9 @@ written to disk, so a new session starts with nothing remembered.
 Never shortened, because they are about this reply's outcome or a short form
 could not tell them apart: failures (their code, message and case ids), run
 rows and their diagnostics and measurement fields, progress, every observation
-whose kind is in :data:`NOT_NOTES_KINDS`, and an observation whose code occurs
-more than once in the reply.
+whose kind is in :data:`NOT_NOTES_KINDS`, and an observation whose code, or a
+row not checked whose circuit, check and reason, occurs more than once in the
+reply.
 """
 
 from __future__ import annotations
@@ -169,8 +170,23 @@ def _observation_key(job_id: str, item: Any, codes: Counter[str]) -> _Key | None
     return (job_id, code, digest(item)) if codes[code] == 1 else None
 
 
-def _not_checked_key(job_id: str, entry: Any) -> _Key | None:
-    return (job_id, NOT_CHECKED_CODE, digest(entry)) if isinstance(entry, dict) else None
+def _short_row(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """What the short form of a row not checked keeps of it."""
+    return {name: entry.get(name) for name in ("circuit", "check", "reason")}
+
+
+def _short_rows(answer: Mapping[str, Any]) -> Counter[str]:
+    return Counter(
+        digest(_short_row(entry)) for entry in _not_checked(answer) if isinstance(entry, dict)
+    )
+
+
+def _not_checked_key(job_id: str, entry: Any, rows: Counter[str]) -> _Key | None:
+    """A row not checked as a note: not one whose short form another row of
+    the reply has too (a ``subcircuit_not_read`` for each cause)."""
+    if not isinstance(entry, dict) or rows[digest(_short_row(entry))] > 1:
+        return None
+    return (job_id, NOT_CHECKED_CODE, digest(entry))
 
 
 def _failure_hint_key(job_id: str, failure: Any) -> _Key | None:
@@ -202,7 +218,8 @@ def _notes(answer: Mapping[str, Any], said: Sequence[PointerUse]) -> list[_Key]:
         keys.extend(
             _observation_key(job_id, item, codes) for item in answer.get("observations") or ()
         )
-        keys.extend(_not_checked_key(job_id, entry) for entry in _not_checked(answer))
+        rows = _short_rows(answer)
+        keys.extend(_not_checked_key(job_id, entry, rows) for entry in _not_checked(answer))
         keys.extend(_failure_hint_key(job_id, failure) for failure in answer.get("failures") or ())
         for field, code in (("lint", LINT_CODE), ("source", SOURCE_CODE)):
             keys.extend(_entry_key(job_id, code, entry) for entry in answer.get(field) or ())
@@ -283,14 +300,12 @@ def apply(answer: dict[str, Any], planned: Plan | None) -> int:
             answer["observations"] = kept
         rows = _not_checked(answer)
         if rows:
+            short_rows = _short_rows(answer)
             shown: list[Any] = []
             for entry in rows:
-                before = said(_not_checked_key(job_id, entry))
+                before = said(_not_checked_key(job_id, entry, short_rows))
                 if before is not None:
-                    entry = {
-                        **{name: entry[name] for name in ("circuit", "check", "reason")},
-                        "said_before": before,
-                    }
+                    entry = {**_short_row(entry), "said_before": before}
                 shown.append(entry)
             answer["circuit_checks"] = {**answer["circuit_checks"], "not_checked": shown}
         failures = answer.get("failures")

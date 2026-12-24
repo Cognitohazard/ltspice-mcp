@@ -281,6 +281,11 @@ _READ_OTHERWISE_EVIDENCE = "the recordings that show the readings: at most five"
 
 _SOURCES_STAMPED = "one per source file the answer was computed from and stamped"
 
+_LIBRARY_FOLDERS = (
+    "one per folder a bare name is looked for in: the card's, the deck's, the build's own "
+    "(deck_staging.BARE_NAME_SEARCH) and those of the Library Search Path setting"
+)
+
 NEVER_BOUNDS: dict[tuple[str, str], str] = {
     **{
         (handler, at): _SOURCES_STAMPED
@@ -512,6 +517,12 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ("verify.handle_verify_circuit", "checks_run"): "one per check verify_circuit has",
     ("verify.handle_verify_circuit", "checks_skipped"): "one per check verify_circuit has",
     ("verify.handle_verify_circuit", "scene.bbox"): "four numbers",
+    # One card's lookup of a library file, the same record as a run's.
+    ("verify.handle_verify_circuit", "library_files_read.read[].looked"): _LIBRARY_FOLDERS,
+    ("verify.handle_verify_circuit", "library_files_read.read[].others"): _LIBRARY_FOLDERS,
+    ("verify.handle_verify_circuit", "library_files_read.not_searched"): (
+        "one sentence per place of LTspice's library that was not searched"
+    ),
     ("analysis.handle_plot_waveform", "window_used"): "two numbers",
     ("analysis.handle_plot_waveform", "ltspice.panes"): (
         "one per panel the call asks for, at most analysis._MAX_PANELS (8)"

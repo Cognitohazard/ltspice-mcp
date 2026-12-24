@@ -1,0 +1,15 @@
+* a run that fails, then the same deck again with the cause removed
+V1 in 0 1
+R1 in out 1k
+C1 out 0 1u
+Vk k 0 1
+B1 x 0 V=sqrt(1m-time*V(k))
+R2 x 0 1k
+.tran 1u 2m
+.control
+run
+alter Vk dc=0
+run
+write
+.endc
+.end

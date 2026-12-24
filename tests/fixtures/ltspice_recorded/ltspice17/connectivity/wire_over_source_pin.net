@@ -1,0 +1,7 @@
+* C:\recording\wire_over_source_pin.asc
+M1 d g w 0 NMOS
+.model NMOS NMOS
+.model PMOS PMOS
+.lib C:\Users\user\Documents\LTspiceXVII\lib\cmp\standard.mos
+.backanno
+.end

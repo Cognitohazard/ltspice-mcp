@@ -87,12 +87,16 @@ async def _routes(
     path: Path | None = None,
     job_id: str | None = None,
     case_id: str | None = None,
+    dialect: str | None = None,
 ) -> dict[str, list[dict[str, Any]] | str]:
     """What each route that reads the file says of it: its observations, or
-    the text of its refusal."""
+    the text of its refusal. ``dialect`` is given with a ``path`` whose file
+    does not name its simulator."""
     if path is not None:
         where: dict[str, Any] = {"path": str(path)}
         source: dict[str, Any] = {"path": str(path), "label": "run"}
+        if dialect is not None:
+            where["dialect"] = source["dialect"] = dialect
     else:
         where = {"job_id": job_id, "case_id": case_id}
         source = {"job_id": job_id, "label": "run", "runs": {"case_ids": [case_id]}}
@@ -118,7 +122,7 @@ async def _routes(
 
     try:
         if path is not None:
-            loaded = await _api(state, "load_raw", str(path))
+            loaded = await _api(state, "load_raw", str(path), dialect=dialect)
         else:
             loaded = await _api(state, "load_raw", job_id=job_id, case_id=case_id)
     except Exception as exc:

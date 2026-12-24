@@ -146,6 +146,27 @@ model = ["lib/connectivity.py"]
 inputs = ["connectivity/same_instance_diagonal.asc"]
 extra = ["connectivity/res.asy", "connectivity/slant.asy"]
 
+[behaviour.transistor-pin-wires]
+summary = "Wires at the pins of the builds' own nmos4 and pmos4: one straight from the bulk to the source of one transistor, one from its drain to its source over its bulk, one that passes over a source or a gate pin, and a whole amplifier whose wires cross."
+model = [
+    "lib/connectivity.py",
+    "lib/nets.py",
+    "lib/schematic_scene.py",
+    "lib/schematic_ops.py",
+    "lib/connectivity.py:nets_by_ltspice",
+]
+# The symbols are the build's own, so no .asy is copied beside a sheet. The
+# bulk and the source of nmos4 and pmos4 are on one vertical line with the
+# drain. two_stage_cascode_ota_drawn is an amplifier that a program drew.
+inputs = [
+    "connectivity/nmos4_bulk_to_source_straight.asc",
+    "connectivity/pmos4_bulk_to_source_straight.asc",
+    "connectivity/nmos4_drain_to_source_over_bulk.asc",
+    "connectivity/wire_over_source_pin.asc",
+    "connectivity/wire_over_gate_pin.asc",
+    "connectivity/two_stage_cascode_ota_drawn.asc",
+]
+
 [behaviour.shared-reference]
 summary = "Whether a build netlists a sheet on which two components share one reference, spelled the same and spelled in another case."
 model = ["lib/schematic_ops.py", "lib/sheet_findings.py"]
@@ -993,7 +1014,7 @@ model = ["lib/raw_header.py", "lib/raw_parser.py", "lib/raw_decode.py", "lib/raw
 
 [behaviour.raw-partial]
 summary = "The raw a run leaves when it is stopped part way: a point count in the header that lags the samples after it, and, on LTspice XVII, samples past the count that go back in time."
-model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py", "lib/raw_header.py", "lib/raw_header.py:readable_points", "lib/result_observations.py", "lib/result_observations.py:results_tail_not_read_observation"]
+model = ["lib/raw_parser.py", "lib/experiment_runner.py", "lib/run_end.py", "lib/log_conditions.py", "lib/raw_header.py", "lib/raw_header.py:readable_points", "lib/result_observations.py", "lib/result_observations.py:results_tail_not_read_observation", "lib/run_end.py:left_by_run"]
 
 [behaviour.results-layout-grid]
 summary = "The cells of the results-layout grid (at the end of this file) that no other recording fills: each analysis stepped over the temperature, a source and a model parameter, and written as text, stepped or not; a frequency or DC sweep of one point, plain and stepped each way; dc, noise and tf under numdgt above 6; each analysis converted to Fast Access; and the .op.raw a transient stepped over the temperature, a source and a model parameter leaves. Each cell is read against its recording on both builds; a build that writes no sound file for a cell says why on it (refused), and a route that reads a recording otherwise says so on its cell (differs)."
@@ -1133,7 +1154,7 @@ inputs = ["log/subckt_names.cir", "log/subckt_names_off.cir", "raw/subckt_names_
 
 [behaviour.save-subckt-names]
 summary = "Which spelling of a device current and a node inside nested subcircuit instances each build's .save accepts, with and without the instances' X, and what the raw then holds."
-model = ["lib/hierarchy.py", "lib/device_names.py", "lib/result_observations.py", "lib/experiment_runner.py", "lib/trace_names.py", "lib/device_names.py:trace_keys", "lib/trace_names.py:find_trace"]
+model = ["lib/hierarchy.py", "lib/device_names.py", "lib/result_observations.py", "lib/experiment_runner.py", "lib/trace_names.py", "lib/log_conditions.py", "lib/log_parser.py", "lib/device_names.py:trace_keys", "lib/trace_names.py:find_trace"]
 inputs = ["raw/save_subckt_names.cir", "raw/save_subckt_names_no_x.cir"]
 
 [behaviour.log-device-op-precision]
@@ -1183,7 +1204,7 @@ model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
 inputs = ["bench/capacitor_leak.cir", "bench/capacitor_leak_gfarad0.cir", "bench/capacitor_leak_ac.cir"]
 
 [behaviour.inductor-damping]
-summary = "The conductance a build puts across an inductor in an AC analysis, by inductance (1 H to 1 TH) and frequency, under its defaults and under .options DampInductors=0. A transient is not recorded."
+summary = "The conductance a build puts across an inductor in an AC analysis, by inductance (1 H to 1 TH) and frequency, under its defaults and under .options DampInductors=0. The transient is reactive-leak-transient."
 model = ["assets/guide/ltspice.md", "assets/guide/bench-craft.md"]
 inputs = ["bench/inductor_damping.cir", "bench/inductor_damping_off.cir"]
 
@@ -1268,12 +1289,12 @@ model = ["lib/ltspice_frame.py", "lib/ltspice_window.py", "tools/analysis.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26: conversation.json, the facts noted after 'a results file that is not there', made by asking the frame of a window on a desktop of its own; manifest.json, sheet_commands. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.results-beside-a-netlist-in-window]
-summary = "What LTspice 26's window does with results beside a netlist. Visible Traces is enabled, and opens them, for a netlist that had them beside it when it was opened, and stays off, and opens nothing, for one they were put beside afterwards, as for a sheet (sheet-results-command). The plot it opens is titled as the netlist, <name>.net, and not as the results file; it draws the traces the plot settings beside the results name; it is not tied to the netlist, so a click on the text plots nothing; with it open the same command asks which traces to show; and it closes without a question, the netlist staying open. The other commands of the netlist's menu, its log command among them, and sheet-results-command on LTspice XVII are not recorded. A reply that put results beside a netlist still says that these were not checked (sheet_results.NETLIST_WINDOW_UNCHECKED)."
+summary = "What LTspice 26's window does with results beside a netlist. Visible Traces is enabled, and opens them, for a netlist that had them beside it when it was opened, and stays off, and opens nothing, for one they were put beside afterwards, as for a sheet (sheet-results-command). The plot it opens is titled as the netlist, <name>.net, and not as the results file; it draws the traces the plot settings beside the results name; it is not tied to the netlist, so a click on the text plots nothing; with it open the same command asks which traces to show; and it closes without a question, the netlist staying open. The other commands of the netlist's menu, its log command among them, and sheet-results-command on LTspice XVII are not recorded. A reply that put results beside a netlist says when the command opens them, that a click plots nothing, and that the other commands and LTspice XVII are not recorded, nor results replaced under an open netlist (sheet_results.NETLIST_WINDOW)."
 model = ["lib/sheet_results.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted from 'Visible Traces is enabled for a netlist with no results' to 'that plot plots what a click on the netlist lands on', made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.results-of-another-run-beside-a-circuit]
-summary = "What LTspice 26's Visible Traces does with an .op.raw or a .fra_1.raw another run left beside a circuit: beside a .raw it opens the .raw and nothing of the other run's, and with no .raw it stays off and opens nothing, for a sheet and for a netlist. Whether the window reads such a file for anything else (the values it shows for an operating point, say) is not recorded. A reply that left such a file names it and still says that this is not recorded (sheet_results.place_case, left_in_place)."
+summary = "What LTspice 26's Visible Traces does with an .op.raw or a .fra_1.raw another run left beside a circuit: beside a .raw it opens the .raw and nothing of the other run's, and with no .raw it stays off and opens nothing, for a sheet and for a netlist. Whether the window reads such a file for anything else (the values it shows for an operating point, say) is not recorded. A reply that left such a file names it and says both (sheet_results.place_case, left_in_place). What the window does with another run's log is not recorded either."
 model = ["lib/sheet_results.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts that name another run's .op.raw or .fra_1.raw, made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
@@ -1778,7 +1799,7 @@ inputs = ["log/timestep_collapse_mid.cir"]
 
 [behaviour.run-end-stepped-stop]
 summary = "What a stepped transient leaves when its second step collapses part way and its first ran whole: whether the build goes on to the third step, the steps and points its raw holds, and which lines its log holds after the collapse."
-model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end"]
+model = ["lib/run_end.py", "lib/log_conditions.py", "lib/services.py", "lib/run_end.py:logged_run_end", "lib/log_conditions.py:analysis_end_lines", "lib/services.py:result_run_end", "lib/raw_parser.py", "lib/raw_parser.py:run_log_path"]
 inputs = ["log/tran_step_collapse_second.cir"]
 
 [behaviour.run-end-sweep-failure]
@@ -1999,7 +2020,7 @@ extra = ["deck/part.inc", "deck/other/outer.lib", "deck/other/part.inc"]
 
 [behaviour.save-subckt-wildcard]
 summary = "What a build stores for .save V(x1:*), beside a second instance of the same subcircuit."
-model = ["lib/trace_names.py"]
+model = ["lib/trace_names.py", "lib/log_conditions.py", "lib/log_parser.py", "lib/result_observations.py"]
 inputs = ["raw/save_subckt_wildcard.cir"]
 
 [behaviour.save-several-one-dotted]
@@ -2062,8 +2083,8 @@ inputs = [
 ]
 
 [behaviour.fra-other-forms]
-summary = "An analyzer line with a list of frequencies (flist=), and the crossover and margin an unstepped .fra prints for a loop that crosses over in the MHz range and in the Hz range."
-model = ["lib/log_decode.py", "lib/ac_analysis.py"]
+summary = "An analyzer line with a list of frequencies (flist=), and the crossover and margin an unstepped .fra prints for a loop that crosses over in the MHz range and in the Hz range. What a stepped .fra prints when the deck has a .meas named as LTspice names its own margin, phasemargin_1."
+model = ["lib/log_decode.py", "lib/ac_analysis.py", "lib/log_parser.py", "lib/log_parser.py:printed_fra_margins"]
 inputs = ["raw/fra_flist.cir", "raw/fra_crossover_mhz.cir", "raw/fra_crossover_hz.cir"]
 
 [behaviour.micro-utf8-sheet-run]
@@ -2640,6 +2661,38 @@ behaviour = "raw-fra"
 source = "raw/fra_numdgt7.cir"
 keep = ["log", "raw", "fra_1.raw"]
 builds = ["current"]
+
+# The results files of the two loops whose log line raw/fra_crossover_mhz and
+# raw/fra_crossover_hz keep, which were recorded without them. The tests that
+# need the results of the megahertz one derive them from raw/fra's
+# (tests/test_loop_gain_recipes.py). Only the current build runs the analyzer.
+[[case]]
+id = "raw/fra_crossover_mhz_results"
+behaviour = "fra-other-forms"
+source = "raw/fra_crossover_mhz.cir"
+keep = ["log", "raw", "fra_1.raw"]
+builds = ["current"]
+pending = "Run scripts/record_ltspice_fixtures.py on Windows with LTspice 26, which keeps the results file named in keep."
+
+[[case]]
+id = "raw/fra_crossover_hz_results"
+behaviour = "fra-other-forms"
+source = "raw/fra_crossover_hz.cir"
+keep = ["log", "raw", "fra_1.raw"]
+builds = ["current"]
+pending = "Run scripts/record_ltspice_fixtures.py on Windows with LTspice 26, which keeps the results file named in keep."
+
+# raw/fra_step with a .meas named phasemargin_1: whether the log holds its table
+# beside LTspice's own PhaseMargin_1. The tests of such a log use edited copies
+# of raw/fra_step's (tests/test_loop_gain_recipes.py). Only the current build
+# runs the analyzer.
+[[case]]
+id = "raw/fra_step_meas_named_margin"
+behaviour = "fra-other-forms"
+source = "raw/fra_step_meas_named_margin.cir"
+keep = ["log"]
+builds = ["current"]
+pending = "Run scripts/record_ltspice_fixtures.py on Windows with LTspice 26."
 
 # The Solver setting, which every other case leaves out. The transient is
 # deck/solver_default, so its samples say which solver ran. solver_setting_alt
@@ -9072,6 +9125,7 @@ behaviours = [
     "block-sheet-search",
     "build-benchmark-export",
     "sheet-grid-cells",
+    "transistor-pin-wires",
 ]
 groups = [["joint"], ["name"], ["open_letter"], ["sheet_text"]]
 
@@ -9101,6 +9155,7 @@ groups = [["joint"], ["name"], ["open_letter"], ["sheet_text"]]
 "benchmark/vccs_stage_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
 "benchmark/vcvs_stage_drawn" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
 "benchmark/vcvs_stage_labelled" = "A drawn benchmark: the sweep reads its every pin, and it carries no form a smaller sheet does not."
+"connectivity/two_stage_cascode_ota_drawn" = "A drawn amplifier: the sweep reads its every pin, and it carries no form a smaller sheet does not."
 
 [grid.sheet-net.axis]
 # How the pin meets its node.
@@ -9292,6 +9347,29 @@ cases = ["connectivity/same_instance_bare"]
 [grid.sheet-net.cell.items]
 "R1.1" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_01" }
 "R1.2" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_02" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/nmos4_bulk_to_source_straight", "connectivity/pmos4_bulk_to_source_straight"]
+[grid.sheet-net.cell.items]
+"M1.S" = { joint = "same_part_straight", node = "s" }
+"M1.B" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_01" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/nmos4_drain_to_source_over_bulk"]
+[grid.sheet-net.cell.items]
+"M1.D" = { joint = "same_part_straight", node = "d" }
+"M1.S" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_01" }
+"M1.B" = { joint = "same_part_straight", open_letter = "numbered", node = "NC_02" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/wire_over_source_pin"]
+[grid.sheet-net.cell.items]
+"M1.S" = { joint = "pin_on_interior", node = "w" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/wire_over_gate_pin"]
+[grid.sheet-net.cell.items]
+"M1.G" = { joint = "pin_on_interior", node = "w" }
 
 [[grid.sheet-net.cell]]
 cases = ["connectivity/same_instance_detour"]

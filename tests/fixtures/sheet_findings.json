@@ -22315,6 +22315,284 @@
   },
   "verify": []
  },
+ "fixtures/ltspice_recorded/inputs/connectivity/nmos4_bulk_to_source_straight.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "nmos4_bulk_to_source_straight.asc",
+     "x": 208,
+     "y": 176
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       176
+      ],
+      [
+       208,
+       224
+      ]
+     ],
+     "detail": "Wire (208,176)->(208,224) joins two pins of the same instance M1 and is not exported",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "M1"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "from": {
+      "x": 208,
+      "y": 176
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (208,176)->(208,224) joins two pins of the same instance M1 and is not exported",
+     "ref": "M1",
+     "to": {
+      "x": 208,
+      "y": 224
+     }
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: M1.B at (208,176)",
+     "pin": "M1.B",
+     "ref": "M1",
+     "x": 208,
+     "y": 176
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 2,
+    "pins_total": 4,
+    "pins_wired": 2,
+    "wire_segments": 1
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "nmos4_bulk_to_source_straight.asc",
+     "x": 208,
+     "y": 176
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       176
+      ]
+     ],
+     "detail": "Floating pin: M1.B at (208,176)",
+     "pin": "M1.B",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "M1"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/nmos4_drain_to_source_over_bulk.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "nmos4_drain_to_source_over_bulk.asc",
+     "x": 208,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       128
+      ],
+      [
+       208,
+       176
+      ]
+     ],
+     "detail": "Wire (208,128)->(208,176) joins two pins of the same instance M1 and is not exported",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "M1"
+   },
+   {
+    "at": {
+     "file": "nmos4_drain_to_source_over_bulk.asc",
+     "x": 208,
+     "y": 176
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       176
+      ],
+      [
+       208,
+       224
+      ]
+     ],
+     "detail": "Wire (208,176)->(208,224) joins two pins of the same instance M1 and is not exported",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "M1"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "from": {
+      "x": 208,
+      "y": 128
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (208,128)->(208,176) joins two pins of the same instance M1 and is not exported",
+     "ref": "M1",
+     "to": {
+      "x": 208,
+      "y": 176
+     }
+    },
+    {
+     "from": {
+      "x": 208,
+      "y": 176
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (208,176)->(208,224) joins two pins of the same instance M1 and is not exported",
+     "ref": "M1",
+     "to": {
+      "x": 208,
+      "y": 224
+     }
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "M1.B at (208,176) lies inside the wire (208,128)->(208,224), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "M1",
+     "x": 208,
+     "y": 176
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: M1.S at (208,224)",
+     "pin": "M1.S",
+     "ref": "M1",
+     "x": 208,
+     "y": 224
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: M1.B at (208,176)",
+     "pin": "M1.B",
+     "ref": "M1",
+     "x": 208,
+     "y": 176
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 1,
+    "pins_total": 4,
+    "pins_wired": 3,
+    "wire_segments": 1
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "nmos4_drain_to_source_over_bulk.asc",
+     "x": 208,
+     "y": 176
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       176
+      ]
+     ],
+     "detail": "M1.B at (208,176) lies inside the wire (208,128)->(208,224), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "M1"
+   },
+   {
+    "at": {
+     "file": "nmos4_drain_to_source_over_bulk.asc",
+     "x": 208,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       224
+      ]
+     ],
+     "detail": "Floating pin: M1.S at (208,224)",
+     "pin": "M1.S",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "M1"
+   },
+   {
+    "at": {
+     "file": "nmos4_drain_to_source_over_bulk.asc",
+     "x": 208,
+     "y": 176
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       176
+      ]
+     ],
+     "detail": "Floating pin: M1.B at (208,176)",
+     "pin": "M1.B",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "M1"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/connectivity/pin_at_crossing.asc": {
   "dropped_wire": [],
   "edit": {
@@ -22812,6 +23090,94 @@
     "rule_id": "symbol_overlap",
     "severity": "observation",
     "subject": "R8 & R9"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/pmos4_bulk_to_source_straight.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "pmos4_bulk_to_source_straight.asc",
+     "x": 208,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       224
+      ],
+      [
+       208,
+       272
+      ]
+     ],
+     "detail": "Wire (208,224)->(208,272) joins two pins of the same instance M1 and is not exported",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "M1"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "from": {
+      "x": 208,
+      "y": 224
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (208,224)->(208,272) joins two pins of the same instance M1 and is not exported",
+     "ref": "M1",
+     "to": {
+      "x": 208,
+      "y": 272
+     }
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: M1.B at (208,272)",
+     "pin": "M1.B",
+     "ref": "M1",
+     "x": 208,
+     "y": 272
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 2,
+    "pins_total": 4,
+    "pins_wired": 2,
+    "wire_segments": 1
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "pmos4_bulk_to_source_straight.asc",
+     "x": 208,
+     "y": 272
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       272
+      ]
+     ],
+     "detail": "Floating pin: M1.B at (208,272)",
+     "pin": "M1.B",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "M1"
    }
   ]
  },
@@ -26089,6 +26455,952 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/connectivity/two_stage_cascode_ota_drawn.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "pin_inside_wire",
+     "message": "Iref.In at (384,240) lies inside the wire (384,128)->(384,256), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "Iref",
+     "x": 384,
+     "y": 240
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "Cc.1 at (1376,496) lies inside the wire (1376,480)->(1376,672), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "Cc",
+     "x": 1376,
+     "y": 496
+    },
+    {
+     "kind": "unjoined_crossing",
+     "message": "Wires cross at (384,704) without joining: neither ends there and nothing sits on the crossing",
+     "x": 384,
+     "y": 704
+    },
+    {
+     "kind": "unjoined_crossing",
+     "message": "Wires cross at (384,832) without joining: neither ends there and nothing sits on the crossing",
+     "x": 384,
+     "y": 832
+    },
+    {
+     "kind": "unjoined_crossing",
+     "message": "Wires cross at (896,704) without joining: neither ends there and nothing sits on the crossing",
+     "x": 896,
+     "y": 704
+    },
+    {
+     "kind": "unjoined_crossing",
+     "message": "Wires cross at (1024,1184) without joining: neither ends there and nothing sits on the crossing",
+     "x": 1024,
+     "y": 1184
+    },
+    {
+     "kind": "unjoined_crossing",
+     "message": "Wires cross at (1600,832) without joining: neither ends there and nothing sits on the crossing",
+     "x": 1600,
+     "y": 832
+    },
+    {
+     "kind": "unjoined_crossing",
+     "message": "Wires cross at (1856,832) without joining: neither ends there and nothing sits on the crossing",
+     "x": 1856,
+     "y": 832
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: CL.1 at (1840,512)",
+     "pin": "CL.1",
+     "ref": "CL",
+     "x": 1840,
+     "y": 512
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: CL.2 at (1840,576)",
+     "pin": "CL.2",
+     "ref": "CL",
+     "x": 1840,
+     "y": 576
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: Cc.2 at (1440,496)",
+     "pin": "Cc.2",
+     "ref": "Cc",
+     "x": 1440,
+     "y": 496
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1920,1280) meets no pin, net label, or other wire",
+     "x": 1920,
+     "y": 1280
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1664,128) meets no pin, net label, or other wire",
+     "x": 1664,
+     "y": 128
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (384,288) meets no pin, net label, or other wire",
+     "x": 384,
+     "y": 288
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1856,544) meets no pin, net label, or other wire",
+     "x": 1856,
+     "y": 544
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1856,608) meets no pin, net label, or other wire",
+     "x": 1856,
+     "y": 608
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1408,480) meets no pin, net label, or other wire",
+     "x": 1408,
+     "y": 480
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1472,480) meets no pin, net label, or other wire",
+     "x": 1472,
+     "y": 480
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (384,128)->(384,256) passes through Iref's body",
+     "points": [
+      {
+       "x": 384,
+       "y": 128
+      },
+      {
+       "x": 384,
+       "y": 256
+      }
+     ],
+     "ref": "Iref",
+     "x": 384,
+     "y": 128
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (384,256)->(384,288) passes through Iref's body",
+     "points": [
+      {
+       "x": 384,
+       "y": 256
+      },
+      {
+       "x": 384,
+       "y": 288
+      }
+     ],
+     "ref": "Iref",
+     "x": 384,
+     "y": 256
+    },
+    {
+     "across": "ground",
+     "kind": "attribute_text_overlap",
+     "message": "Mbias's text 'Mbias' at (376,1072) is drawn across the ground at (352,1088)",
+     "points": [
+      {
+       "x": 376,
+       "y": 1072
+      },
+      {
+       "x": 352,
+       "y": 1088
+      }
+     ],
+     "ref": "Mbias",
+     "text": "Mbias",
+     "x": 376,
+     "y": 1072
+    },
+    {
+     "across": "ground",
+     "kind": "attribute_text_overlap",
+     "message": "Mcasc's text 'Mcasc' at (888,560) is drawn across the ground at (864,576)",
+     "points": [
+      {
+       "x": 888,
+       "y": 560
+      },
+      {
+       "x": 864,
+       "y": 576
+      }
+     ],
+     "ref": "Mcasc",
+     "text": "Mcasc",
+     "x": 888,
+     "y": 560
+    },
+    {
+     "across": "ground",
+     "kind": "attribute_text_overlap",
+     "message": "Min's text 'Min' at (904,816) is drawn across the ground at (928,832)",
+     "points": [
+      {
+       "x": 904,
+       "y": 816
+      },
+      {
+       "x": 928,
+       "y": 832
+      }
+     ],
+     "ref": "Min",
+     "text": "Min",
+     "x": 904,
+     "y": 816
+    },
+    {
+     "across": "ground",
+     "kind": "attribute_text_overlap",
+     "message": "Mcasco's text 'Mcasco' at (1160,560) is drawn across the ground at (1184,576)",
+     "points": [
+      {
+       "x": 1160,
+       "y": 560
+      },
+      {
+       "x": 1184,
+       "y": 576
+      }
+     ],
+     "ref": "Mcasco",
+     "text": "Mcasco",
+     "x": 1160,
+     "y": 560
+    },
+    {
+     "across": "ground",
+     "kind": "attribute_text_overlap",
+     "message": "Mino's text 'Mino' at (1144,816) is drawn across the ground at (1120,832)",
+     "points": [
+      {
+       "x": 1144,
+       "y": 816
+      },
+      {
+       "x": 1120,
+       "y": 832
+      }
+     ],
+     "ref": "Mino",
+     "text": "Mino",
+     "x": 1144,
+     "y": 816
+    },
+    {
+     "across": "ground",
+     "kind": "attribute_text_overlap",
+     "message": "Mld2's text 'Mld2' at (1608,1072) is drawn across the ground at (1632,1088)",
+     "points": [
+      {
+       "x": 1608,
+       "y": 1072
+      },
+      {
+       "x": 1632,
+       "y": 1088
+      }
+     ],
+     "ref": "Mld2",
+     "text": "Mld2",
+     "x": 1608,
+     "y": 1072
+    },
+    {
+     "across": "ground",
+     "kind": "attribute_text_overlap",
+     "message": "Mtail's text 'Mtail' at (1016,1072) is drawn across the ground at (992,1088)",
+     "points": [
+      {
+       "x": 1016,
+       "y": 1072
+      },
+      {
+       "x": 992,
+       "y": 1088
+      }
+     ],
+     "ref": "Mtail",
+     "text": "Mtail",
+     "x": 1016,
+     "y": 1072
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 46,
+    "pins_wired": 43,
+    "wire_segments": 106
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 384,
+     "y": 240
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       240
+      ]
+     ],
+     "detail": "Iref.In at (384,240) lies inside the wire (384,128)->(384,256), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "Iref"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "Iref"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1376,
+     "y": 496
+    },
+    "evidence": {
+     "coords": [
+      [
+       1376,
+       496
+      ]
+     ],
+     "detail": "Cc.1 at (1376,496) lies inside the wire (1376,480)->(1376,672), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "Cc"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "Cc"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 384,
+     "y": 704
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       704
+      ]
+     ],
+     "detail": "Wires cross at (384,704) without joining: neither ends there and nothing sits on the crossing",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "unjoined_crossing",
+    "severity": "observation",
+    "subject": "(384,704)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 384,
+     "y": 832
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       832
+      ]
+     ],
+     "detail": "Wires cross at (384,832) without joining: neither ends there and nothing sits on the crossing",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "unjoined_crossing",
+    "severity": "observation",
+    "subject": "(384,832)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 896,
+     "y": 704
+    },
+    "evidence": {
+     "coords": [
+      [
+       896,
+       704
+      ]
+     ],
+     "detail": "Wires cross at (896,704) without joining: neither ends there and nothing sits on the crossing",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "unjoined_crossing",
+    "severity": "observation",
+    "subject": "(896,704)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1024,
+     "y": 1184
+    },
+    "evidence": {
+     "coords": [
+      [
+       1024,
+       1184
+      ]
+     ],
+     "detail": "Wires cross at (1024,1184) without joining: neither ends there and nothing sits on the crossing",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "unjoined_crossing",
+    "severity": "observation",
+    "subject": "(1024,1184)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1600,
+     "y": 832
+    },
+    "evidence": {
+     "coords": [
+      [
+       1600,
+       832
+      ]
+     ],
+     "detail": "Wires cross at (1600,832) without joining: neither ends there and nothing sits on the crossing",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "unjoined_crossing",
+    "severity": "observation",
+    "subject": "(1600,832)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1856,
+     "y": 832
+    },
+    "evidence": {
+     "coords": [
+      [
+       1856,
+       832
+      ]
+     ],
+     "detail": "Wires cross at (1856,832) without joining: neither ends there and nothing sits on the crossing",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "unjoined_crossing",
+    "severity": "observation",
+    "subject": "(1856,832)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1840,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       1840,
+       512
+      ]
+     ],
+     "detail": "Floating pin: CL.1 at (1840,512)",
+     "pin": "CL.1",
+     "refs": [
+      "CL"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "CL"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1840,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       1840,
+       576
+      ]
+     ],
+     "detail": "Floating pin: CL.2 at (1840,576)",
+     "pin": "CL.2",
+     "refs": [
+      "CL"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "CL"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1440,
+     "y": 496
+    },
+    "evidence": {
+     "coords": [
+      [
+       1440,
+       496
+      ]
+     ],
+     "detail": "Floating pin: Cc.2 at (1440,496)",
+     "pin": "Cc.2",
+     "refs": [
+      "Cc"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "Cc"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1920,
+     "y": 1280
+    },
+    "evidence": {
+     "coords": [
+      [
+       1920,
+       1280
+      ]
+     ],
+     "detail": "Wire end at (1920,1280) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1920,1280)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1664,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       1664,
+       128
+      ]
+     ],
+     "detail": "Wire end at (1664,128) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1664,128)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 384,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       288
+      ]
+     ],
+     "detail": "Wire end at (384,288) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(384,288)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1856,
+     "y": 544
+    },
+    "evidence": {
+     "coords": [
+      [
+       1856,
+       544
+      ]
+     ],
+     "detail": "Wire end at (1856,544) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1856,544)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1856,
+     "y": 608
+    },
+    "evidence": {
+     "coords": [
+      [
+       1856,
+       608
+      ]
+     ],
+     "detail": "Wire end at (1856,608) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1856,608)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1408,
+     "y": 480
+    },
+    "evidence": {
+     "coords": [
+      [
+       1408,
+       480
+      ]
+     ],
+     "detail": "Wire end at (1408,480) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1408,480)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1472,
+     "y": 480
+    },
+    "evidence": {
+     "coords": [
+      [
+       1472,
+       480
+      ]
+     ],
+     "detail": "Wire end at (1472,480) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1472,480)"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 384,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       128
+      ],
+      [
+       384,
+       256
+      ]
+     ],
+     "detail": "Wire (384,128)->(384,256) passes through Iref's body",
+     "refs": [
+      "Iref"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "Iref"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 384,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       256
+      ],
+      [
+       384,
+       288
+      ]
+     ],
+     "detail": "Wire (384,256)->(384,288) passes through Iref's body",
+     "refs": [
+      "Iref"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "Iref"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 376,
+     "y": 1072
+    },
+    "evidence": {
+     "across": "ground",
+     "coords": [
+      [
+       376,
+       1072
+      ],
+      [
+       352,
+       1088
+      ]
+     ],
+     "detail": "Mbias's text 'Mbias' at (376,1072) is drawn across the ground at (352,1088)",
+     "refs": [
+      "Mbias"
+     ],
+     "text": "Mbias"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "Mbias"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 888,
+     "y": 560
+    },
+    "evidence": {
+     "across": "ground",
+     "coords": [
+      [
+       888,
+       560
+      ],
+      [
+       864,
+       576
+      ]
+     ],
+     "detail": "Mcasc's text 'Mcasc' at (888,560) is drawn across the ground at (864,576)",
+     "refs": [
+      "Mcasc"
+     ],
+     "text": "Mcasc"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "Mcasc"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 904,
+     "y": 816
+    },
+    "evidence": {
+     "across": "ground",
+     "coords": [
+      [
+       904,
+       816
+      ],
+      [
+       928,
+       832
+      ]
+     ],
+     "detail": "Min's text 'Min' at (904,816) is drawn across the ground at (928,832)",
+     "refs": [
+      "Min"
+     ],
+     "text": "Min"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "Min"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1160,
+     "y": 560
+    },
+    "evidence": {
+     "across": "ground",
+     "coords": [
+      [
+       1160,
+       560
+      ],
+      [
+       1184,
+       576
+      ]
+     ],
+     "detail": "Mcasco's text 'Mcasco' at (1160,560) is drawn across the ground at (1184,576)",
+     "refs": [
+      "Mcasco"
+     ],
+     "text": "Mcasco"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "Mcasco"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1144,
+     "y": 816
+    },
+    "evidence": {
+     "across": "ground",
+     "coords": [
+      [
+       1144,
+       816
+      ],
+      [
+       1120,
+       832
+      ]
+     ],
+     "detail": "Mino's text 'Mino' at (1144,816) is drawn across the ground at (1120,832)",
+     "refs": [
+      "Mino"
+     ],
+     "text": "Mino"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "Mino"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1608,
+     "y": 1072
+    },
+    "evidence": {
+     "across": "ground",
+     "coords": [
+      [
+       1608,
+       1072
+      ],
+      [
+       1632,
+       1088
+      ]
+     ],
+     "detail": "Mld2's text 'Mld2' at (1608,1072) is drawn across the ground at (1632,1088)",
+     "refs": [
+      "Mld2"
+     ],
+     "text": "Mld2"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "Mld2"
+   },
+   {
+    "at": {
+     "file": "two_stage_cascode_ota_drawn.asc",
+     "x": 1016,
+     "y": 1072
+    },
+    "evidence": {
+     "across": "ground",
+     "coords": [
+      [
+       1016,
+       1072
+      ],
+      [
+       992,
+       1088
+      ]
+     ],
+     "detail": "Mtail's text 'Mtail' at (1016,1072) is drawn across the ground at (992,1088)",
+     "refs": [
+      "Mtail"
+     ],
+     "text": "Mtail"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "Mtail"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/connectivity/unconnected_pins.asc": {
   "dropped_wire": [],
   "edit": {
@@ -26315,6 +27627,150 @@
    }
   },
   "verify": []
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/wire_over_gate_pin.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "pin_inside_wire",
+     "message": "M1.G at (160,208) lies inside the wire (160,96)->(160,320), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "M1",
+     "x": 160,
+     "y": 208
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (160,320) meets no pin, net label, or other wire",
+     "x": 160,
+     "y": 320
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 3,
+    "pins_total": 4,
+    "pins_wired": 1,
+    "wire_segments": 1
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "wire_over_gate_pin.asc",
+     "x": 160,
+     "y": 208
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       208
+      ]
+     ],
+     "detail": "M1.G at (160,208) lies inside the wire (160,96)->(160,320), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "M1"
+   },
+   {
+    "at": {
+     "file": "wire_over_gate_pin.asc",
+     "x": 160,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       320
+      ]
+     ],
+     "detail": "Wire end at (160,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(160,320)"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/wire_over_source_pin.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "pin_inside_wire",
+     "message": "M1.S at (208,224) lies inside the wire (96,224)->(320,224), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "M1",
+     "x": 208,
+     "y": 224
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (320,224) meets no pin, net label, or other wire",
+     "x": 320,
+     "y": 224
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 3,
+    "pins_total": 4,
+    "pins_wired": 1,
+    "wire_segments": 1
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "wire_over_source_pin.asc",
+     "x": 208,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       208,
+       224
+      ]
+     ],
+     "detail": "M1.S at (208,224) lies inside the wire (96,224)->(320,224), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "M1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "M1"
+   },
+   {
+    "at": {
+     "file": "wire_over_source_pin.asc",
+     "x": 320,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       224
+      ]
+     ],
+     "detail": "Wire end at (320,224) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(320,224)"
+   }
+  ]
  },
  "fixtures/ltspice_recorded/inputs/connectivity/zero_length_wire.asc": {
   "dropped_wire": [],

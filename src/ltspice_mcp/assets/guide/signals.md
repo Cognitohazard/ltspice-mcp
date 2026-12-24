@@ -140,6 +140,32 @@ h = np.array(
 margins = compute_stability_metrics(f, h)  # h as the loop gain your injection measures
 ```
 
+### What `stability` says
+
+The recipe takes its signal as the loop gain. It gives a phase margin at each
+0 dB crossing and a gain margin wherever the phase passes 180 degrees, on any
+turn, all between `sweep_start_hz` and `sweep_stop_hz`. The gain crosses 0 dB
+when it goes from one side of it to at least 0.3 dB on the other; at the start
+of the sweep any side beyond rounding counts, and a start on 0 dB is no
+crossing. `unity_gain_hz` is the crossover of the worst phase margin, and
+`phase_margins` lists every crossover. The `stability` field states the signs
+of those margins:
+
+- `margin_not_positive`: at least one gain or phase margin found is zero or
+  negative.
+- `no_unity_crossing`: the gain does not cross 0 dB in the sweep by that rule,
+  and no gain margin found is zero or negative.
+- `margins_positive`: the gain crosses 0 dB, and every margin found is positive.
+
+None of them says that the closed loop is or is not stable, which margins
+alone do not decide. A loop that is conditionally stable by design has a
+negative worst gain margin, and `gain_margins` lists each margin with its
+frequency and direction. A `stability` entry in `marks` of `plot_waveform` draws
+each one as a bar between 0 dB and the gain at its crossing, above the line when
+the margin is negative. A criterion of your own over the listed margins, such as
+the smallest one above the crossover frequency for such a loop, is a few lines
+over `gain_margins` and `unity_gain_freq` with the Python API or `run_code`.
+
 ### LTspice's `.four` table
 
 LTspice's `.four <freq> [Nharmonics] [Nperiods] <trace>` prints a Fourier

@@ -81,6 +81,7 @@ from ltspice_mcp.lib.format import (
     same_value,
 )
 from ltspice_mcp.lib.log_conditions import decoded_run_diagnostics, reply_fields
+from ltspice_mcp.lib.log_pairing import shown_name
 from ltspice_mcp.lib.log_parser import (
     DEVICE_OP_TABLE_DIGITS,
     device_key,
@@ -957,18 +958,19 @@ async def summary(
 ) -> MetricValue:
     """Sim type, axis range, trace list, .MEAS results and run diagnostics.
 
-    A run whose results hold no point (the simulator stopped before its first
-    solution, and wrote a results file with none or, by job, kept none) has no
-    plot to summarize, so the summary is what the run's log says, with
-    ``results_hold_no_point`` and, when no log is beside the file,
-    ``log_not_found``. A results file whose plot declares no variable holds no
-    signal and is summarized the same way, with ``results_hold_no_signal``;
-    an LTspice file whose plot declares no point but holds bytes after its
-    header is too, with ``results_not_read`` giving the refusal's code and
-    those bytes.
+    A run whose results file holds no point (the simulator stopped before its
+    first solution) has no plot to summarize, so the summary is what the run's
+    log says, with ``results_hold_no_point`` and, when no log is beside the
+    file, ``log_not_found``. A source with no results file (a log read alone)
+    is summarized from its log too, and nothing is said of a results file. A
+    results file whose plot declares no variable holds no signal and is
+    summarized the same way, with ``results_hold_no_signal``; an LTspice file,
+    or a text file of any writer, whose plot declares no point but holds
+    content after its header is too, with
+    ``results_not_read`` giving the refusal's code and those bytes.
     """
     raw: DecodedRaw | None = None
-    holds_no_signal = False
+    holds_no_signal = holds_no_point = False
     count_not_written: ResultCountNotWrittenError | None = None
     if source.raw is not None:
         try:
@@ -978,7 +980,7 @@ async def summary(
         except ResultCountNotWrittenError as exc:
             count_not_written = exc
         except ResultHoldsNoPointError:
-            pass
+            holds_no_point = True
     # Honor ``step`` for the summary itself (range/point_count), not just for
     # ac_bandwidth_metrics. Validate up front so an out-of-range step errors
     # clearly instead of being silently ignored.
@@ -1020,7 +1022,7 @@ async def summary(
     said = reply_fields(decoded_run_diagnostics(logs, producer))
     cards = await asyncio.to_thread(measurement_cards, source.netlist)
     read = source.raw or source.log
-    # A job's case without a results file is read only when it kept its log.
+    # A source without a results file is read for its log.
     assert read is not None
     try:
         # The worker has materialized every array and companion section. This
@@ -1062,11 +1064,13 @@ async def summary(
                 "code": count_not_written.code,
                 "bytes_after_header": count_not_written.held_bytes,
             }
-        else:
-            facts["results_hold_no_signal" if holds_no_signal else "results_hold_no_point"] = True
+        elif holds_no_signal:
+            facts["results_hold_no_signal"] = True
+        elif holds_no_point:
+            facts["results_hold_no_point"] = True
         if "log" in logs.captured.absent:
             facts["log_not_found"] = True
-        return {**facts, **said}
+        return {key: item for key, item in {**facts, **said}.items() if item not in ([], {})}
     ac_metrics = None
     ac_signal_used: str | None = None
     if is_ac_analysis(raw):
@@ -2529,8 +2533,6 @@ async def stability(
     recipe: StabilityRecipe,
     step: int,
     state: SessionState,
-    *,
-    min_separation_decades: float = 0.1,
 ) -> MetricValue:
     """Loop-gain margins: unity-gain crossovers, phase margin, gain margin.
 
@@ -2538,26 +2540,11 @@ async def stability(
     the one LTspice printed for the same analyzer (:func:`_fra_margin_check`).
     """
     resolved, freqs, h = await load_ac_response(source, recipe.signal, step, state)
-    data = await run_metric(
-        source,
-        state,
-        compute_stability_metrics,
-        freqs,
-        h,
-        min_separation_decades=min_separation_decades,
-    )
+    data = await run_metric(source, state, compute_stability_metrics, freqs, h)
     data["signal"] = recipe.signal
     raw = await services.load_raw(source, state)
     if raw.descriptor.analysis == "fra":
-        check = await _fra_margin_check(
-            source,
-            resolved.form,
-            data,
-            (freqs, h),
-            step,
-            state,
-            min_separation_decades=min_separation_decades,
-        )
+        check = await _fra_margin_check(source, resolved.form, data, (freqs, h), step, state)
         if check is not None:
             data.setdefault("observations", []).append(check)
     return await relay_solve_failures(source, data, state)
@@ -2576,7 +2563,9 @@ async def printed_fra_margin(
     of each (``log_parser.printed_fra_margins``), or None and why there is
     none. ``analyzer`` None takes the run's one analyzer, if it has only one.
     A margin LTspice prints as inf (an analyzer facing away from the loop's
-    driving output) is not read, so it counts as none.
+    driving output) counts as none, and one printed in a form no recording
+    shows is not read: the reason then quotes it, cut as a run's name is
+    (``log_pairing.shown_name``).
     """
     try:
         logs = await services.load_logs(source, state)
@@ -2585,19 +2574,44 @@ async def printed_fra_margin(
         return None, f"its log could not be read: {e}"
     if "log" in logs.captured.absent:
         return None, "there is no log beside the results"
-    analyzers = {entry["analyzer"].lower() for entry in printed}
+    analyzers = {entry["analyzer"].lower() for entry in printed if entry["analyzer"]}
     if analyzer is None:
         if len(analyzers) != 1:
             return None, "the signal names no analyzer's gain_N"
         (wanted,) = analyzers
     else:
         wanted = analyzer.lower()
-    for entry in printed:
-        if entry["analyzer"].lower() == wanted and entry["step"] == step:
-            return entry, ""
-    if wanted in analyzers:
-        return None, f"its log holds no finite margin printed for step {step}"
-    return None, f"its log holds no finite margin printed for analyzer {analyzer or wanted}"
+    # A text that was not read may not name its analyzer or its step: it can
+    # then be the margin of any, unless this one's own was read.
+    of_this = [
+        entry
+        for entry in printed
+        if (entry["analyzer"] or wanted).lower() == wanted and entry["step"] in (step, None)
+    ]
+    named = f"analyzer {shown_name(analyzer or wanted)}"
+    stepped = any(entry["step"] for entry in printed)
+    at = f" at step {step}" if stepped and wanted in analyzers else ""
+    if not of_this:
+        return None, f"its log prints no margin for {named}{at}"
+    # What LTspice printed in a recorded form comes first, a number or inf; then
+    # the text that says most of whose it is.
+    entry = min(
+        of_this,
+        key=lambda one: (
+            one["crossover_hz"] is None,
+            "unread" in one,
+            one["step"] is None,
+            one["analyzer"] is None,
+        ),
+    )
+    if entry["crossover_hz"] is not None:
+        return entry, ""
+    if "unread" in entry:
+        return None, (
+            f'its log prints "{shown_name(entry["unread"])}" for {named}, a form no '
+            "recording shows, so it was not read"
+        )
+    return None, f"its log holds no finite margin printed for {named}{at}"
 
 
 def _agrees(stability: Mapping[str, Any], printed: Mapping[str, Any]) -> tuple[Any, Any, bool]:
@@ -2625,7 +2639,6 @@ def _agreeing_forms(
     expression: SignalExpression,
     response: tuple[np.ndarray, np.ndarray],
     printed: Mapping[str, Any],
-    min_separation_decades: float,
 ) -> list[str]:
     """The other three forms of ``expression`` (its negative, reciprocal and
     negative reciprocal), computed from the response already read, whose
@@ -2640,9 +2653,7 @@ def _agreeing_forms(
         if not np.all(np.isfinite(other)):
             continue
         try:
-            other_data = compute_stability_metrics(
-                freqs, other, min_separation_decades=min_separation_decades
-            )
+            other_data = compute_stability_metrics(freqs, other)
         except (ValueError, ResultError):
             continue
         if _agrees(other_data, printed)[2]:
@@ -2657,8 +2668,6 @@ async def _fra_margin_check(
     response: tuple[np.ndarray, np.ndarray],
     step: int,
     state: SessionState,
-    *,
-    min_separation_decades: float,
 ) -> dict[str, Any] | None:
     """Whether ``stability`` read the quantity whose margin LTspice printed.
 
@@ -2695,9 +2704,7 @@ async def _fra_margin_check(
     crossover, margin, agrees = _agrees(data, printed)
     if agrees:
         return None
-    agreeing = await asyncio.to_thread(
-        _agreeing_forms, expression, response, printed, min_separation_decades
-    )
+    agreeing = await asyncio.to_thread(_agreeing_forms, expression, response, printed)
     shown = {key: printed[key] for key in ("analyzer", "crossover_hz", "phase_margin_deg")}
     said = (
         f"LTspice printed a crossover of {printed['crossover_hz']:g} Hz and a phase margin "

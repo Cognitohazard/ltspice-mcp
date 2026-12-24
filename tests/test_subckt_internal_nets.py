@@ -314,7 +314,8 @@ def test_the_unsaved_inner_nodes_observation_counts_the_two_instances():
         _flat(P, LTSPICE_READER),
         [("V(in)", None), ("V(o1)", None)],
         naming_for(Producer("ltspice", None, None)),
-        saves=False,
+        saves=0,
+        save_refused=False,
         circuit="blocks.cir",
     )
     assert observation is not None

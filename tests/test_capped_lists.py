@@ -109,6 +109,10 @@ _ALLOWED: dict[str, str] = {
         "names a long runs argument by how many runs it names, for the caller to pass "
         "the same runs again; it cuts no list of a reply"
     ),
+    "tools/analysis.py:plot_spec": (
+        "counts the gain margins of a curve the chart draws no mark for; the reply's "
+        "marks list every margin, and its observation gives the count and says so"
+    ),
     "tools/analysis.py:_unmatched_rows": (
         "names the first few runs a selection names that the job does not hold, beside "
         "their count in the same row; the caller's own runs lists them all"
@@ -146,7 +150,6 @@ _ALLOWED: dict[str, str] = {
         "line numbers inside one diagnostic, ending in a '(+N more)' tail"
     ),
     "lib/log_parser.py:extract_error_context": "bounds how much of a log is read",
-    "lib/raw_parser.py:_ascii_plot_end": "bounds how much of an ASCII raw is scanned",
     "lib/raw_parser.py:_ascii_last_point": "bounds how much of an ASCII raw is scanned",
     "lib/runner_manager.py:_get_or_create": "bounds a cache, not a reply",
     "tools/analyze.py:_bounded_evidence": (

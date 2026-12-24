@@ -74,9 +74,7 @@ SURVEY_DECKS = (
 
 def _ngspice_session(work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> SessionState:
     """A session whose default simulator is ngspice, run in spicelib's
-    default ``kiltpsa`` mode, sandboxed to ``work_dir``. The mode is
-    process-wide and another test may have left another one, so it is set
-    here for the calling test and restored after it."""
+    default ``kiltpsa`` mode, sandboxed to ``work_dir``."""
     config = ServerConfig(
         simulator="ngspice",
         working_dir=work_dir,

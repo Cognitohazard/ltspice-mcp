@@ -206,6 +206,33 @@ class WrittenLine(TypedDict):
     read_as: NotRequired[str]
 
 
+class FailedRuns(TypedDict):
+    """The runs an ngspice log holds, when some failed and others did not, or
+    they failed on different lines (``log_conditions.runs_beside_a_failed_one``). A run is one ``run``: a
+    ``.control`` script makes several, each of all the deck's analyses."""
+
+    #: The row counts the runs that did not fail logged, one per analysis.
+    counts: list[int]
+    #: Those of ``counts`` that a transient logged.
+    transient_counts: list[int]
+    #: Each failed run's line, with the row counts it logged.
+    failed: list[FailedRun]
+    #: Whether a run logged neither a failure nor a count, as a killed one.
+    unfinished: bool
+    #: Whether the lines stand in the order they were written.
+    in_order: bool
+    #: Whether a transient failed with no count of its rows logged: every
+    #: one does before ngspice 44, and from 44 on none.
+    transient_uncounted: bool
+
+
+class FailedRun(TypedDict):
+    """One failed run of :class:`FailedRuns`."""
+
+    line: str
+    counts: list[int]
+
+
 class LogDiagnostics(TypedDict):
     """Return shape of :func:`extract_log_diagnostics`."""
 
@@ -224,6 +251,13 @@ class LogDiagnostics(TypedDict):
     #: build a log read by its path is answered for (``run_end.logged_run_end``),
     #: which no reader opens the log again to find.
     printed_by: NotRequired[str]
+    #: True where the log says LTspice refused a ``.save`` of the deck
+    #: (``log_conditions.save_refused``), else absent. The conditions keep the
+    #: first line of each code, so another refusal can stand in its place there.
+    save_refused: NotRequired[bool]
+    #: The runs of an ngspice log that holds a failed one and another that did
+    #: not fail or failed on another line.
+    failed_runs: NotRequired[FailedRuns]
 
 
 class UnreadableValue(TypedDict):

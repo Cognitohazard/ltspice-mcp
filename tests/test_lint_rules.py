@@ -604,10 +604,8 @@ def test_temp_as_param_blocks_and_names_the_directives_that_work(tmp_path: Path)
 
 
 def test_step_ngspice_says_what_to_use_instead(tmp_path: Path):
-    """ngspice ignores a .step line in batch mode, so the deck runs once at the
-    base value and reports no error — the sweep the caller asked for silently
-    never happened. The lint has to say so, and name the mechanism that does
-    work here."""
+    """ngspice has no .step (``tests/test_ngspice_step.py``). The lint has to
+    say so, and name the mechanism that does work here."""
     findings = lint_deck(
         "V1 in 0 1\nR1 in 0 {r}\n.param r=1k\n.step param r 1k 10k 1k\n.op\n.end\n",
         tmp_path / "deck.cir",

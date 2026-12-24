@@ -42,7 +42,7 @@ from tests.conftest import (
     staged_decks,
     start_when,
 )
-from tests.test_completion_logs import captured_completion_facts
+from tests.test_completion_logs import captured_completion_facts, left_beside
 
 
 class MockSimulator:
@@ -1069,7 +1069,11 @@ def _deliver_killed_run(
         (run_dir / f"{token}.raw").write_bytes(raw)
     callback(
         collect_run_outcome(
-            "", str(fail_log), exit_code=-9, logs=captured_completion_facts(run_dir, fail_log)
+            "",
+            str(fail_log),
+            exit_code=-9,
+            left=left_beside(fail_log),
+            logs=captured_completion_facts(run_dir, fail_log),
         )
     )
 
@@ -1308,7 +1312,9 @@ class TestStoppedCaseRecord:
 
         assert case.raw_file is None
         assert "partial_raw" not in (case.failure_evidence or {})
-        with pytest.raises(ResultError, match="did not produce a raw result"):
+        # Nor is the raw it deleted named.
+        assert not {"raw_left", "raw_left_holds"} & set(case.failure_evidence or {})
+        with pytest.raises(ResultError, match="did not count as produced, so no read of the job"):
             await services.experiment_run_context(job, state_no_sim, case_id=case.case_id)
 
     async def test_a_raw_with_no_whole_point_is_not_kept(

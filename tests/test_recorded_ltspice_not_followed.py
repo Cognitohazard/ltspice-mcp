@@ -3,6 +3,7 @@
 Each recorded fact has a test that passes: it reads the recording. The test
 beside it asks the server the same question and is a strict expected failure
 whose reason states the fact, so it fails the suite once the server answers.
+The mark then goes and the test stays, a regression test of the answer.
 """
 
 from __future__ import annotations
@@ -56,17 +57,7 @@ async def _findings(state: SessionState, work_dir: Path, case_id: str) -> list[d
     ("case_id", "hertz"),
     [
         ("raw/fra_crossover_hz", 15.9),
-        pytest.param(
-            "raw/fra_crossover_mhz",
-            15.9e6,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason=(
-                    "LTspice 26 prints F(0dB) = 15.900 Megahertz, and the server reads no "
-                    "margin from that line"
-                ),
-            ),
-        ),
+        ("raw/fra_crossover_mhz", 15.9e6),
     ],
 )
 def test_the_crossover_of_a_frequency_response_analysis_is_read(
@@ -117,6 +108,7 @@ def test_ltspice_26_refuses_a_second_definition_and_xvii_runs_the_last(
             "refused",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "LTspice 26 refuses a second definition in these places too, and the "
                     "server calls it not recorded"
@@ -128,6 +120,7 @@ def test_ltspice_26_refuses_a_second_definition_and_xvii_runs_the_last(
             "last",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "XVII runs the last definition in reading order in these places too, and "
                     "the server calls it not recorded"
@@ -167,6 +160,7 @@ def test_both_builds_refuse_a_behavioural_source_with_a_voltage_and_a_current():
             "deck/card_r_value_and_keyed",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "LTspice 26 refuses R1 a 0 1k R=2k (Unknown parameter), and "
                     "verify_circuit finds nothing; it reports the C and L forms"
@@ -179,6 +173,7 @@ def test_both_builds_refuse_a_behavioural_source_with_a_voltage_and_a_current():
             "deck/bsource_v_and_i",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason=(
                     "both builds refuse a B source given V= and I=, and verify_circuit "
                     "finds nothing"
@@ -235,6 +230,7 @@ def test_ltspice_xvii_refuses_the_pattern_and_saves_as_with_no_save(tmp_path: Pa
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "LTspice 26 stores V(x1:mid) for .save V(x1:*), and the lint says that which signals "
         "a pattern saves is not recorded"
@@ -247,6 +243,7 @@ def test_the_lint_knows_what_the_pattern_saves_on_ltspice_26():
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "XVII refuses .save V(x1:*) (Invalid .save command) and saves as with no .save, and the "
         "lint finds nothing"
@@ -273,6 +270,7 @@ def test_a_card_x1_beside_a_block_x1_stops_ltspice_26_alone(tmp_path: Path):
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason=(
         "LTspice 26 refuses the netlist it exports for a sheet with a block X1 and a card X1, "
         "and verify_circuit reports no error in it"
@@ -308,6 +306,9 @@ def test_a_transient_starts_with_the_conductance_of_the_operating_point(
         assert current[0] == pytest.approx(1e-12 * farads, rel=1e-6), name
         kept = rec.generation(build) == "xvii" and name == "C4"
         assert current[-1] == (1.0 if kept else 0.0), name
+        if not kept:
+            after = np.abs(np.real(raw.get_axis(0))) >= 20e-12
+            assert not np.any(current[after]), name
         assert not np.any(off.get_wave(f"I({name})", 0)), name
 
 
@@ -332,17 +333,14 @@ def test_dampinductors_changes_nothing_in_a_transient_of_an_inductor_on_a_source
         assert np.max(np.abs(with_damping - expected)) < 1e-4 * peak, name
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "a transient has the capacitor's conductance at time 0 and DampInductors changes "
-        "nothing in it, on both builds, and the guide calls both not recorded"
-    ),
-)
 def test_the_guide_says_what_a_transient_adds_to_a_capacitor_and_an_inductor():
     (text,) = [entry.body for entry in guide.sections() if entry.name == "ltspice"]
-    assert "A transient is not recorded" not in text
-    assert "a transient is not recorded" not in text
+    said = " ".join(text.split())
+    assert "A transient is not recorded" not in said
+    assert "a transient is not recorded" not in said
+    assert "A transient starts with it and loses it within 20 ps" in said
+    assert "XVII kept the 1 S across 1 TF to the end of the 1 ms run" in said
+    assert "carried the current of the inductance alone, to 1 part in 10,000" in said
 
 
 # --------------------------------------------------------------------------
@@ -351,24 +349,15 @@ def test_the_guide_says_what_a_transient_adds_to_a_capacitor_and_an_inductor():
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "LTspice 26's window opens the results beside a netlist with Visible Traces when they "
-        "were there as the netlist was opened, and the server says this was not checked"
-    ),
-)
 def test_a_reply_says_what_the_window_does_with_results_beside_a_netlist():
-    assert "has not been checked" not in sheet_results.NETLIST_WINDOW_UNCHECKED
+    said = sheet_results.NETLIST_WINDOW
+    assert "has not been checked" not in said
+    assert "Visible Traces opens these results in a netlist opened after they were put there" in said
+    assert "not in one that was already open with no results beside it" in said
+    assert "a click on the netlist then plots nothing" in said
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "LTspice 26's window never opens another run's .op.raw or .fra_1.raw with Visible "
-        "Traces, and the server says this is not recorded"
-    ),
-)
 def test_a_reply_says_what_the_window_does_with_another_runs_results(tmp_path: Path):
     said = sheet_results._left_said(tmp_path / "rc.asc", [tmp_path / "rc.op.raw"])
     assert "has not been recorded" not in said
+    assert "LTspice 26's Visible Traces does not open it." in said

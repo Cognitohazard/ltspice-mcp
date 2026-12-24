@@ -36,6 +36,7 @@ from ltspice_mcp.errors import (
     AnalysisDeadlineExceeded,
     LTSpiceMCPError,
     PathSecurityError,
+    ResultCountNotWrittenError,
     ResultError,
     ResultHoldsNoPointError,
     python_route_text,
@@ -53,6 +54,7 @@ from ltspice_mcp.lib import (
     result_store,
     services,
 )
+from ltspice_mcp.lib.ac_analysis import worst_phase_margin
 from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_again_with, inspect_call
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
@@ -941,9 +943,16 @@ def _row_renderer(
 
     def render(row: dict[str, Any]) -> dict[str, Any]:
         if plan is None:
-            return _lean_row(row, lean_value)
-        projected = project_row(row, plan)
-        return _with_facts(projected, row)
+            rendered = _lean_row(row, lean_value)
+        else:
+            rendered = _with_facts(project_row(row, plan), row)
+        if row.get("value") == {}:
+            # A summary of a log that says nothing has no value to give: the
+            # row leaves it out, as a reply leaves out any empty field, and
+            # still says whose it is where the projection named nothing else.
+            rendered.pop("value", None)
+            return rendered or {"source": row["source"]}
+        return rendered
 
     return render
 
@@ -1069,7 +1078,11 @@ def _resolve_imported(source: AnalyzeSourceInput, state: SessionState) -> servic
 
 
 async def _resolve_sources(
-    inputs: list[AnalyzeSourceInput], state: SessionState, *, summary_only: bool = False
+    inputs: list[AnalyzeSourceInput],
+    state: SessionState,
+    *,
+    summary_only: bool = False,
+    left_out: list[_ResolvedRun] | None = None,
 ) -> tuple[list[_ResolvedRun], list[dict[str, Any]], dict[str, str | None], list[Observation]]:
     runs: list[_ResolvedRun] = []
     missing: list[dict[str, Any]] = []
@@ -1149,8 +1162,9 @@ async def _resolve_sources(
             for run in unmatched
         )
         for case in selected:
-            # A call of summaries alone reads what a failed run's log says of
-            # why it ended; any other recipe has nothing of such a run to read.
+            # A call of summaries alone reads what the log says of a run whose
+            # results file holds no point; any other recipe has nothing of
+            # such a run to read.
             ctx = await services.read_selected_case(
                 job,
                 case,
@@ -1170,6 +1184,15 @@ async def _resolve_sources(
                 if ctx.evidence is not None:
                     row["evidence"] = ctx.evidence
                 missing.append(row)
+                if ctx.log is not None and left_out is not None:
+                    left_out.append(
+                        _ResolvedRun(
+                            f"{source_input.label}:{case.case_id}",
+                            source_input.label,
+                            ctx.log,
+                            job.job_id,
+                        )
+                    )
                 continue
             resolved = services.source_for_run(
                 ctx, plot_index=source_input.plot_index or 0, dialect=source_input.dialect
@@ -1348,13 +1371,21 @@ async def _run_end_observations(
                 source = await _captured_source(run.source, state, captures, require_raw=True)
                 assert source.captured is not None
                 raw = services.select_raw(source.captured, source.plot_index)
-            except ResultError:
+            except ResultError as exc:
+                if isinstance(exc, ResultCountNotWrittenError) and read.status in (
+                    "unknown",
+                    "not_produced",
+                ):
+                    # What the refusal found says it, as a raw it reads does.
+                    read = await services.result_run_end(
+                        run.source, logs, state, count_not_written=True
+                    )
                 if read.reason == "raw_not_read":
                     continue
             else:
-                if read.status in ("unknown", "not_produced"):
-                    # ngspice says it in the raw's point count.
-                    read = await services.result_run_end(run.source, logs, state, raw=raw)
+                # ngspice says it in the raw's point count, and which of a
+                # log's runs it was.
+                read = await services.result_run_end(run.source, logs, state, raw=raw)
                 held = await asyncio.to_thread(services.results_held, run.source, raw)
         if read.said is not None:
             said = Observation.of(read.said)
@@ -1371,6 +1402,7 @@ async def _run_end_observations(
             read.file_reason,
             read.run_end,
             read.job_id,
+            read.no_results_file,
             diagnostic_collapse_key(read.line or ""),
         )
         grouped.setdefault(key, []).append((read, run.label, held))
@@ -1399,7 +1431,9 @@ def _run_end_group(
     shared = replace(
         read, log=None, case_id=None, line=read.line if len(lines) == 1 else None
     )
-    found = shared.observation(None, runs=len(members))
+    found = shared.observation(
+        None, runs=len(members), files_read=any(item for _, _, item in members)
+    )
     assert found is not None
     each = [
         {
@@ -1589,16 +1623,31 @@ def _include_of(inputs: Mapping[str, Any]) -> AnalyzeInclude:
     return AnalyzeInclude.model_validate(include)
 
 
+_INITIALIZATION_EXCEEDED = (
+    "Analysis initialization exceeded its deadline; no result set was created. "
+    "Retry the original request with fewer sources or a larger "
+    "[analysis] analysis_budget_s."
+)
+
+
 async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, deadline: float):
     assert args.sources is not None and args.recipes is not None
     loop = asyncio.get_running_loop()
     initialization_deadline = max(deadline, loop.time() + _MIN_ITEM_DEADLINE_S)
     work = _work_items(args.recipes)
-    runs, missing, source_jobs, observations = await _resolve_sources(
-        args.sources,
-        state,
-        summary_only=all(item["recipe"].get("metric") == "summary" for item in work),
-    )
+    # The cases a summary leaves out whose logs say how their runs ended.
+    left_out: list[_ResolvedRun] = []
+    try:
+        # Selecting a failed case for a summary can read its results file.
+        with services.analysis_deadline(initialization_deadline):
+            runs, missing, source_jobs, observations = await _resolve_sources(
+                args.sources,
+                state,
+                summary_only=all(item["recipe"].get("metric") == "summary" for item in work),
+                left_out=left_out,
+            )
+    except AnalysisDeadlineExceeded as exc:
+        raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
     manifests: list[dict[str, Any]] = []
     captured_logs: dict[str, DecodedLog] = {}
     captures: dict[_CaptureKey, ParsedArtifacts] = {}
@@ -1642,11 +1691,7 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
                 ),
             )
         except AnalysisDeadlineExceeded as exc:
-            raise AnalysisDeadlineExceeded(
-                "Analysis initialization exceeded its deadline; no result set was created. "
-                "Retry the original request with fewer sources or a larger "
-                "[analysis] analysis_budget_s."
-            ) from exc
+            raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
         except (LTSpiceMCPError, OSError) as exc:
             manifests.append(
                 {
@@ -1663,9 +1708,18 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
                     "digest_error": str(exc),
                 }
             )
-    run_ends, quoted = await _run_end_observations(runs, captured_logs, captures, state)
+    for run in left_out:
+        try:
+            with services.analysis_deadline(initialization_deadline):
+                captured_logs[run.manifest_id] = await services.load_logs(run.source, state)
+        except AnalysisDeadlineExceeded as exc:
+            raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
+        except (LTSpiceMCPError, OSError):
+            continue  # _relay_solve_failures says the log was not read
+    ended = [*runs, *left_out]
+    run_ends, quoted = await _run_end_observations(ended, captured_logs, captures, state)
     observations.extend(run_ends)
-    observations.extend(_relay_solve_failures(runs, captured_logs, quoted))
+    observations.extend(_relay_solve_failures(ended, captured_logs, quoted))
     observations.extend(
         await asyncio.to_thread(_measurements_failed_everywhere, runs, captured_logs)
     )
@@ -2616,15 +2670,16 @@ def _crossing_sample(value: dict[str, Any]) -> tuple[str, Any]:
 
 
 def _unity_gain_sample(value: dict[str, Any]) -> tuple[str, Any]:
-    """The unity-gain crossover frequency — the bandwidth half of "UGBW and PM".
+    """The unity-gain crossover the worst phase margin belongs to — the bandwidth
+    half of "UGBW and PM", and the crossover ``summary`` names too.
 
     An engineer's prior for stability metrics is gain margin, phase margin, AND
     the crossover frequency; only the first two shipped flat, so the very first
     stability question a caller asks got half an answer and paid a second call
-    for the rest. None when the loop never reaches unity, which is what
-    ``stability`` already says in words."""
-    crossovers = value.get("unity_gain_crossovers") or []
-    return "unity_gain_hz", (crossovers[0].get("frequency_hz") if crossovers else None)
+    for the rest. None when the gain does not cross 0 dB. ``phase_margins`` lists
+    every crossover with its margin."""
+    worst = worst_phase_margin(value.get("phase_margins") or [])
+    return "unity_gain_hz", (worst["frequency_hz"] if worst else None)
 
 
 # Scalar metrics whose sample lives in a nested structure rather than a flat
@@ -3076,8 +3131,8 @@ async def _evaluate_item(
                             run.source, state, captures, require_raw=True
                         )
                 if captured is None:
-                    # No point to step through, in a results file or in a job's
-                    # case that kept none: the summary is what the run's log
+                    # No point to step through, in a results file or in a log
+                    # read without one: the summary is what the run's log
                     # says, once for the run (``metrics.summary``).
                     held.note(run.label, dimensions_of(assigned, ()), group_by, steps, 1)
                     records.append(

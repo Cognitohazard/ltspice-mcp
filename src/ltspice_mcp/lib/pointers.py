@@ -234,9 +234,20 @@ def _run_end_call(path: str | Unfilled) -> str:
 
 def _count_not_written(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
     return (
-        "analyze_results with this path says whether its log shows the run ended: "
+        "analyze_results with this path says whether its files show the run ended: "
         f"{_run_end_call(path)}."
     )
+
+
+def _failed_run_points_call(
+    path: str | Unfilled, dialect: str | None = None, plot_index: int = 0
+) -> str:
+    """The read by its path of the points a failed run left, which also says
+    how the run ended. ``dialect`` is given because ngspice before 44 does not
+    name itself in the file."""
+    named = {"dialect": dialect} if dialect is not None else {}
+    later = {"plot_index": plot_index} if plot_index else {}
+    return inspect_call("results", path=path, **named, **later)
 
 
 def _recoverable_refused(simulator: str | None) -> bool:
@@ -629,6 +640,24 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             _count_not_written,
             calls=lambda path=_THE_PATH, **_: (_run_end_call(path),),
         ),
+        # What a run that failed left (``run_end.RunLeft``), said by its failure.
+        Pointer(
+            "failed_run_points",
+            "reply",
+            lambda path=_THE_PATH, dialect=None, plot_index=0, **_: (
+                "Read them, with how the run ended: "
+                f"{_failed_run_points_call(path, dialect, plot_index)}."
+            ),
+            calls=lambda path=_THE_PATH, dialect=None, plot_index=0, **_: (
+                _failed_run_points_call(path, dialect, plot_index),
+            ),
+        ),
+        Pointer(
+            "failed_run_log",
+            "reply",
+            lambda path=_THE_PATH, **_: f"Read what the log says: {_run_end_call(path)}.",
+            calls=lambda path=_THE_PATH, **_: (_run_end_call(path),),
+        ),
         # A resume that ran nothing because cases were left out by default
         # (``experiment_resume.retries_left_out``).
         Pointer(
@@ -774,7 +803,7 @@ def remedies(findings: Iterable[Mapping[str, Any]]) -> list[str]:
         code = finding.get("rule_id") or finding.get("kind")
         if not isinstance(code, str):
             continue
-        rule = code if code in _RULE_REMEDIES else lint_rules.lint_rule_of(code)
+        rule = code if code in _RULE_REMEDIES else lint_rules.lint_rule_of(code)  # noqa: TID251 - the one rule whose remedy it is
         if rule is None or rule not in _RULE_REMEDIES or rule in seen:
             continue
         seen.add(rule)
@@ -985,6 +1014,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "first_step_read": _pointer("first_step_read_route"),
     "fra_margin_differs": _ends(_DESCRIPTION),
     "fra_margin_not_checked": _ends(_COVERAGE),
+    "gain_margins_not_drawn": _own("narrow the frequency range drawn"),
     "group_by_unknown": _own("group by a field the sources hold"),
     "hierarchy_write_conflict": _own("write the ancestor or the descendant, not both"),
     "idempotency_conflict": _own("use a new request_id, or send the first request again"),
@@ -1109,7 +1139,9 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "raw_holds_no_point": _ends("The results file holds no point; nothing is left to read."),
     "raw_holds_no_signal": _ends("The results file holds no signal; nothing is left to read."),
     "raw_names_disagree": _ends(_PROVENANCE),
-    "raw_not_produced": _ends("The run wrote no results file; its diagnostics say why."),
+    "raw_not_produced": _ends(
+        "No read of the job takes this case's results; the detail says what its run left."
+    ),
     "read_as_windows_1252": _ends(_PROVENANCE),
     "read_error": _own("check the file the message names"),
     "receipt_failed": _ends(_SERVER_FAULT),
@@ -1133,7 +1165,10 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "recovery_external_module": _own("submit without recoverable, or drop the module"),
     "recovery_external_reader": _own("submit without recoverable, or drop the construct"),
     "recovery_input_drift": _ends(_LINEAGE),
-    "recovery_input_unavailable": _ends(_LINEAGE),
+    "recovery_input_unavailable": _own(
+        "submit the same request without recoverable to see each case's own cause, then the "
+        "repaired one under a new request_id"
+    ),
     "recovery_journal_invalid": _ends(_LINEAGE),
     "recovery_journal_missing": _ends(_LINEAGE),
     "recovery_journal_write_failed": _ends(_LINEAGE),
@@ -1348,9 +1383,7 @@ _RUN_FAILURES: Final[Mapping[str, tuple[Way, str]]] = {
 _CIRCUIT_CHECKS: Final[Mapping[str, tuple[Way, str]]] = {
     "dangling_node": _own("wire the node to a second terminal"),
     "floating_net": _own("add a resistive or voltage path from the node to ground"),
-    "subcircuit_not_read": _ends(
-        "Says which subcircuit bodies the check did not read; a run reads them."
-    ),
+    "subcircuit_not_read": _ends("Says which subcircuit bodies the check did not read, and why."),
     "undefined_reference": _own("correct the name, or label the net"),
 }
 
@@ -1394,7 +1427,7 @@ FAMILIES: Final[Mapping[str, Mapping[str, tuple[Way, str]]]] = {
 def way_on(code: str) -> tuple[Way, str] | None:
     """How a reply carrying ``code`` goes on; None for a code the table lacks.
     A lint rule spelled as ``verify_circuit`` writes it is its rule's entry."""
-    from ltspice_mcp.lib.lint_rules import lint_rule_of
+    from ltspice_mcp.lib.lint_rules import lint_rule_of  # noqa: TID251 - the entry a code spells
 
     found = WAY_ON.get(code)
     if found is None and (rule := lint_rule_of(code)) is not None:

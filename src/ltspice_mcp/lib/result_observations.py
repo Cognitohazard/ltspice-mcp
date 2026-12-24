@@ -941,7 +941,8 @@ def subcircuit_nodes_not_saved(
     traces: Sequence[tuple[str, str | None]],
     naming: Naming,
     *,
-    saves: bool,
+    saves: int,
+    save_refused: bool | None,
     circuit: str,
 ) -> Observation | None:
     """Say that a run's raw holds no node inside the deck's subcircuits, or
@@ -956,11 +957,15 @@ def subcircuit_nodes_not_saved(
     (``raw/op_subckt``) is never said to miss one.
 
     The causes are the recorded ones: what the deck's ``.save`` cards name
-    (``saves``), and, on LTspice, the "Save subcircuit node voltages"
-    setting, off by default (``raw/subckt_names_tran`` and its ``_saved``
-    recording, on LTspice 26 and XVII). Whether a deck can turn the setting
-    on, or a ``.save`` with a wildcard saves one instance's nodes, is not
-    recorded, and the detail claims neither."""
+    (``saves``, how many it has), or that LTspice refused one
+    (``save_refused``, from the run's own log, None where that was not read)
+    and saved as if the deck had none (``raw/save_subckt_names`` on XVII), and,
+    on LTspice, the "Save subcircuit node voltages" setting, off by default
+    (``raw/subckt_names_tran`` and its ``_saved`` recording, on LTspice 26 and
+    XVII). A ``.save`` with
+    a wildcard, ``V(x1:*)``, saves that instance's nodes on LTspice 26, and
+    XVII refuses the card (``raw/save_subckt_wildcard``). Whether a deck can
+    turn the setting on is not recorded, and the detail does not claim it."""
     inner: list[tuple[DevicePath, str]] = []
     holding: set[str] = set()
     for call in flat.calls:
@@ -987,7 +992,19 @@ def subcircuit_nodes_not_saved(
     scope, net = inner[0]
     example = f"V({spelled_name(scope, net, naming)})"
     causes = []
-    if saves:
+    refusal = '("Invalid .save command. Just saving everything...")'
+    if saves and save_refused is None and naming.family == "ltspice":
+        causes.append("the deck's .save cards, if LTspice took them: the run's log was not read")
+    elif saves == 1 and save_refused:
+        causes.append(
+            f"LTspice refused the deck's .save {refusal} and saved as if the deck had none"
+        )
+    elif saves and save_refused:
+        causes.append(
+            f"LTspice refused a .save of the deck {refusal}, and what it does with the others "
+            "is not recorded"
+        )
+    elif saves:
         causes.append("the deck's .save cards, which leave out every such node")
     if naming.family == "ltspice":
         causes.append(
@@ -1011,7 +1028,7 @@ def subcircuit_nodes_not_saved(
             "example": example,
             "instances": len(holding),
             "inner_nets": len(inner),
-            "saves": saves,
+            "saves": saves > 0,
         },
     )
 
@@ -1537,11 +1554,28 @@ def _file_holds(held: Mapping[str, Any] | None) -> str:
     return f" The results file holds {reached}."
 
 
-def _of_job(job_id: str, case_id: str | None, reason: str | None, run_end: str | None) -> str:
+def _of_job(
+    job_id: str,
+    case_id: str | None,
+    reason: str | None,
+    run_end: str | None,
+    no_results_file: bool,
+) -> str:
     """Whose results a file at a job's case's path holds: the case, or, where
     one observation stands for several runs (``case_id`` None), the job's
-    cases, each run's in ``evidence.held``."""
+    cases, each run's in ``evidence.held``. With ``no_results_file``, that
+    there are none."""
     why = reason if run_end is None else f"{reason}, run_end {run_end}"
+    if no_results_file and case_id is None:
+        return (
+            f"These cases of job {job_id} left no results file and did not count as "
+            f"produced ({why}); each run's case is in evidence.held."
+        )
+    if no_results_file:
+        return (
+            f"Case {case_id} of job {job_id} left no results file and did not count as "
+            f"produced ({why})."
+        )
     if case_id is None:
         return (
             f"These results are cases of job {job_id}, which did not count them as "
@@ -1564,7 +1598,10 @@ def run_end_observation(
     case_id: str | None = None,
     run_end: str | None = None,
     file_reason: str | None = None,
+    no_results_file: bool = False,
+    simulator: str | None = None,
     runs: int = 1,
+    files_read: bool = True,
 ) -> Observation | None:
     """What a read of a results file says of whether the run that wrote it
     ended (``services.result_run_end``): nothing for a run that ended, else
@@ -1575,21 +1612,23 @@ def run_end_observation(
     ``reason`` and ``run_end`` name a job's case its job did not count as
     produced, and ``file_reason`` (``log_has_no_end``,
     ``raw_declares_no_point``) why its files show its run did not end, where
-    the record does not.
+    the record does not. ``no_results_file``: that case's run left none.
+    ``simulator`` is the one that ended an analysis on a failure.
 
     With ``runs`` above one, the observation stands for that many runs of
     which it says the same, and each run's own facts (its log, its line, its
     case and what its file holds) are in ``evidence.held``, which its caller
     adds: ``held``, ``log`` and ``case_id`` are then None, and ``line`` is
-    given only where every run's line is the same. The one wording of every
-    route."""
+    given only where every run's line is the same. ``files_read`` False: the
+    read of none of them read its results file, so ``evidence.held`` does not
+    say what any holds. The one wording of every route."""
     # Imported here: run_end imports the raw parser, which imports this module.
     from ltspice_mcp.lib.run_end import RUN_END_UNKNOWN
 
     one = runs == 1
     facts = {key: value for key, value in (held or {}).items() if value is not None}
     holds = _file_holds(held)
-    each_holds = "" if one else " What each run's file holds is in evidence.held."
+    each_holds = "" if one or not files_read else " What each run's file holds is in evidence.held."
     job = (
         {
             "job_id": job_id,
@@ -1601,9 +1640,12 @@ def run_end_observation(
         else {}
     )
     status_call = f" {say('job_case_status', job_id=job_id)}" if job_id is not None else ""
+    of_job = (
+        _of_job(job_id, case_id, reason, run_end, no_results_file) if job_id is not None else ""
+    )
     if status == "not_ended" and job_id is not None and file_reason is not None:
         # What its files say, as of a copy of them, then the job's facts.
-        own = run_end_observation("not_ended", held=held, reason=file_reason, log=log, runs=runs)
+        own = run_end_observation("not_ended", held=held, reason=file_reason, log=log, runs=runs, files_read=files_read)
         assert own is not None
         said = own.get("evidence") or {}
         files = {key: value for key, value in said.items() if key != "reason"}
@@ -1611,8 +1653,7 @@ def run_end_observation(
             "code": "run_not_ended",
             "kind": "coverage",
             "detail": (
-                f"{own.get('detail', '')} {_of_job(job_id, case_id, reason, run_end)}"
-                f"{status_call}"
+                f"{own.get('detail', '')} {of_job}{status_call}"
             ),
             "evidence": {**job, "file_reason": file_reason, **files},
         }
@@ -1624,8 +1665,7 @@ def run_end_observation(
             "code": "run_not_ended",
             "kind": "coverage",
             "detail": (
-                f"{_of_job(job_id, case_id, reason, run_end)} {ran}.{holds}{each_holds}"
-                f"{status_call}"
+                f"{of_job} {ran}.{holds}{each_holds}{status_call}"
             ),
             "evidence": {**job, **facts},
         }
@@ -1644,7 +1684,8 @@ def run_end_observation(
     if status == "not_ended":
         the_log = f"The log {log}" if log else "The run's log"
         has = f"{the_log} has no line" if one else "No run's log has the line"
-        named = "" if one else " Each run's log, and what its file holds, is in evidence.held."
+        its_file = ", and what its file holds," if files_read else ""
+        named = "" if one else f" Each run's log{its_file} is in evidence.held."
         return {
             "code": "run_not_ended",
             "kind": "coverage",
@@ -1665,15 +1706,16 @@ def run_end_observation(
             said = (
                 "the line each run's log says it with, and what its file holds, are "
                 "in evidence.held."
+                if files_read
+                else "the line each run's log says it with is in evidence.held."
             )
         subject = "this run" if one else "each of these runs"
-        of_job = f" {_of_job(job_id, case_id, reason, run_end)}" if job_id is not None else ""
         return {
             "code": "run_stopped_on_failure",
             "kind": "relay",
             "detail": (
-                f"LTspice ended an analysis of {subject} on a failure, and wrote no later "
-                f"point of that analysis; {said}{of_job}{status_call}"
+                f"{simulator} ended an analysis of {subject} on a failure, and wrote no later "
+                f"point of that analysis; {said}{f' {of_job}' if of_job else ''}{status_call}"
             ),
             "evidence": {**({"log": line} if line is not None else {}), **job, **facts},
         }
@@ -1683,7 +1725,7 @@ def run_end_observation(
             "code": "case_not_produced",
             "kind": "coverage",
             "detail": (
-                f"{_of_job(job_id, case_id, reason, run_end)}{holds}{each_holds}{status_call}"
+                f"{of_job}{holds}{each_holds}{status_call}"
             ),
             "evidence": {**job, **facts},
         }

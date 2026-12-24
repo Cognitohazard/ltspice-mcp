@@ -2119,6 +2119,58 @@
         ".net"
       ]
     },
+    "connectivity/nmos4_bulk_to_source_straight": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/nmos4_bulk_to_source_straight.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/nmos4_bulk_to_source_straight.asc": "6e2c6efa2d04465ae42785498801efe47da2fa43c51e64bc7e48fc51674109c8"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/nmos4_bulk_to_source_straight.net": {
+          "bytes": 187,
+          "sha256": "5ce5654b202e6721a890ebd086822bf71aa2dfa52b55a6eb0d5dc58e65e2821e"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/nmos4_drain_to_source_over_bulk": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/nmos4_drain_to_source_over_bulk.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/nmos4_drain_to_source_over_bulk.asc": "64f707d1107344a155bd649b37650b08b3f144633deeaec5f73ea18e50888e0f"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/nmos4_drain_to_source_over_bulk.net": {
+          "bytes": 193,
+          "sha256": "8586e418ee23c54a27c95d344f1261201d7f76f94cc10e56a189340222701e23"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "connectivity/node_name_case": {
       "behaviour": "node-name-case",
       "command": [
@@ -2253,6 +2305,32 @@
         "connectivity/pins_of_one_part_on_one_point.net": {
           "bytes": 217,
           "sha256": "433ef015e9e39e5e4639ae208fb6fc4508814d3f47193d68a36c5878854f41cd"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/pmos4_bulk_to_source_straight": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/pmos4_bulk_to_source_straight.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/pmos4_bulk_to_source_straight.asc": "ab00c399c03e041c16df9300d8a9edc7a66b4526bc5d102e69c8aba0900d45c1"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/pmos4_bulk_to_source_straight.net": {
+          "bytes": 187,
+          "sha256": "8afd1c55cb5dd44753a800ac825a4c97ee8dc0d176f7db90fe9134559bd4c3b0"
         }
       },
       "reported_build": null,
@@ -2885,6 +2963,32 @@
         ".net"
       ]
     },
+    "connectivity/two_stage_cascode_ota_drawn": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/two_stage_cascode_ota_drawn.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/two_stage_cascode_ota_drawn.asc": "158bbd3af0288f541e78b5b00157364644818edd001f1066e00a6ce50c51b504"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/two_stage_cascode_ota_drawn.net": {
+          "bytes": 488,
+          "sha256": "be1b25644af05eeeaf7ea4c2188665449cdb2d603721e9d8dc4f062807cb4d2b"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
     "connectivity/unconnected_pins": {
       "behaviour": "net-naming",
       "command": [
@@ -3039,6 +3143,58 @@
         "connectivity/wire_ends_meeting_on_wire_interior.net": {
           "bytes": 105,
           "sha256": "949043de6a40db4ec42530ea32b4c9361314b0f0979cfe2ffc3593508d893428"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/wire_over_gate_pin": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/wire_over_gate_pin.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/wire_over_gate_pin.asc": "2e2003259438af21feedd82acef3b8e68b593e95853cb108a4b2be105f945122"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/wire_over_gate_pin.net": {
+          "bytes": 172,
+          "sha256": "69ad982b1c27ffd8acc602edffe6424e77d7e2bb221ab5a192fb71ad443766ce"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/wire_over_source_pin": {
+      "behaviour": "transistor-pin-wires",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/wire_over_source_pin.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/wire_over_source_pin.asc": "079f727244147f95d6b41fa8fe87db571205d59ad5833298ef182bed25d3d3f9"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/wire_over_source_pin.net": {
+          "bytes": 174,
+          "sha256": "15e227bc3d30c7ddf9030669f4463f20190c9d083223501a15e3f86b7f106d90"
         }
       },
       "reported_build": null,

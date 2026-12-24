@@ -70,6 +70,8 @@ from ltspice_mcp.lib.model_fields import (
     non_null,
     type_label,
 )
+from ltspice_mcp.lib.pointers import FAMILIES, Way
+from ltspice_mcp.lib.rule_ids import rules_named
 
 #: How deep a branch's nested argument objects are flattened onto dotted names.
 #: Depth 2 reaches ``spec.min`` and ``window.start``, which is every nesting the
@@ -201,15 +203,16 @@ _SUMMARIES: dict[tuple[str, str], str] = {
     ("analyze_results", "bode_point"): "Gain in dB and phase in degrees at one frequency.",
     ("analyze_results", "bode_crossing"): (
         "Every frequency where the gain crosses a dB level, absolute or measured from "
-        "the gain at a chosen frequency, or where the unwrapped phase crosses a degree "
-        "level."
+        "the gain at a chosen frequency, or where the phase passes an angle, on any "
+        "turn."
     ),
     ("analyze_results", "bode_slope"): (
         "Average slope in dB per decade between two frequencies — the roll-off rate."
     ),
     ("analyze_results", "stability"): (
-        "Loop stability from an .AC sweep: phase margin in degrees, gain margin in "
-        "dB, the unity-gain crossover frequency, and DC gain."
+        "Loop stability from an .AC sweep: the worst phase margin in degrees and "
+        "the unity-gain crossover frequency it belongs to, the worst gain margin in "
+        "dB, DC gain, and whether every margin found is positive."
     ),
     ("analyze_results", "ac_structure"): (
         "Pole and zero corners read off the .AC magnitude and phase shape, with "
@@ -788,10 +791,12 @@ _DISPOSITION = {
 
 
 def _rule_entries() -> list[BranchEntry]:
-    """One entry per lint rule and per sheet rule, named by the rule's id,
-    under the tool whose check reports it: the rule's own summary, then its
-    remedy in full, which a reply's hint says once
-    (``pointers.remedies``); the call is the check that reports the rule."""
+    """One entry per rule (``rule_ids.RULE_FAMILIES``), named by the rule's
+    id, under the tool whose check reports it: the rule's own summary, then
+    its remedy in full, which a reply's hint says once
+    (``pointers.remedies``), or for a deck check, which has neither, how its
+    finding goes on (``pointers.WAY_ON``); the call is the check that reports
+    the rule."""
     entries: list[BranchEntry] = []
     for rule in lint_rules.RULES:
         family = f" for {DISPLAY_FAMILY.get(rule.family, rule.family)}" if rule.family else ""
@@ -819,6 +824,20 @@ def _rule_entries() -> list[BranchEntry]:
                 fields=(),
             )
         )
+    for family in ("circuit checks", "verify_circuit rules"):
+        for rule_id, (way, said) in FAMILIES[family].items():
+            entries.append(
+                BranchEntry(
+                    tool="verify_circuit",
+                    family=RULE_FAMILY,
+                    name=rule_id,
+                    summary="A finding of a circuit check. "
+                    + (said if way is Way.ENDS_NO_PATH else f"What settles it: {said}."),
+                    call='verify_circuit(path="circuit.cir")',
+                    synonyms=(),
+                    fields=(),
+                )
+            )
     return entries
 
 
@@ -1017,13 +1036,15 @@ def search_branches(
     """
     phrase = _normalize(query)
     tokens = _tokens(query)
+    # A rule is looked up by an id a reply reports it by, or by the words of
+    # its own id, since a query is words. Matched on fewer words, the many
+    # rules would crowd the tools out of a question.
+    rules = rules_named(query.strip())
     scored: list[tuple[int, int, BranchEntry]] = []
     for position, (entry, stacks) in enumerate(zip(build_index(), _haystacks(), strict=True)):
         if tools is not None and entry.tool not in tools:
             continue
-        if entry.family == RULE_FAMILY and phrase not in stacks.exact:
-            # A rule is looked up by the id a finding names. Matched on
-            # words, the many rules would crowd the tools out of a question.
+        if entry.family == RULE_FAMILY and entry.name not in rules and phrase not in stacks.exact:
             continue
         score = _score(stacks, phrase, tokens)
         if score:

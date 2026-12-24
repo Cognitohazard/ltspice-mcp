@@ -23,7 +23,7 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
 from ltspice_mcp.lib.deck_staging import scan_include_references, staged_reference_target
@@ -1043,7 +1043,7 @@ def _apply_instance_edges(
         # A subcircuit whose body was not read (defined in no file read, or
         # defined twice where the reader keeps neither) may tie any port to
         # ground: a net is never flagged on a guess.
-        nested = subckt_grounds.get(inst.model.lower(), _EVERY_PORT)
+        nested = subckt_grounds.get(inst.model.casefold(), _EVERY_PORT)
         if nested is _EVERY_PORT:
             return [fold_name(terminal) for terminal in terminals]
         return [fold_name(terminals[i]) for i in nested if i < len(terminals)]
@@ -1127,14 +1127,14 @@ def _subckt_internal_grounds(
             sub = SubcktCard.from_card(card)
         except SpiceLexError:
             if card.name:
-                unread.add(card.name.lower())
+                unread.add(card.name.casefold())
             continue
         body_cards = [c for c in cards if c.scope == (*card.scope, sub.name)]
         if _unread_connectors(body_cards):
-            unread.add(sub.name.lower())
+            unread.add(sub.name.casefold())
             continue
         body = [(inst, terminals) for _c, inst, terminals in _iter_instances(body_cards)]
-        defs[sub.name.lower()] = ([fold_name(p) for p in sub.ports], body)
+        defs[sub.name.casefold()] = ([fold_name(p) for p in sub.ports], body)
     for name in unread:
         defs.pop(name, None)
 
@@ -1355,14 +1355,30 @@ def _included_path(card: SpiceCard, holder: Path | None) -> Path | None:
 class _BiasReading:
     """What the bias pass reads of a deck: its own cards (``deck``), every
     card it reads (``every``, with the definitions of its staged includes),
-    its ``.GLOBAL`` nodes, and the grounded ports of each subcircuit
-    (:func:`_subckt_internal_grounds`), where one whose body was not read is
-    :data:`_EVERY_PORT` or absent."""
+    its ``.GLOBAL`` nodes, the names defined more than once that the reader
+    keeps no definition of (``unsettled``), and the grounded ports of each
+    subcircuit (:func:`_subckt_internal_grounds`), where one whose body was
+    not read is :data:`_EVERY_PORT` or absent."""
 
     deck: list[SpiceCard]
     every: list[SpiceCard]
     global_nodes: set[str]
+    unsettled: frozenset[str]
     subckt_grounds: dict[str, frozenset[int]]
+
+
+#: Why the bias pass did not read a subcircuit's body: no file it read defines
+#: it, it is defined more than once and the reader keeps no definition in
+#: force, or its header or a card of its body cannot be split into parts.
+NotReadCause = Literal["no_definition", "several_definitions", "unreadable_card"]
+
+
+class NotRead(NamedTuple):
+    """A subcircuit whose body the bias pass did not read: the line of the
+    first card that calls it, and why."""
+
+    line: int
+    cause: NotReadCause
 
 
 def _bias_reading(
@@ -1373,20 +1389,27 @@ def _bias_reading(
     reading."""
     read = _definitions_read(cards, reader, includes)
     global_nodes = _scan_global_nodes(read.deck)
-    subckt_grounds = _subckt_internal_grounds(
-        read.every, global_nodes, reader, (key[1] for key in read.found.unsettled)
-    )
-    return _BiasReading(read.deck, read.every, global_nodes, subckt_grounds)
+    unsettled = frozenset(key[1] for key in read.found.unsettled)
+    subckt_grounds = _subckt_internal_grounds(read.every, global_nodes, reader, unsettled)
+    return _BiasReading(read.deck, read.every, global_nodes, unsettled, subckt_grounds)
 
 
-def _not_read(reading: _BiasReading) -> dict[str, int]:
+def _not_read(reading: _BiasReading) -> dict[str, NotRead]:
     """The subcircuits a card of the deck calls whose body ``reading`` takes
-    as tying every port to ground, each with the line of its first caller."""
+    as tying every port to ground, each with the line of its first caller and
+    the cause. A name defined more than once gives that cause, whether or not
+    its cards can be read."""
+
+    def cause(key: str) -> NotReadCause:
+        if key in reading.unsettled:
+            return "several_definitions"
+        return "unreadable_card" if key in reading.subckt_grounds else "no_definition"
+
     called: dict[str, tuple[str, int]] = {}
     for card, model in _subcircuit_calls(reading.deck):
-        called.setdefault(model.lower(), (model, card.line_start))
+        called.setdefault(model.casefold(), (model, card.line_start))
     return {
-        name: line
+        name: NotRead(line, cause(key))
         for key, (name, line) in called.items()
         if reading.subckt_grounds.get(key, _EVERY_PORT) is _EVERY_PORT
     }
@@ -1396,12 +1419,13 @@ def subcircuits_not_read(
     cards: list[SpiceCard],
     reader: SemanticProfile,
     includes: Iterable[IncludeSnapshot] = (),
-) -> dict[str, int]:
+) -> dict[str, NotRead]:
     """The subcircuits an instance of the deck calls whose body the bias
     pass did not read, each with the line of the first card that calls it,
-    in that order: defined in no file it read (the deck and ``includes``),
-    defined twice where ``reader`` keeps no definition in force, or with a
-    header or a body card that cannot be split into parts.
+    in that order, and the cause (:data:`NotReadCause`): defined in no file
+    it read (the deck and ``includes``), defined more than once where
+    ``reader`` keeps no definition in force, or with a header or a body card
+    that cannot be split into parts.
     :func:`validate_netlist_bias_topology` takes each as tying every port to
     ground, so it finds nothing through it.
     """
@@ -1414,7 +1438,7 @@ class FloatingNets:
     (:func:`subcircuits_not_read`), from one reading."""
 
     issues: list[dict[str, object]]
-    not_read: dict[str, int]
+    not_read: dict[str, NotRead]
 
 
 def floating_nets(
