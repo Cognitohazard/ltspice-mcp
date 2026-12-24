@@ -282,6 +282,9 @@ known-first-party = ["ltspice_mcp"]
 "ltspice_mcp.lib.run_end.left_by_run".msg = "What a failed run left is read once, when the run ends (runner_base), and its failure keeps it: read the failure's text or evidence instead."
 "ltspice_mcp.lib.runner_base.left_by_run".msg = "What a failed run left is read once, when the run ends (runner_base), and its failure keeps it: read the failure's text or evidence instead."
 "ltspice_mcp.lib.services.logged_run_end".msg = "Whether a results file's run ended is services.result_run_end's answer, which reads a job's file by its job: call it instead of reading the log's answer alone."
+"ltspice_mcp.lib.result_observations.sweep_values_missing".msg = "Which values of a DC sweep have no point is services.sweep_values_without_a_point's answer, which knows the plot, its run's end and its deck: call it instead."
+"ltspice_mcp.lib.services.sweep_values_missing".msg = "Which values of a DC sweep have no point is services.sweep_values_without_a_point's answer, which knows the plot, its run's end and its deck: call it instead."
+"ltspice_mcp.lib.log_conditions.operating_points_not_found".msg = "How many operating points a log says were not found is one input of result_observations.sweep_values_missing: call services.sweep_values_without_a_point instead."
 "ltspice_mcp.lib.experiment_store.case_at_path".msg = "Whether a file read by its path is a job case's is part of services.result_run_end's answer: call it instead."
 "ltspice_mcp.lib.services.case_at_path".msg = "Whether a file read by its path is a job case's is part of services.result_run_end's answer: call it instead."
 

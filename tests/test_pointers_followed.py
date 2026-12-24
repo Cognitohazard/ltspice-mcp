@@ -982,6 +982,28 @@ async def _follow_failed_run_log(
     assert "run_stopped_on_failure" in {item["code"] for item in reply["observations"]}, reply
 
 
+async def _follow_sweep_values_log(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The values a sweep has no point at write the read of its log, which
+    relays the lines LTspice wrote of them."""
+    del monkeypatch
+    from tests.test_result_run_end_jobs import _run
+
+    ran, job = await _run(state.config, work_dir, "ltspice26", "log/dc_sweep_fails_part_way")
+    read = await dispatched(
+        ran, "inspect", queries=[{"kind": "results", "view": "signals", "job_id": job.job_id}]
+    )
+    (said,) = [
+        item["detail"]
+        for item in read["results"][0]["data"]["observations"]
+        if item["code"] == "sweep_values_missing"
+    ]
+    (call,) = calls_named(said)
+    reply = await _follow(ran, call)
+    assert "solve_failure" in {item["code"] for item in reply["observations"]}, reply
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -995,6 +1017,7 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "raw_count_not_written": _follow_raw_count_not_written,
     "failed_run_points": _follow_failed_run_points,
     "failed_run_log": _follow_failed_run_log,
+    "sweep_values_log": _follow_sweep_values_log,
     "resume_retry": _follow_resume_retry,
     "not_recoverable": _follow_not_recoverable,
     "server_restarted": _follow_server_restarted,

@@ -127,6 +127,7 @@ from ltspice_mcp.lib.result_observations import (
     log_pairing_observation,
     measurements_failed_in_every_run,
     results_tail_not_read_observation,
+    sweep_values_missing_observation,
 )
 from ltspice_mcp.lib.signal_analysis import downsample_minmax_traces
 from ltspice_mcp.lib.simulator_build import Producer
@@ -1411,6 +1412,54 @@ async def _run_end_observations(
     return observations, quoted
 
 
+class _SweepValues:
+    """The values of a DC sweep with no point in each run's results
+    (``services.sweep_values_without_a_point``), answered from what a recipe
+    read of the run: its raw, or its log alone, whose answer is the one every
+    reader of a log gives. Nothing is read for this answer."""
+
+    def __init__(self) -> None:
+        self._from_log: dict[str, services.SweepValuesMissing | None] = {}
+        self._from_raw: dict[str, services.SweepValuesMissing | None] = {}
+
+    async def note(
+        self, run: _ResolvedRun, artifacts: ParsedArtifacts, state: SessionState
+    ) -> None:
+        """Answer for ``run`` from ``artifacts``, once from its log and once
+        from its raw however many recipes read them."""
+        raw = None
+        if artifacts.raw is not None:
+            with contextlib.suppress(ResultError):
+                raw = services.select_raw(artifacts, run.source.plot_index)
+        known = self._from_log if raw is None else self._from_raw
+        if run.manifest_id in known:
+            return
+        logs = artifacts.logs
+        read = await services.result_run_end(run.source, logs, state, raw=raw)
+        known[run.manifest_id] = await services.sweep_values_without_a_point(
+            run.source, logs, state, read, raw=raw
+        )
+
+    def observations(self, runs: Sequence[_ResolvedRun]) -> list[Observation]:
+        """One observation for those of ``runs`` that share a card or a
+        reason. A run's raw answers before its log, which cannot name the
+        values."""
+        answers = {**self._from_log, **self._from_raw}
+        grouped: dict[tuple[Any, ...], list[tuple[dict[str, Any], services.SweepValuesMissing]]]
+        grouped = {}
+        for run in runs:
+            found = answers.get(run.manifest_id)
+            if found is None:
+                continue
+            case_id = (run.source.identity or {}).get("case_id")
+            named = {"run": run.label, **({"case_id": case_id} if case_id else {})}
+            grouped.setdefault((found.sweep, found.reason), []).append((named, found))
+        return [
+            Observation.of(sweep_values_missing_observation(group, run_cap=_SOLVE_FAILURE_RUN_CAP))
+            for group in grouped.values()
+        ]
+
+
 def _run_end_group(
     members: list[tuple[services.RunEndRead, str, dict[str, Any] | None]],
 ) -> dict[str, Any]:
@@ -1503,8 +1552,8 @@ def _relay_solve_failures(
             code="solve_failure",
             kind="relay",
             detail=(
-                f"The simulator reported a failed solve on {len(labels)} run(s); "
-                f"every value read from them is affected. Simulator line: {line}"
+                f"The simulator reported a failed solve on {len(labels)} run(s). "
+                f"Simulator line: {line}"
             ),
             evidence={
                 "log": line,
@@ -1708,10 +1757,14 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
                     "digest_error": str(exc),
                 }
             )
+    # No recipe reads these cases: their logs, read here, answer for them.
+    left_out_sweeps = _SweepValues()
     for run in left_out:
         try:
             with services.analysis_deadline(initialization_deadline):
-                captured_logs[run.manifest_id] = await services.load_logs(run.source, state)
+                left = await services.load_artifacts(run.source, state, require_raw=False)
+                captured_logs[run.manifest_id] = left.logs
+                await left_out_sweeps.note(run, left, state)
         except AnalysisDeadlineExceeded as exc:
             raise AnalysisDeadlineExceeded(_INITIALIZATION_EXCEEDED) from exc
         except (LTSpiceMCPError, OSError):
@@ -1719,6 +1772,7 @@ async def _create_result_set(args: AnalyzeResultsInput, state: SessionState, dea
     ended = [*runs, *left_out]
     run_ends, quoted = await _run_end_observations(ended, captured_logs, captures, state)
     observations.extend(run_ends)
+    observations.extend(left_out_sweeps.observations(left_out))
     observations.extend(_relay_solve_failures(ended, captured_logs, quoted))
     observations.extend(
         await asyncio.to_thread(_measurements_failed_everywhere, runs, captured_logs)
@@ -3055,9 +3109,11 @@ async def _evaluate_item(
     captures: MutableMapping[_CaptureKey, ParsedArtifacts],
     group_by: Sequence[str],
     held: _HeldDimensions,
+    sweeps: _SweepValues,
 ) -> tuple[list[Record], list[Failure], list[_PendingArtifact]]:
     """Every row of ``recipe`` over ``runs``. What each run's source holds
-    for ``group_by`` is noted in ``held`` as the run is read."""
+    for ``group_by`` is noted in ``held`` as the run is read, and which values
+    of a DC sweep it holds no point at in ``sweeps``."""
     selected = set(recipe.sources or [run.label for run in runs])
     selected_runs = [run for run in runs if run.label in selected]
     records: list[Record] = []
@@ -3090,6 +3146,8 @@ async def _evaluate_item(
                             run.source, state, captures, require_raw=False
                         ),
                     )
+                    assert run.source.captured is not None
+                    await sweeps.note(run, run.source.captured, state)
                     log_source = replace(
                         run.source,
                         identity={
@@ -3134,6 +3192,11 @@ async def _evaluate_item(
                     # No point to step through, in a results file or in a log
                     # read without one: the summary is what the run's log
                     # says, once for the run (``metrics.summary``).
+                    log_only = await _captured_source(
+                        run.source, state, captures, require_raw=False
+                    )
+                    assert log_only.captured is not None
+                    await sweeps.note(run, log_only.captured, state)
                     held.note(run.label, dimensions_of(assigned, ()), group_by, steps, 1)
                     records.append(
                         Record(
@@ -3148,6 +3211,8 @@ async def _evaluate_item(
                     )
                     continue
                 run = replace(run, source=captured)
+                assert captured.captured is not None
+                await sweeps.note(run, captured.captured, state)
                 planned = await _step_plan(steps, group_by, run.source, state, step_plans)
                 # A plot or a csv waveform is one row of a run, which no step
                 # axis divides: it reads the steps the request names.
@@ -4622,6 +4687,7 @@ async def _evaluate_unit(
     steps: StepSelection,
     captures: MutableMapping[_CaptureKey, ParsedArtifacts],
     group_by: Sequence[str],
+    sweeps: _SweepValues,
     *,
     position: int,
 ) -> WorkUnit:
@@ -4681,6 +4747,7 @@ async def _evaluate_unit(
         captures,
         group_by,
         held,
+        sweeps,
     )
     failures.extend(item_failures)
     if held.unknown:
@@ -4862,6 +4929,7 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
     processed: list[WorkUnit] = []
     all_pending: list[_PendingArtifact] = []
     evaluated_ids: set[str] = set()
+    sweeps = _SweepValues()
 
     for position, work_item in enumerate(item.work):
         raw_recipe = work_item["recipe"]
@@ -4923,6 +4991,7 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
             steps,
             captures,
             group_by,
+            sweeps,
             position=position,
         )
         evaluated_ids.update(unit.eligible_ids)
@@ -4964,6 +5033,9 @@ async def evaluate_analysis(args: AnalyzeResultsInput, state: SessionState) -> A
     every_step = _steps_read_for_group_by(processed, group_by, steps)
     if every_step is not None:
         observations.append(every_step)
+    observations.extend(
+        sweeps.observations([run for run in runs if run.manifest_id not in postcheck])
+    )
     if postcheck:
         failed_ids = set(postcheck)
         await asyncio.to_thread(

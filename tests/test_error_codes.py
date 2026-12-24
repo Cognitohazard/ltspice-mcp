@@ -735,6 +735,7 @@ FROZEN_ERROR_CODES = (
     "subcircuit_nodes_not_saved",
     "submission_committed",
     "submission_failed",
+    "sweep_values_missing",
     "symbol_not_found",
     "symbol_unresolved",
     "time_steps_coverage",

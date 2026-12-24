@@ -223,12 +223,14 @@ def _results_log_missing(plot_chosen: bool = False, **_facts: Any) -> str:
     )
 
 
-def _run_end_call(path: str | Unfilled) -> str:
-    """The read of a result file by path that says whether its run ended,
-    from its log where its results cannot be read."""
+def _run_end_call(path: str | Unfilled, job_id: str | None = None) -> str:
+    """The read of a result file by path, or of a job's by its id, that says
+    whether its run ended, from its log where its results cannot be read, and
+    what the log says."""
+    source = {"path": path} if job_id is None else {"job_id": job_id}
     return mcp_call(
         "analyze_results",
-        {"sources": [{"path": path}], "recipes": [{"key": "summary", "metric": "summary"}]},
+        {"sources": [source], "recipes": [{"key": "summary", "metric": "summary"}]},
     )
 
 
@@ -657,6 +659,16 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             "reply",
             lambda path=_THE_PATH, **_: f"Read what the log says: {_run_end_call(path)}.",
             calls=lambda path=_THE_PATH, **_: (_run_end_call(path),),
+        ),
+        # The values of a DC sweep its results hold no point at
+        # (``result_observations.sweep_values_missing``).
+        Pointer(
+            "sweep_values_log",
+            "reply",
+            lambda path=_THE_PATH, job_id=None, **_: (
+                f"What the log says of them: {_run_end_call(path, job_id)}."
+            ),
+            calls=lambda path=_THE_PATH, job_id=None, **_: (_run_end_call(path, job_id),),
         ),
         # A resume that ran nothing because cases were left out by default
         # (``experiment_resume.retries_left_out``).
@@ -1261,6 +1273,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
         "The submission is recorded; the message names what failed after it."
     ),
     "submission_failed": _own("correct the submission the message names"),
+    "sweep_values_missing": _ends(_COVERAGE),
     "symbol_not_found": _own("name a symbol the library holds"),
     "symbol_unresolved": _own("put the symbol file where the sheet's search reaches it"),
     "time_steps_coverage": _ends(_COVERAGE),

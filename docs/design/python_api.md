@@ -599,7 +599,7 @@ raw.plots; raw.descriptor; raw.plot_index  # inventory and selected plot facts
 raw.table(step=0)              # native table rows; complex values use real/imag
 raw.compare(other, signals=None, step=0, other_step=None)  # per-signal differences
 raw.analysis_type; raw.dialect; raw.source          # provenance
-raw.observations               # [{code, kind, detail, evidence}]; partial_raw, coarse_compressed_waveform, compressed_transient, eight_bit_names, subcircuit_nodes_not_saved, raw_names_disagree, saves_not_stored, results_tail_not_read
+raw.observations               # [{code, kind, detail, evidence}]; partial_raw, coarse_compressed_waveform, compressed_transient, eight_bit_names, subcircuit_nodes_not_saved, raw_names_disagree, saves_not_stored, results_tail_not_read, sweep_values_missing
 api.measurements(job_id=..., run_index=0, case_id=None)
 api.measurements("result.raw")  # with its run's .log; XOR: path | job_id
 api.measurements("result.log")  # that log alone; the RAW is optional
@@ -659,7 +659,8 @@ ops.observations               # a log reader's dict (LogResult) says the same o
   `raw_names_disagree` for a job's run whose raw spells subcircuit members
   otherwise than its deck was read, and `saves_not_stored` for a job's run
   whose results hold nothing for a `.save` entry (with the entries it could
-  not check), and `job_record_unreadable` for a job another process runs
+  not check), and `sweep_values_missing` for a DC sweep that ended with no
+  point for some of its values, and `job_record_unreadable` for a job another process runs
   whose record could not be read now, so the case was read by the status last
   read. It is empty for a whole result.
   `measurements` and `device_op_points` return a

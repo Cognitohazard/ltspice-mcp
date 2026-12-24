@@ -1583,6 +1583,39 @@ line it quotes, its case and, where the file was read, what it holds under
 only when every run's line is the same, character for character. A plot
 descriptor carries `completeness` only when it is `step_metadata_missing`.
 
+**The values of a DC sweep with no point.** LTspice goes on past a value of a
+`.dc` sweep it finds no operating point for, writes no point for it, and ends
+as any run does (`log/dc_sweep_fails_part_way`, LTspice 26 and XVII). Every
+read of such a sweep whose run is not said to have stopped, and whose end is
+known, says `sweep_values_missing` (`coverage`,
+`services.sweep_values_without_a_point`):
+
+- where the deck is known (a job's case, read by its job or at its file's
+  path), its one `.dc` card is `.dc <source> <start> <stop> <step>`,
+  ascending, with a step that divides the range, and every stored value is one
+  the card asks for: the values with no point, as `evidence.card`,
+  `evidence.asked` and `evidence.missing` (the first 20 `values`, and `total`).
+  Where none is missing it says nothing. The entry names the
+  `analyze_results` call that says what the log holds of them, where the log
+  was read;
+  `analyze_results` itself relays those lines and leaves the call out;
+- otherwise, on LTspice 26 and XVII, how many, counted from the line the log
+  holds once for each value given up on, as `evidence.total` and
+  `evidence.reason`: `deck_not_known` (a file copied out of
+  its job's folder, or a deck that is gone), `card_not_in_deck` (its text holds
+  no single `.dc` card, as where an `.include` holds it),
+  `form_not_recorded` (any other form of `.dc`), `stepped`,
+  `values_not_of_card`, `part_read` (a window of the axis) or
+  `results_not_read` (a read of a case's log alone).
+
+A stored value is the card's where it is within a hundredth of a step of it.
+`analyze_results` gives one entry for the runs that share a card or a reason,
+with `runs` and `run_count`, and where they lack different values each run's
+under `evidence.held`, with its `case_id` for a job's case. A log read alone with no deck and no results file says
+nothing, because nothing shows its run was a sweep. An ngspice sweep says
+nothing: ngspice stops at the first value it cannot solve, which
+`run_stopped_on_failure` says.
+
 **Running cases.** While a job runs, receipts from `run_experiments`,
 `jobs(action="status", job_id=<job_id>)` and `jobs(action="wait", job_id=<job_id>)` contain one `run_progress` observation per
 running case, with the `partial_progress` evidence plus `running_s`, the
