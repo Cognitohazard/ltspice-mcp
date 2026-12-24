@@ -1005,6 +1005,22 @@ async def _follow_sweep_values_log(
 
 
 #: The follow case of each pointer that writes a call.
+async def _follow_blocks_left_out(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A default row that names a block it left out: the call returns it."""
+    raw = rec.stage_run("ltspice26", "deck/directive_fourier", work_dir / "read")
+    reply = await dispatched(
+        state,
+        "analyze_results",
+        sources=[{"path": str(raw)}],
+        recipes=[{"key": "s", "metric": "summary"}],
+    )
+    (call,) = [c for c in _route_calls(reply["hint"]) if "value." in c]
+    (row,) = (await _follow(state, call))["results"]["s"]["values"]
+    assert row["value"]["fourier"][0]["signal"] == "V(a)"
+
+
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
     "measurements_cards_route": _follow_measurements_cards_route,
@@ -1027,6 +1043,7 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "chart_singular_ratio": _follow_chart_singular_ratio,
     "mark_on_operand": _follow_mark_on_operand,
     "job_case_status": _follow_job_case_status,
+    "blocks_left_out": _follow_blocks_left_out,
 }
 
 

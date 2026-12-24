@@ -325,6 +325,16 @@ def _check_sections(facts: dict[str, Any], captured: CapturedInputs) -> None:
                     field = entry.get(key)
                     if isinstance(field, list) and len(field) != len(entry["values"]):
                         raise ValueError("Measurement metadata must align with values")
+                angles = entry.get("angle_deg")
+                if angles is not None and (
+                    len(angles) != len(entry["values"])
+                    or all(angle is None for angle in angles)
+                    or any(
+                        angle is not None and number is None
+                        for angle, number in zip(angles, entry["values"], strict=True)
+                    )
+                ):
+                    raise ValueError("A measurement's angles must belong to its values")
                 failed_steps = entry.get("failed_steps")
                 if failed_steps is not None and (
                     name not in value["failed_measurements"]

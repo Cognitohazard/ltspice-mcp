@@ -802,6 +802,8 @@ def measurements_at_step(meas_data: MeasurementsOutput, step: int) -> Measuremen
             if key not in ("failed_steps", "not_established")
         }
         row["values"] = [row["values"]]
+        if (angle := row.pop("angle_deg", None)) is not None:
+            row["angle_deg"] = [angle]
         one[name] = row
     failed = [
         name
@@ -1223,7 +1225,7 @@ async def measurement_rows(
 
     aggregated = await services.bounded_parse(source.log, aggregate_each)
     values: list[MetricValue] = []
-    for step, (stats, axis_map, at_map) in zip(steps, aggregated, strict=True):
+    for step, table, (stats, axis_map, at_map) in zip(steps, tables, aggregated, strict=True):
         # Surface which field each stat block was computed from so a downstream
         # consumer can tell "this is the level (constant)" from "this is the
         # WHEN-clause crossing frequency".
@@ -1238,6 +1240,10 @@ async def measurement_rows(
                 crossings = [a for a in at_map.get(name, []) if a is not None]
                 if crossings:
                     entry["at"] = crossings[0]
+            # The statistics of a complex result are over its magnitude.
+            angles = table["measurements"][name].get("angle_deg")
+            if entry["aggregated_field"] == "value" and angles is not None:
+                entry["angle_deg"] = list(angles)
         if recipe.field is not None:
             require_measurement(recipe.field, stats)
         if recipe.names is not None:

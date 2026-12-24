@@ -169,8 +169,9 @@ over `gain_margins` and `unity_gain_freq` with the Python API or `run_code`.
 ### LTspice's `.four` table
 
 LTspice's `.four <freq> [Nharmonics] [Nperiods] <trace>` prints a Fourier
-table to the log, and the `summary` recipe returns it as `fourier`, with each
-harmonic's `magnitude` and `phase`. The number after the frequency is the
+table to the log, and the `summary` recipe reads it as `fourier`, with each
+harmonic's `magnitude` and `phase`. The default row only names it, in
+`blocks_left_out`; `include={"fields": ["value.fourier"]}` returns it. The number after the frequency is the
 harmonic count, and the period count follows it. `.four 1k V(out)` gives nine
 harmonics over one period, and `.four 1k 5 V(in)` gives five harmonics over one
 period. According to LTspice XVII's help, the window is the last period before

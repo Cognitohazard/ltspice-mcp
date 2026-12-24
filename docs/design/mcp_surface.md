@@ -2021,6 +2021,17 @@ handle, both in `analyze_results` and in a `run_experiments` receipt. A
 `waveform` value is kept whole, less the run identity its row already
 carries, and so is a `plot` value's scalar leaves.
 
+A lean row names each block of its value that holds something and is not in the
+row, in `blocks_left_out`; a block with nothing in it is not named. The one
+place that decides it is `analyze._lean_row`, for every recipe, whichever short
+form its value has. The reply's `hint` gives the call that returns those
+blocks: the same request over the recipes that left some out, with
+`include.fields` naming `value.<block>` for each, and the fields that tell one
+row from another where a recipe has several. Sent as written, on either
+surface, it returns them. Where that call would be long (many sources, or
+recipes with long arguments), it reads the first recipe and source that left a
+block out, and the hint says the others are read the same way.
+
 Receipt failure rows with the same `code` and message (numbers in the message
 and the case's own results and log names ignored) are merged into one row; a `server_restarted` row merges only with
 rows whose `evidence` is equal too, so a row that names a `raw_left` stays the
@@ -2367,16 +2378,26 @@ LTspice build's rules, which agree on every recorded form, and may be XVII's,
 so a `0` in its stepped tables is `not_established`. A DERIV ... WHEN prints its derivative after `=` and its point
 after a lowercase `at`, as a DERIV ... AT does (recorded:
 `log/meas_deriv_when`), so its result is its value with the deck known or
-not. The same `unreadable {line,
+not. A complex result (an AC `.meas` of a phasor, printed in any of the three
+`meascplxfmt` forms) is its magnitude, with its angle in degrees in
+`angle_deg` beside it; a real result has no `angle_deg`, so its presence says
+that the number is a magnitude. `log_parser._complex_measurement` decides both
+at once, for every reply that carries the result: `row.value.angle_deg[name]`
+and each `stats` entry of the recipe, the summary's `measurements`, the Python
+API's `measurements()`, the `inspect` rows, a min or max in `reduced`, and a
+`spec` with its `fail_cases` and `outliers`, which compares the magnitude. On
+an entry over the steps of a run it is a list, one per step, null at a step
+whose result is real. A mean, percentile or stddev of complex results is over
+their magnitudes, and the recipe's `warnings` say so. The same `unreadable {line,
 reason}` is on the entry in the summary's `measurements`, in
 `inspect(queries=[{"kind": "results", "job_id": <job_id>, "view": "measurements"}])` rows and in the Python API's
 `measurements`, where it says the entry's `values` were printed as other than
 a number. An entry whose `answer` is `at` (a WHEN whose threshold is written
 as a parameter or an expression) carries it beside a crossing that reads, so
 the recipe's row, which names why a result is null, does not list it
-(`log_parser.result_unreadable`). The default row omits the per-name `stats` block;
-`include.fields=["value"]` returns it, and reductions and specs read it either
-way. A stepped run's row has `stats`, with `failed_measurements` and
+(`log_parser.result_unreadable`). The default row omits the per-name `stats` block
+and names it in `blocks_left_out`; `include.fields=["value.stats"]` returns it,
+and reductions and specs read it either way. A stepped run's row has `stats`, with `failed_measurements` and
 `unreadable` over all its steps.
 
 `step` and `all_steps` apply to the whole call, so every recipe reads the same

@@ -913,6 +913,13 @@
            "assignments": {
             "type": "object"
            },
+           "blocks_left_out": {
+            "items": {
+             "type": "string"
+            },
+            "type": "array",
+            "x-cut": "never"
+           },
            "case_id": {
             "type": [
              "string",
@@ -970,6 +977,12 @@
            },
            "value": {
             "properties": {
+             "angle_deg": {
+              "additionalProperties": {
+               "type": "number"
+              },
+              "type": "object"
+             },
              "answer_unknown": {
               "additionalProperties": {
                "type": "string"
@@ -1126,6 +1139,16 @@
              "stats": {
               "additionalProperties": {
                "properties": {
+                "angle_deg": {
+                 "items": {
+                  "type": [
+                   "number",
+                   "null"
+                  ]
+                 },
+                 "type": "array",
+                 "x-cut": "never"
+                },
                 "failure_count": {
                  "type": "integer"
                 },
@@ -1237,6 +1260,16 @@
        "items": {
         "additionalProperties": false,
         "properties": {
+         "angle_deg": {
+          "items": {
+           "type": [
+            "number",
+            "null"
+           ]
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
          "assignments": {
           "type": "object"
          },
@@ -1313,6 +1346,16 @@
        "properties": {
         "allow_incomplete": {
          "type": "boolean"
+        },
+        "angle_deg": {
+         "items": {
+          "type": [
+           "number",
+           "null"
+          ]
+         },
+         "type": "array",
+         "x-cut": "items"
         },
         "fail_cases": {
          "additionalProperties": false,
@@ -1399,6 +1442,13 @@
          "assignments": {
           "type": "object"
          },
+         "blocks_left_out": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array",
+          "x-cut": "never"
+         },
          "case_id": {
           "type": [
            "string",
@@ -1456,6 +1506,12 @@
          },
          "value": {
           "properties": {
+           "angle_deg": {
+            "additionalProperties": {
+             "type": "number"
+            },
+            "type": "object"
+           },
            "answer_unknown": {
             "additionalProperties": {
              "type": "string"
@@ -1612,6 +1668,16 @@
            "stats": {
             "additionalProperties": {
              "properties": {
+              "angle_deg": {
+               "items": {
+                "type": [
+                 "number",
+                 "null"
+                ]
+               },
+               "type": "array",
+               "x-cut": "never"
+              },
               "failure_count": {
                "type": "integer"
               },
@@ -2318,6 +2384,13 @@
                "assignments": {
                 "type": "object"
                },
+               "blocks_left_out": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
                "case_id": {
                 "type": [
                  "string",
@@ -2375,6 +2448,12 @@
                },
                "value": {
                 "properties": {
+                 "angle_deg": {
+                  "additionalProperties": {
+                   "type": "number"
+                  },
+                  "type": "object"
+                 },
                  "answer_unknown": {
                   "additionalProperties": {
                    "type": "string"
@@ -2531,6 +2610,16 @@
                  "stats": {
                   "additionalProperties": {
                    "properties": {
+                    "angle_deg": {
+                     "items": {
+                      "type": [
+                       "number",
+                       "null"
+                      ]
+                     },
+                     "type": "array",
+                     "x-cut": "never"
+                    },
                     "failure_count": {
                      "type": "integer"
                     },
@@ -2642,6 +2731,16 @@
            "items": {
             "additionalProperties": false,
             "properties": {
+             "angle_deg": {
+              "items": {
+               "type": [
+                "number",
+                "null"
+               ]
+              },
+              "type": "array",
+              "x-cut": "never"
+             },
              "assignments": {
               "type": "object"
              },
@@ -2718,6 +2817,16 @@
            "properties": {
             "allow_incomplete": {
              "type": "boolean"
+            },
+            "angle_deg": {
+             "items": {
+              "type": [
+               "number",
+               "null"
+              ]
+             },
+             "type": "array",
+             "x-cut": "items"
             },
             "fail_cases": {
              "additionalProperties": false,
@@ -2804,6 +2913,13 @@
              "assignments": {
               "type": "object"
              },
+             "blocks_left_out": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-cut": "never"
+             },
              "case_id": {
               "type": [
                "string",
@@ -2861,6 +2977,12 @@
              },
              "value": {
               "properties": {
+               "angle_deg": {
+                "additionalProperties": {
+                 "type": "number"
+                },
+                "type": "object"
+               },
                "answer_unknown": {
                 "additionalProperties": {
                  "type": "string"
@@ -3017,6 +3139,16 @@
                "stats": {
                 "additionalProperties": {
                  "properties": {
+                  "angle_deg": {
+                   "items": {
+                    "type": [
+                     "number",
+                     "null"
+                    ]
+                   },
+                   "type": "array",
+                   "x-cut": "never"
+                  },
                   "failure_count": {
                    "type": "integer"
                   },
@@ -5059,6 +5191,9 @@
           "measurements": {
            "items": {
             "properties": {
+             "angle_deg": {
+              "type": "number"
+             },
              "answer": {
               "enum": [
                "value",
@@ -6227,6 +6362,13 @@
                  "assignments": {
                   "type": "object"
                  },
+                 "blocks_left_out": {
+                  "items": {
+                   "type": "string"
+                  },
+                  "type": "array",
+                  "x-cut": "never"
+                 },
                  "case_id": {
                   "type": [
                    "string",
@@ -6284,6 +6426,12 @@
                  },
                  "value": {
                   "properties": {
+                   "angle_deg": {
+                    "additionalProperties": {
+                     "type": "number"
+                    },
+                    "type": "object"
+                   },
                    "answer_unknown": {
                     "additionalProperties": {
                      "type": "string"
@@ -6440,6 +6588,16 @@
                    "stats": {
                     "additionalProperties": {
                      "properties": {
+                      "angle_deg": {
+                       "items": {
+                        "type": [
+                         "number",
+                         "null"
+                        ]
+                       },
+                       "type": "array",
+                       "x-cut": "never"
+                      },
                       "failure_count": {
                        "type": "integer"
                       },
@@ -6551,6 +6709,16 @@
              "items": {
               "additionalProperties": false,
               "properties": {
+               "angle_deg": {
+                "items": {
+                 "type": [
+                  "number",
+                  "null"
+                 ]
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
                "assignments": {
                 "type": "object"
                },
@@ -6627,6 +6795,16 @@
              "properties": {
               "allow_incomplete": {
                "type": "boolean"
+              },
+              "angle_deg": {
+               "items": {
+                "type": [
+                 "number",
+                 "null"
+                ]
+               },
+               "type": "array",
+               "x-cut": "items"
               },
               "fail_cases": {
                "additionalProperties": false,
@@ -6713,6 +6891,13 @@
                "assignments": {
                 "type": "object"
                },
+               "blocks_left_out": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
                "case_id": {
                 "type": [
                  "string",
@@ -6770,6 +6955,12 @@
                },
                "value": {
                 "properties": {
+                 "angle_deg": {
+                  "additionalProperties": {
+                   "type": "number"
+                  },
+                  "type": "object"
+                 },
                  "answer_unknown": {
                   "additionalProperties": {
                    "type": "string"
@@ -6926,6 +7117,16 @@
                  "stats": {
                   "additionalProperties": {
                    "properties": {
+                    "angle_deg": {
+                     "items": {
+                      "type": [
+                       "number",
+                       "null"
+                      ]
+                     },
+                     "type": "array",
+                     "x-cut": "never"
+                    },
                     "failure_count": {
                      "type": "integer"
                     },
@@ -8781,6 +8982,13 @@
                  "assignments": {
                   "type": "object"
                  },
+                 "blocks_left_out": {
+                  "items": {
+                   "type": "string"
+                  },
+                  "type": "array",
+                  "x-cut": "never"
+                 },
                  "case_id": {
                   "type": [
                    "string",
@@ -8838,6 +9046,12 @@
                  },
                  "value": {
                   "properties": {
+                   "angle_deg": {
+                    "additionalProperties": {
+                     "type": "number"
+                    },
+                    "type": "object"
+                   },
                    "answer_unknown": {
                     "additionalProperties": {
                      "type": "string"
@@ -8994,6 +9208,16 @@
                    "stats": {
                     "additionalProperties": {
                      "properties": {
+                      "angle_deg": {
+                       "items": {
+                        "type": [
+                         "number",
+                         "null"
+                        ]
+                       },
+                       "type": "array",
+                       "x-cut": "never"
+                      },
                       "failure_count": {
                        "type": "integer"
                       },
@@ -9105,6 +9329,16 @@
              "items": {
               "additionalProperties": false,
               "properties": {
+               "angle_deg": {
+                "items": {
+                 "type": [
+                  "number",
+                  "null"
+                 ]
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
                "assignments": {
                 "type": "object"
                },
@@ -9181,6 +9415,16 @@
              "properties": {
               "allow_incomplete": {
                "type": "boolean"
+              },
+              "angle_deg": {
+               "items": {
+                "type": [
+                 "number",
+                 "null"
+                ]
+               },
+               "type": "array",
+               "x-cut": "items"
               },
               "fail_cases": {
                "additionalProperties": false,
@@ -9267,6 +9511,13 @@
                "assignments": {
                 "type": "object"
                },
+               "blocks_left_out": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
                "case_id": {
                 "type": [
                  "string",
@@ -9324,6 +9575,12 @@
                },
                "value": {
                 "properties": {
+                 "angle_deg": {
+                  "additionalProperties": {
+                   "type": "number"
+                  },
+                  "type": "object"
+                 },
                  "answer_unknown": {
                   "additionalProperties": {
                    "type": "string"
@@ -9480,6 +9737,16 @@
                  "stats": {
                   "additionalProperties": {
                    "properties": {
+                    "angle_deg": {
+                     "items": {
+                      "type": [
+                       "number",
+                       "null"
+                      ]
+                     },
+                     "type": "array",
+                     "x-cut": "never"
+                    },
                     "failure_count": {
                      "type": "integer"
                     },
@@ -12550,6 +12817,13 @@
                  "assignments": {
                   "type": "object"
                  },
+                 "blocks_left_out": {
+                  "items": {
+                   "type": "string"
+                  },
+                  "type": "array",
+                  "x-cut": "never"
+                 },
                  "case_id": {
                   "type": [
                    "string",
@@ -12607,6 +12881,12 @@
                  },
                  "value": {
                   "properties": {
+                   "angle_deg": {
+                    "additionalProperties": {
+                     "type": "number"
+                    },
+                    "type": "object"
+                   },
                    "answer_unknown": {
                     "additionalProperties": {
                      "type": "string"
@@ -12763,6 +13043,16 @@
                    "stats": {
                     "additionalProperties": {
                      "properties": {
+                      "angle_deg": {
+                       "items": {
+                        "type": [
+                         "number",
+                         "null"
+                        ]
+                       },
+                       "type": "array",
+                       "x-cut": "never"
+                      },
                       "failure_count": {
                        "type": "integer"
                       },
@@ -12874,6 +13164,16 @@
              "items": {
               "additionalProperties": false,
               "properties": {
+               "angle_deg": {
+                "items": {
+                 "type": [
+                  "number",
+                  "null"
+                 ]
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
                "assignments": {
                 "type": "object"
                },
@@ -12950,6 +13250,16 @@
              "properties": {
               "allow_incomplete": {
                "type": "boolean"
+              },
+              "angle_deg": {
+               "items": {
+                "type": [
+                 "number",
+                 "null"
+                ]
+               },
+               "type": "array",
+               "x-cut": "items"
               },
               "fail_cases": {
                "additionalProperties": false,
@@ -13036,6 +13346,13 @@
                "assignments": {
                 "type": "object"
                },
+               "blocks_left_out": {
+                "items": {
+                 "type": "string"
+                },
+                "type": "array",
+                "x-cut": "never"
+               },
                "case_id": {
                 "type": [
                  "string",
@@ -13093,6 +13410,12 @@
                },
                "value": {
                 "properties": {
+                 "angle_deg": {
+                  "additionalProperties": {
+                   "type": "number"
+                  },
+                  "type": "object"
+                 },
                  "answer_unknown": {
                   "additionalProperties": {
                    "type": "string"
@@ -13249,6 +13572,16 @@
                  "stats": {
                   "additionalProperties": {
                    "properties": {
+                    "angle_deg": {
+                     "items": {
+                      "type": [
+                       "number",
+                       "null"
+                      ]
+                     },
+                     "type": "array",
+                     "x-cut": "never"
+                    },
                     "failure_count": {
                      "type": "integer"
                     },

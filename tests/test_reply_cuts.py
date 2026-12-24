@@ -286,6 +286,8 @@ _LIBRARY_FOLDERS = (
     "(deck_staging.BARE_NAME_SEARCH) and those of the Library Search Path setting"
 )
 
+#: Beside a list of the same length in the entry or the reply it is in.
+_ANGLES = "one per step of a run, and only where a .meas result was complex"
 NEVER_BOUNDS: dict[tuple[str, str], str] = {
     **{
         (handler, at): _SOURCES_STAMPED
@@ -663,6 +665,23 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ),
 }
 
+
+NEVER_BOUNDS.update(
+    {
+        ("analyze.handle_analyze_results", f"results.*.{path}"): bound
+        for path, bound in (
+            *(
+                (f"{rows}[].{key}", bound)
+                for rows in ("values", "per_run.items")
+                for key, bound in (
+                    ("blocks_left_out", "the blocks one recipe's value has"),
+                    ("value.stats.*.angle_deg", _ANGLES),
+                )
+            ),
+            ("reduced[].angle_deg", _ANGLES),
+        )
+    }
+)
 
 #: The analysis attached to a run is an answer of analyze_results, declared
 #: by that tool's schema: each list in it is bounded as that tool's is.

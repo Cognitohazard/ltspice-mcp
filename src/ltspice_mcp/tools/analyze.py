@@ -55,7 +55,13 @@ from ltspice_mcp.lib import (
     services,
 )
 from ltspice_mcp.lib.ac_analysis import worst_phase_margin
-from ltspice_mcp.lib.continuation import PAGE_CALL, Unfilled, call_again_with, inspect_call
+from ltspice_mcp.lib.continuation import (
+    PAGE_CALL,
+    Unfilled,
+    call_again_with,
+    inspect_call,
+    mcp_call,
+)
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedRaw, PlotDescriptor
 from ltspice_mcp.lib.format import cap_note, format_spice_value, held_to_cap, unique_name
@@ -91,6 +97,7 @@ from ltspice_mcp.lib.presenter import (
 )
 from ltspice_mcp.lib.projection import (
     absent_path_warnings,
+    escape_field_segment,
     keep_plan,
     project_row,
     resolve_field_paths,
@@ -117,6 +124,7 @@ from ltspice_mcp.lib.recipes import (
     validate_recipe,  # noqa: TID251 - recipe_of_request, its owner, is in this module
 )
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, ITEMS_FIRST, NEVER, rows, series
+from ltspice_mcp.lib.reply_fields import active_kept, omit_silent, says_nothing
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.result_kinds import AC_SHAPED, AxisScale, axis_scale
 from ltspice_mcp.lib.result_observations import (
@@ -134,6 +142,7 @@ from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.step_values import step_axis_key
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import (
+    ANGLE_DEG_SCHEMA,
     CUT_SCHEMA,
     DIAGNOSTICS_COVERAGE_SCHEMA,
     HINT_SCHEMA,
@@ -562,6 +571,8 @@ _ATTRIBUTION_KEYS: tuple[str, ...] = (*_IDENTITY_KEYS[:5], "plot_index", "dialec
 # paths are rooted here, so this one list is both the projector's alphabet and
 # the answer a caller gets when a path names something that does not exist.
 _ROW_KEYS: tuple[str, ...] = ("source", *_IDENTITY_KEYS, "value")
+#: The row keys that tell one row of a recipe from another.
+_WHICH_ROW: tuple[str, ...] = ("source", "case_id", "run_index", "step_index")
 
 
 def resolve_row_fields(paths: list[str]) -> list[str]:
@@ -615,6 +626,10 @@ class PerRunInclude(CappedPerRunLimit):
     pass
 
 
+#: The most paths ``include.fields`` takes.
+_MAX_FIELDS: Final = 32
+
+
 class AnalyzeInclude(NotedModel):
     """Optional response blocks. The default carries reductions, groups and spec
     verdicts; per-run rows, outliers and signal listings are opt-in."""
@@ -659,7 +674,7 @@ class AnalyzeInclude(NotedModel):
     fields: list[str] | None = Field(
         default=None,
         min_length=1,
-        max_length=32,
+        max_length=_MAX_FIELDS,
         description=(
             "Keep only these dotted row paths on per_run/values rows. Roots: "
             f"{', '.join(_ROW_KEYS)}; a bare name reads under 'value' "
@@ -906,6 +921,9 @@ def _scalar_leaves(value: dict[str, Any]) -> dict[str, Any]:
     return flat if flat else value
 
 
+#: The field of a lean row that names the blocks of its value it left out.
+LEFT_OUT_KEY: Final = "blocks_left_out"
+
 #: Row keys the lean row leaves out: the value, rendered on its own below, and
 #: the two digests.
 _LEAN_ROW_DROPPED: frozenset[str] = frozenset({"value", "deck_sha256", "snapshot_id"})
@@ -922,10 +940,31 @@ def _lean_row(
     Attribution keys that carry nothing (a null step_index, empty step_values)
     are left out with every other such field, when the reply is sent
     (``tools/_base.reply_payload``).
+
+    The one place that says what a short row left out: :data:`LEFT_OUT_KEY`
+    names each block of the value that holds something and is not in the row,
+    whichever ``lean_value`` dropped it, and the reply's hint names the call
+    that returns them (:func:`_say_left_out`).
     """
     out: dict[str, Any] = {key: item for key, item in row.items() if key not in _LEAN_ROW_DROPPED}
     value = row.get("value")
-    out["value"] = lean_value(value) if isinstance(value, dict) else value
+    if not isinstance(value, dict):
+        out["value"] = value
+        return out
+    lean = out["value"] = lean_value(value)
+    # A run identity a value repeats is on the row, and a value's warnings are
+    # its recipe's (_record_warnings): the reply holds both.
+    left_out = [
+        key
+        for key, item in value.items()
+        if isinstance(item, (dict, list))
+        and key not in lean
+        and key != "warnings"
+        and key not in _IDENTITY_KEYS
+        and not says_nothing(omit_silent(item, active_kept()))
+    ]
+    if left_out:
+        out[LEFT_OUT_KEY] = left_out
     return out
 
 
@@ -2774,7 +2813,9 @@ def _measurements_compact(value: dict[str, Any]) -> dict[str, Any]:
     beside a zero spread and an empty histogram: about fifteen fields to carry
     one number. Here the number is keyed by name under ``measured``, read by the
     reducer's own extractor so a row and a reduction over it cannot disagree;
-    the point a crossing or ``AT`` reported with it goes under ``at``. A name
+    the point a crossing or ``AT`` reported with it goes under ``at``, and the
+    angle of a complex result, whose magnitude the number is, under
+    ``angle_deg``. A name
     the log holds no number for keeps its key with null, so it never reads as
     a missing name, and the value beside says why, each null in one place,
     all of which come with the metric's value (``metrics.measurement_rows``):
@@ -2798,6 +2839,9 @@ def _measurements_compact(value: dict[str, Any]) -> dict[str, Any]:
     at = {name: entry["at"] for name, entry in stats.items() if "at" in entry}
     if at:
         compact["at"] = at
+    angles = {name: entry["angle_deg"][0] for name, entry in stats.items() if "angle_deg" in entry}
+    if angles:
+        compact["angle_deg"] = angles
     return compact
 
 
@@ -2836,8 +2880,8 @@ def _promote_headlines(metric: str, value: dict[str, Any]) -> dict[str, Any]:
 
 def _measurements_lean(value: dict[str, Any]) -> dict[str, Any]:
     """The answer channel's measurements value: without its stats block when
-    ``measured`` carries every number in it. ``include.fields=["value"]``
-    returns the block."""
+    ``measured`` carries every number in it. The row says the block was left
+    out (:func:`_lean_row`)."""
     if "measured" not in value:
         return value
     return {key: item for key, item in value.items() if key != "stats"}
@@ -2993,11 +3037,46 @@ def _stat(name: str, values: list[float]) -> float | int | None:
     )
 
 
-def _attribution(stat: str, samples: list[tuple[Record, float]]) -> dict[str, Any]:
+def _attribution(
+    recipe: Recipe, name: str, stat: str, samples: list[tuple[Record, float]]
+) -> dict[str, Any]:
     if stat not in {"min", "max"} or not samples:
         return RowIdentity(run_index=None).wire(_ATTRIBUTION_KEYS)
     chosen = (min if stat == "min" else max)(samples, key=lambda pair: pair[1])[0]
-    return chosen.attribution()
+    return {**chosen.attribution(), **_angles_read(recipe, name, [chosen])}
+
+
+def _angles_read(recipe: Recipe, name: str, records: Sequence[Record]) -> dict[str, Any]:
+    """``angle_deg`` where a measurement ``name`` that ``records`` read was
+    complex: the angle beside each result, in row and step order, null for a
+    real one, as the rows' own statistics carry them. Nothing where every
+    result was real, or for a recipe that reads no measurement."""
+    if not isinstance(recipe, MeasurementsRecipe):
+        return {}
+    angles: list[float | None] = []
+    for record in records:
+        stats = record.value["stats"]
+        entry = stats[_keyed_name(recipe, name, stats)]
+        angles.extend(entry.get("angle_deg") or [None] * entry["total_count"])
+    return {"angle_deg": angles} if any(angle is not None for angle in angles) else {}
+
+
+def _reduced_magnitudes(recipe: Recipe, tallies: dict[str, _FieldTally]) -> list[str]:
+    """One warning naming the measurements whose reductions are over the
+    magnitudes of complex results: a mean carries no angle to say so."""
+    if not getattr(recipe, "reduce", []):
+        return []
+    names = [
+        name
+        for name, tally in tallies.items()
+        if _angles_read(recipe, name, [record for record, _ in tally.samples])
+    ]
+    if not names:
+        return []
+    return [
+        f"The log holds complex results for {', '.join(names)}: each is reduced by its "
+        "magnitude, and its angle is in no mean, percentile or stddev."
+    ]
 
 
 def _reduce(recipe: Recipe, tallies: dict[str, _FieldTally]) -> list[dict[str, Any]]:
@@ -3014,7 +3093,7 @@ def _reduce(recipe: Recipe, tallies: dict[str, _FieldTally]) -> list[dict[str, A
                     "field": field_name,
                     "stat": stat,
                     "value": _stat(stat, values),
-                    **_attribution(stat, tally.samples),
+                    **_attribution(recipe, field_name, stat, tally.samples),
                     **no_value,
                 }
             )
@@ -3052,7 +3131,13 @@ def _spec(
         if passed:
             pass_count += 1
         else:
-            failed.append({"value": value, **record.attribution()})
+            failed.append(
+                {
+                    "value": value,
+                    **record.attribution(),
+                    **_angles_read(recipe, str(field), [record]),
+                }
+            )
     if not samples or ((incomplete or no_value) and not limits.allow_incomplete):
         verdict = "indeterminate"
     else:
@@ -3067,6 +3152,7 @@ def _spec(
         "fail_cases": _whole_page(failed),
         "verdict": verdict,
         "allow_incomplete": limits.allow_incomplete,
+        **_angles_read(recipe, str(field), [record for record, _ in samples]),
     }
     if include_outliers:
         result["outliers"] = list(failed)
@@ -3465,7 +3551,7 @@ def _result_entry(
     entry: dict[str, Any] = {
         "metric": recipe.metric,
         "reduced": _reduce(recipe, tallies),
-        "warnings": _record_warnings(records),
+        "warnings": [*_record_warnings(records), *_reduced_magnitudes(recipe, tallies)],
     }
     groups = _group_values(recipe, records, group_by)
     if groups:
@@ -3586,7 +3672,9 @@ _ATTRIBUTED_VALUE_SCHEMA: dict[str, Any] = {
             "description": (
                 "The recipe's value. A measurements row whose run holds one value "
                 "per .meas carries 'measured' {name: value} and 'at' {name: AT point "
-                "printed beside a result that is its value}. A null in 'measured' is "
+                "printed beside a result that is its value} and 'angle_deg' {name: "
+                "degrees} for each complex result, whose 'measured' is then the "
+                "magnitude. A null in 'measured' is "
                 "named once by why: 'failed_measurements' (LTspice printed it failed), "
                 "'unreadable' {name: {line, reason, steps}} (it printed something "
                 "other than a finite number for the result, quoted in reason), "
@@ -3595,8 +3683,7 @@ _ATTRIBUTED_VALUE_SCHEMA: dict[str, Any] = {
                 "is not established as the result). 'printed_once' {name: "
                 "{step_count, step, reason}} names a value the log printed once for a "
                 "run of several steps (a stepped .op), with the step whose value it is "
-                "where that is established. Its 'stats' block is left off the default "
-                "row and returned by include.fields=['value']. A stepped run's row is "
+                "where that is established. A stepped run's row is "
                 "'stats', with 'failed_measurements' and 'unreadable' over all its "
                 "steps."
             ),
@@ -3653,6 +3740,15 @@ _ATTRIBUTED_VALUE_SCHEMA: dict[str, Any] = {
                         "for a failed step: no number is given for those steps."
                     ),
                 },
+                "angle_deg": {
+                    "type": "object",
+                    "additionalProperties": {"type": "number"},
+                    "description": (
+                        "The angle in degrees of each measurement whose result was "
+                        "complex (an AC .meas of a phasor), by name: its 'measured' "
+                        "is then the magnitude. A real result has none."
+                    ),
+                },
                 # An inline waveform's samples: the axis and each signal's
                 # values, thinned together when a reply is too long for them.
                 "x_scale": {
@@ -3685,6 +3781,15 @@ _ATTRIBUTED_VALUE_SCHEMA: dict[str, Any] = {
                 "points_total": {"type": "integer", "minimum": 0},
             },
         },
+        LEFT_OUT_KEY: {
+            "type": "array",
+            "items": {"type": "string"},
+            CUT: NEVER,
+            "description": (
+                "The blocks of the recipe's value that hold something and are not in "
+                "this row, by name. The reply's hint gives the call that returns them."
+            ),
+        },
     },
     "additionalProperties": False,
 }
@@ -3692,7 +3797,7 @@ _ATTRIBUTED_VALUE_SCHEMA: dict[str, Any] = {
 #: How a list of attributed rows is cut: whole rows, each named by the source,
 #: case, run and step it reads, which include.fields may project out.
 _ATTRIBUTED_ROWS_CUT: dict[str, Any] = rows(
-    "source", "case_id", "run_index", "step_index", projected_by="include.fields"
+    *_WHICH_ROW, projected_by="include.fields"
 )
 
 _REDUCED_SCHEMA: dict[str, Any] = {
@@ -3716,6 +3821,13 @@ _REDUCED_SCHEMA: dict[str, Any] = {
                 "Rows of this recipe with no number for this field (a failed "
                 ".meas, a null, a missing key), left out of the statistic. "
                 "Absent when every row had one."
+            ),
+        },
+        "angle_deg": {
+            **ANGLE_DEG_SCHEMA,
+            "description": (
+                "On a min or max read from a complex .meas result: its angle in "
+                "degrees, one per step the row reads. 'value' is then the magnitude."
             ),
         },
     },
@@ -3756,6 +3868,15 @@ _SPEC_SCHEMA: dict[str, Any] = {
             "enum": ["pass", "fail", "indeterminate"],
         },
         "allow_incomplete": {"type": "boolean"},
+        "angle_deg": {
+            **ANGLE_DEG_SCHEMA,
+            CUT: ITEMS,
+            "description": (
+                "Present when a .meas result the spec read was complex: the angle in "
+                "degrees beside each result read, in row and step order, null for a "
+                "real one. The limits are compared with its magnitude."
+            ),
+        },
         "outliers": {"type": "array", "items": {"type": "object"}, CUT: ITEMS},
     },
     "required": [
@@ -4150,7 +4271,90 @@ def _assemble(a: AnalysisEvaluation) -> dict[str, Any]:
     hints.extend(a.argument_notes)
     if hints:
         data["hint"] = " ".join(hints)
+    _say_left_out(data, {**item.inputs, "work": item.work})
     return data
+
+
+#: The longest call the hint writes for every block a reply left out, in
+#: characters; past it, the call reads the first row's recipe and source.
+_LEFT_OUT_CALL_CHARS: Final = 1200
+
+
+def _say_left_out(answer: dict[str, Any], request: Mapping[str, Any]) -> None:
+    """Add to a complete ``answer``'s hint the call that returns the blocks
+    its lean rows left out (:data:`LEFT_OUT_KEY`): ``request``
+    (:func:`_request_inputs`) again over the recipes that left one out, with
+    ``include.fields`` naming the blocks, and each row's identity where a
+    recipe has several rows. A call past :data:`_LEFT_OUT_CALL_CHARS` is
+    narrowed to the first such recipe and row's source, and says so."""
+    left_out: dict[str, list[dict[str, Any]]] = {}
+    for pointer, rows_held in _row_lists(answer).items():
+        if any(LEFT_OUT_KEY in row for row in rows_held):
+            left_out[_recipe_of(pointer)] = rows_held
+    if not left_out:
+        return
+    recipes = {str(work["recipe"].get("key")): work["recipe"] for work in request["work"]}
+    labels = [item["label"] for item in request["sources"]]
+
+    def call(keys: Sequence[str], source: str | None) -> dict[str, Any]:
+        blocks = dict.fromkeys(
+            f"value.{escape_field_segment(name)}"
+            for key in keys
+            for row in left_out[key]
+            if source is None or row["source"] == source
+            for name in row.get(LEFT_OUT_KEY, ())
+        )
+        several = any(len(left_out[key]) > 1 for key in keys)
+        include: dict[str, Any] = {
+            "fields": [*(_WHICH_ROW if several else ()), *blocks],
+        }
+        if (page := (request.get("include") or {}).get("per_run")) is not None:
+            include["per_run"] = {"limit": page["limit"]}
+        arguments: dict[str, Any] = {
+            "sources": [
+                _source_as_sent(item)
+                for item in request["sources"]
+                if source is None or item["label"] == source
+            ],
+            "recipes": [
+                recipe_of_request(recipes[key], labels).model_dump(
+                    mode="json",
+                    by_alias=True,
+                    exclude_defaults=True,
+                    exclude={"sources"} if source is not None else None,
+                )
+                for key in keys
+            ],
+            "group_by": request.get("group_by"),
+            "step": request.get("step"),
+            "all_steps": request.get("all_steps"),
+            "include": include,
+        }
+        return {name: value for name, value in arguments.items() if value}
+
+    arguments = call(list(left_out), None)
+    first = (
+        len(mcp_call(TOOL, arguments)) > _LEFT_OUT_CALL_CHARS
+        or len(arguments["include"]["fields"]) > _MAX_FIELDS
+    )
+    if first:
+        key, held = next(iter(left_out.items()))
+        source = next(row["source"] for row in held if LEFT_OUT_KEY in row)
+        arguments = call([key], source)
+    hint = answer.get("hint")
+    said = say("blocks_left_out", arguments=arguments, first=first)
+    answer["hint"] = f"{hint} {said}" if hint else said
+
+
+def _source_as_sent(source: Mapping[str, Any]) -> dict[str, Any]:
+    """A source of a recorded request (:func:`_request_inputs`) as a caller
+    writes it: without its defaults, nor a label it is given anyway."""
+    held = AnalyzeSourceInput.model_validate(source)
+    unlabelled = AnalyzeSourceInput.model_validate(
+        {key: value for key, value in source.items() if key != "label"}
+    )
+    named = {"label"} if held.label == unlabelled.label else set()
+    return held.model_dump(mode="json", exclude_defaults=True, exclude=named)
 
 
 def _stored_failure(failure: Failure) -> dict[str, Any]:
@@ -4305,7 +4509,7 @@ def _row_identity(_index: int, row: Mapping[str, Any]) -> dict[str, Any]:
     """What names a row left out: the source, case, run and step it reads."""
     return {
         key: row.get(key)
-        for key in ("source", "case_id", "run_index", "step_index")
+        for key in _WHICH_ROW
         if row.get(key) is not None
     }
 
@@ -4695,6 +4899,7 @@ def render_attached_analysis(
             entry["values"] = shown
         if fields and rows:
             entry["warnings"] = [*entry.get("warnings", []), *_projection_warnings(rows, fields)]
+    _say_left_out(answer, held.request)
     return for_api(answer) if served is None else for_session(answer, served)
 
 

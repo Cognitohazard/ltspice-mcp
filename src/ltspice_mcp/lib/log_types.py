@@ -305,6 +305,9 @@ class _MeasurementMetadata(TypedDict, total=False):
     range_from: float | list[float | None] | None
     range_to: float | list[float | None] | None
     at: float | list[float | None] | None
+    #: The angle in degrees of each complex result, one per ``values`` entry
+    #: and null beside a real one; absent when every result is real.
+    angle_deg: list[float | None]
     unreadable: UnreadableValue
     failed_steps: list[int]
     #: How the log printed the measurement (``log_parser.PrintedForm``), as the
@@ -334,7 +337,9 @@ class MeasurementEntry(_MeasurementMetadata):
     ``at`` carries the AT/WHEN time/freq for point measurements. Missing when
     not applicable (use ``.get`` rather than ``[]`` to access). When the
     underlying value varies per .step, the field is a list aligned with
-    ``values`` rather than a single scalar. ``unreadable`` is set when the log
+    ``values`` rather than a single scalar. ``angle_deg`` is set when a result
+    was complex (an AC ``.meas`` of a phasor): its ``values`` entry is then the
+    magnitude. ``unreadable`` is set when the log
     printed something other than a number for the value, such as a WHEN's
     threshold written as a parameter or an expression: the value is null, and
     only this entry fails. ``failed_steps`` lists the steps, from 0, whose row
