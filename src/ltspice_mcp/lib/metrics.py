@@ -1121,7 +1121,8 @@ async def summary(
                 )
             else:
                 facts.setdefault("warnings", []).append(
-                    "The plot holds no node voltage to read ac_bandwidth_metrics on."
+                    "The plot holds no node voltage to default to, so it has no "
+                    "ac_bandwidth_metrics."
                     f"{_bandwidth_on_another_trace(raw, None, step)}"
                 )
         if ac_signal_used:
