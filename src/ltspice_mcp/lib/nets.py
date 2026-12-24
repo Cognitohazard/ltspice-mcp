@@ -36,6 +36,30 @@ def point_on_segment(point: Point, v1: Point, v2: Point) -> bool:
     return min(x1, x2) <= px <= max(x1, x2) and min(y1, y2) <= py <= max(y1, y2)
 
 
+def share_a_length(one: Segment, other: Segment) -> bool:
+    """Whether two segments lie on one line, in any direction, and share more
+    than a point of it."""
+    on_both = {
+        end
+        for end in (*one, *other)
+        if point_on_segment(end, *one) and point_on_segment(end, *other)
+    }
+    return len(on_both) > 1
+
+
+def parts_outside(wire: Segment, run: Segment) -> list[Segment]:
+    """What ``wire`` draws beyond the ends of ``run``, which it shares a length
+    with (:func:`share_a_length`): no part, one, or one at each end."""
+    (x1, y1), (x2, y2) = first, last = wire
+
+    def along(point: Point) -> int:
+        return (point[0] - x1) * (x2 - x1) + (point[1] - y1) * (y2 - y1)
+
+    near, far = sorted(run, key=along)
+    parts = [(first, near)] if along(near) > along(first) else []
+    return parts + ([(far, last)] if along(far) < along(last) else [])
+
+
 class SegmentIndex(Generic[_T]):
     """Segments, each with a value, looked up by a point on them.
 
@@ -192,6 +216,8 @@ class Nets:
         self._label_net = labels
         self.pins: tuple[PinAt, ...] = tuple(pins)
         self.labels: tuple[LabelAt, ...] = tuple(labels)
+        #: The runs of wire the netlister keeps.
+        self.runs: tuple[Segment, ...] = tuple(run for run, _net in runs)
         #: The runs the netlister leaves out, in the order it reports them.
         self.dropped = tuple(dropped)
         #: The form two names are compared in: one key, one name.

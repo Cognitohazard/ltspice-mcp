@@ -15,7 +15,9 @@ changes what is running between two calls by rewriting it:
 ``active`` is the document in front in that window; left out, it is the last
 one listed, which is the one LTspice had in front after opening them in turn.
 A window opens a sheet that exists on disk, or one the world lists under
-``files`` with the text it would then hold, and puts it in front. It opens a
+``files`` with the text it would then hold, and puts it in front; what the
+world lists for it under ``said_on_opening`` is the reply's ``message``, as
+LTspice was recorded naming the symbols of a sheet it did not find. It opens a
 results file that exists on disk, or one the world lists under ``results``;
 each one asked for is added to the window's ``shown``.
 
@@ -220,11 +222,13 @@ class Bridge:
 
         if not already:
             self._in_window(load)
+        said = self._load().get("said_on_opening", {}).get(path)
         return {
             "already_open": "true" if already else "false",
             "path": path,
             "status": "ok",
             "type": _kind(path),
+            **({} if said is None else {"message": said}),
         }
 
     def _bring_to_front(self, path: str | None) -> None:

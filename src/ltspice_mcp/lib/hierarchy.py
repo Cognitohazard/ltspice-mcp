@@ -29,6 +29,7 @@ from ltspice_mcp.lib.deck_staging import (
     card_sections,
     library_read,
     locate_reference,
+    read_in_another_mode,
     scan_include_references,
     unquote,
     unreadable_references,
@@ -63,6 +64,7 @@ from ltspice_mcp.lib.spice_lex import (
     definition_rule,
     directive_head,
     find_matching_ends,
+    include_head,
     is_options_card,
     is_orphan_continuation,
     lex_deck,
@@ -445,11 +447,13 @@ class _Definition:
     closer: Source
 
 
-def _refuse_unreadable_references(cards: list[SpiceCard], path: Path) -> None:
-    """Refuse an include or library card that cannot be split into parts,
+def _refuse_unreadable_references(
+    cards: list[SpiceCard], path: Path, family: str | None
+) -> None:
+    """Refuse an include or library card of ``family`` that cannot be split into parts,
     before the include and section readers raise on it: which file or
     section it opens is not known."""
-    for card, error in unreadable_references(cards):
+    for card, error in unreadable_references(cards, family):
         raise unreadable_card(card, error, path)
 
 
@@ -519,7 +523,7 @@ def walk_active(
         if count > MAX_CARDS:
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
         existence = FileFacts.replay(dict(captured.existence), dict(captured.listings))
-        _refuse_unreadable_references(cards, path)
+        _refuse_unreadable_references(cards, path, reader.family)
         sections = card_sections(
             cards, path, len(stack), exists=existence, reader=reader
         )
@@ -545,7 +549,7 @@ def walk_active(
             # Only a section's own cards are split here, so a directive the
             # walk does not need (``.tran 0 1m )``) cannot stop it.
             head = directive_head(card)
-            if head == ".lib" and id(card) not in refs:
+            if include_head(head, reader.family) == ".lib" and id(card) not in refs:
                 tokens = card_tokens(card, path)
                 if len(tokens) != 2 or opened is not None:
                     raise NetlistError(f"malformed library section at {path}:{card.line_start}")
@@ -572,6 +576,11 @@ def walk_active(
                 break
             ref = refs.get(id(card))
             if ref is not None:
+                if (unchecked := read_in_another_mode(ref, reader)) is not None:
+                    raise NetlistError(
+                        f"unsupported .incpslt at {path}:{card.line_start}: {unchecked}. Name "
+                        "the file with .include, or read the deck in a mode that sets both."
+                    )
                 target = targets.get(ref.raw_path)
                 if target is None:
                     why = missing.get(ref.raw_path) or library_read(ref, None, reader).unread
@@ -646,8 +655,8 @@ def load_hierarchy(
         if len(cards) > MAX_CARDS:
             raise NetlistError(f"hierarchy exceeds {MAX_CARDS} cards")
         exists = FileFacts()
-        _refuse_unreadable_references(cards, source)
         reader = profile.library_reader
+        _refuse_unreadable_references(cards, source, reader.family)
         refs = scan_include_references(
             cards, source, family=reader.family, depth=depth, exists=exists, reader=reader
         )

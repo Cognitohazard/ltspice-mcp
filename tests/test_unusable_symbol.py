@@ -515,7 +515,9 @@ async def test_an_a_device_finding_with_every_symbol_usable_names_its_pins_as_be
         assert devices["subject"] == "A1"
         assert devices["evidence"]["pins"] == ["A1.1", "A1.2", "A1.3"]
         assert devices["evidence"]["node"] == "0"
-        floating = [f["evidence"]["pin"] for f in reply["findings"] if f["rule_id"] == "floating_pin"]
+        floating = [
+            f["evidence"]["pin"] for f in reply["findings"] if f["rule_id"] == "floating_pin"
+        ]
         assert floating == ["P1.1", "P1.2"]
 
 
@@ -860,22 +862,30 @@ async def test_a_record_written_before_keeps_its_row_remedy_and_its_hint_says_th
 # Every sheet of the suite
 # ---------------------------------------------------------------------------
 
-#: The sheets of the suite that place a symbol the suite's library cannot use.
+#: The sheets of the suite that place a symbol the suite's library cannot use,
+#: each by its path under the fixtures folder.
 _UNUSABLE = {
-    "blocks/nest_top",
-    "deck/libname/sheet_sub_part",
-    "draw/window_short",
-    "export/adevice_and_grounded_input",
-    "export/adevice_and_open_input",
-    "export/adevice_open_pin_stock_and",
-    "export/boilerplate",
-    "export/open_pin_controlled",
-    "export/open_pin_letters",
-    "search/in_subfolder",
-    "search/library_folder_bare",
-    "search/library_folder_named",
-    "search/library_folder_wrong",
-    "search_flat/named_folder_absent",
+    # The symbols of a sheet recorded from a window are beside its input only.
+    "ltspice_bridge_recorded/inputs/missing_symbol",
+    "ltspice_bridge_recorded/inputs/symbol_defaults",
+    "ltspice_bridge_recorded/ltspice26/sheets/missing_symbol",
+    "ltspice_bridge_recorded/ltspice26/sheets/symbol_defaults",
+    "ltspice_bridge_recorded/ltspice26/sheets/wires_and_pins",
+    "ltspice_bridge_recorded/ltspice26/sheets/written_by_the_tools",
+    "ltspice_recorded/inputs/blocks/nest_top",
+    "ltspice_recorded/inputs/deck/libname/sheet_sub_part",
+    "ltspice_recorded/inputs/draw/window_short",
+    "ltspice_recorded/inputs/export/adevice_and_grounded_input",
+    "ltspice_recorded/inputs/export/adevice_and_open_input",
+    "ltspice_recorded/inputs/export/adevice_open_pin_stock_and",
+    "ltspice_recorded/inputs/export/boilerplate",
+    "ltspice_recorded/inputs/export/open_pin_controlled",
+    "ltspice_recorded/inputs/export/open_pin_letters",
+    "ltspice_recorded/inputs/search/in_subfolder",
+    "ltspice_recorded/inputs/search/library_folder_bare",
+    "ltspice_recorded/inputs/search/library_folder_named",
+    "ltspice_recorded/inputs/search/library_folder_wrong",
+    "ltspice_recorded/inputs/search_flat/named_folder_absent",
 }
 
 
@@ -888,8 +898,8 @@ def test_on_every_suite_sheet_a_folded_rule_keeps_every_place_it_finds(
     none, every finding is what it is unfolded."""
     library = SymbolLibrary([SUITE_LIBRARY_DIR])
     unusable: set[str] = set()
-    sheets = sorted((Path(__file__).parent / "fixtures").rglob("*.asc"))
-    for sheet in sheets:
+    fixtures = Path(__file__).parent / "fixtures"
+    for sheet in sorted(fixtures.rglob("*.asc")):
         try:
             read = circuit_checks.sheet_findings_of(
                 sheet.read_bytes(), sheet, library.for_sheet(sheet)
@@ -917,7 +927,7 @@ def test_on_every_suite_sheet_a_folded_rule_keeps_every_place_it_finds(
                 assert after == before, (sheet, rule)
         if missing:
             assert view.unresolved, sheet
-            unusable.add(sheet.relative_to(_INPUTS).with_suffix("").as_posix())
+            unusable.add(sheet.relative_to(fixtures).with_suffix("").as_posix())
     assert unusable == _UNUSABLE
 
 

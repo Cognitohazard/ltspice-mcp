@@ -73,7 +73,6 @@ from ltspice_mcp.lib.netlist_graph import (
 )
 from ltspice_mcp.lib.spice_lex import (
     AS_WRITTEN,
-    INCLUDE_HEADS,
     OPTIONS_HEADS,
     Definition,
     SpiceCard,
@@ -82,6 +81,7 @@ from ltspice_mcp.lib.spice_lex import (
     TokenKind,
     directive_head,
     find_matching_ends,
+    include_head,
     lex_deck,
     settle_definitions,
     subckt_children,
@@ -307,7 +307,7 @@ def _directive_of(card: SpiceCard) -> Directive | None:
     return None
 
 
-def read_deck(source: str | Path | StoredDeck) -> Deck:
+def read_deck(source: str | Path | StoredDeck, family: str | None = None) -> Deck:
     """Read a netlist (a path, or its text) for a structural diff: the cards a
     simulator reads (``spice_lex.lex_deck``), so not its title line, nor a
     card after ``.END``, each in its scope.
@@ -319,7 +319,8 @@ def read_deck(source: str | Path | StoredDeck) -> Deck:
     which of them stands for which on the other side is not known (a
     simulator keeps one in force, ``spice_lex.settle_definitions``, but a
     structural diff compares files as written), so its cards are in no scope
-    and ``Deck.unread`` names it.
+    and ``Deck.unread`` names it. ``family`` is the simulator that reads the
+    deck, which decides which cards name another file.
 
     Raises what reading the file raises; a caller decides what an unreadable
     deck means for its comparison.
@@ -363,7 +364,7 @@ def read_deck(source: str | Path | StoredDeck) -> Deck:
                     scope.components[part_key(card.name)] = (card.name, instance_signature(card))
             elif (directive := _directive_of(card)) is not None:
                 scope.directives.append(directive)
-                if card.kind == "directive" and directive_head(card) in INCLUDE_HEADS:
+                if card.kind == "directive" and include_head(directive_head(card), family):
                     includes = True
 
     read([(i, c) for i, c in enumerate(cards) if not c.scope], (), scopes[()])

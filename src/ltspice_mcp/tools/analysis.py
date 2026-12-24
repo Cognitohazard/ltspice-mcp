@@ -85,6 +85,7 @@ from ltspice_mcp.lib.ltspice_window import (
     OpenWindows,
     Shown,
     WindowsUnavailable,
+    compare_with_file,
 )
 from ltspice_mcp.lib.metrics import (
     RESULTS_TABLE_CALL,
@@ -150,6 +151,7 @@ from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import (
     LTSPICE_SHOWN_PROPERTIES,
     NEW_WORK_ANNOTATIONS,
+    NOT_IN_WINDOW_SCHEMA,
     OBSERVATIONS_SCHEMA,
     CaseSelection,
     NotedModel,
@@ -161,6 +163,7 @@ from ltspice_mcp.tools._base import (
     difference_in_full,
     format_response,
     image_content,
+    not_in_window_note,
     open_window_call,
     registry,
     safe_path,
@@ -1083,7 +1086,9 @@ def extract_cases(
         # A trace of an AC plot that holds real values is drawn as its values.
         response = is_ac and np.iscomplexobj(first_wave(group[0]))
         if response:
-            suffix = f" · {look_words.signals_text([s.name for s in group])}" if suffix_titles else ""
+            suffix = (
+                f" · {look_words.signals_text([s.name for s in group])}" if suffix_titles else ""
+            )
             rows: list[dict[str, Any]] = [
                 {"name": f"Magnitude{suffix}", "unit": "dB", "kind": "db"},
                 {"name": f"Phase{suffix}", "unit": "°", "kind": "deg"},
@@ -1369,8 +1374,12 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
             points_per_series.append(len(x))
             reduced.append((t.label, x, ys))
         roles = look.roles[first : first + len(traces)]
-        role_of: dict[tuple[str, Any], dict[str, Any]] = {(t.signal, t.point): role for t, role in zip(traces, roles, strict=True)}
-        index_of: dict[tuple[str, Any], int] = {(t.signal, t.point): first + k for k, t in enumerate(traces)}
+        role_of: dict[tuple[str, Any], dict[str, Any]] = {
+            (t.signal, t.point): role for t, role in zip(traces, roles, strict=True)
+        }
+        index_of: dict[tuple[str, Any], int] = {
+            (t.signal, t.point): first + k for k, t in enumerate(traces)
+        }
         indexes = list(range(first, first + len(traces)))
         first += len(traces)
         readings = [
@@ -1455,7 +1464,9 @@ def plot_axis_name(x_label: str, x_unit: str | None) -> str:
     return name.capitalize() if name.isalpha() and name.islower() else name
 
 
-def write_plot_file(plot: PlotData, max_points: int, out_path: Path, look: look_words.Look) -> dict:
+def write_plot_file(
+    plot: PlotData, max_points: int, out_path: Path, look: look_words.Look
+) -> dict:
     """Assemble the offline HTML at ``max_points`` and write it atomically;
     return the projection's facts. Runs in a worker thread (HTML build + file
     I/O)."""
@@ -1543,9 +1554,7 @@ _MAX_MARKS = 4
 #: still sends it.
 _MARK_WIRE_STUB: dict[str, Any] = {
     "type": "object",
-    "description": (
-        "An analyze_results.recipes entry." + dormant_pointer(Unfilled("metric"))
-    ),
+    "description": ("An analyze_results.recipes entry." + dormant_pointer(Unfilled("metric"))),
     "properties": {
         "key": {"type": "string", "minLength": 1},
         "metric": {"type": "string", "enum": ["stability", "transient_response"]},
@@ -1919,7 +1928,7 @@ def _show_in_ltspice(
         if sheet is None:
             _show_alone(windows, report, results, plot_name, panes)
         else:
-            _show_from_sheet(windows, report, sheet, results, None, plot_name, panes)
+            _show_from_sheet(state, report, sheet, results, None, plot_name, panes)
         return report
     sheet = _sheet_to_tie(run.case.circuit_path, state)
     if sheet is None:
@@ -1933,7 +1942,7 @@ def _show_in_ltspice(
         _say_not_placed(report, refusal.code, str(refusal))
         _show_alone(windows, report, results, plot_name, panes)
         return report
-    _show_from_sheet(windows, report, sheet, results, run, plot_name, panes)
+    _show_from_sheet(state, report, sheet, results, run, plot_name, panes)
     return report
 
 
@@ -2045,7 +2054,7 @@ def _say_shown(report: dict[str, Any], shown: Shown, *said: str | None) -> None:
     report.update(shown_in_window(shown))
     if shown.reopened:
         report["reopened"] = True
-    if shown.sheet_reopened:
+    if shown.closed is not None:
         report["sheet_reopened"] = True
     note = " ".join(
         filter(
@@ -2053,7 +2062,7 @@ def _say_shown(report: dict[str, Any], shown: Shown, *said: str | None) -> None:
             (
                 *said,
                 _REOPENED_NOTE if shown.reopened else None,
-                _SHEET_REOPENED_NOTE if shown.sheet_reopened else None,
+                _SHEET_REOPENED_NOTE if shown.closed is not None else None,
             ),
         )
     )
@@ -2062,7 +2071,7 @@ def _say_shown(report: dict[str, Any], shown: Shown, *said: str | None) -> None:
 
 
 def _show_from_sheet(
-    windows: OpenWindows,
+    state: SessionState,
     report: dict[str, Any],
     sheet: Path,
     results: Path,
@@ -2085,6 +2094,7 @@ def _show_from_sheet(
     no results for it, and the results beside the sheet are then opened on
     their own.
     """
+    windows, symbols = state.open_windows, state.symbols.for_sheet(sheet)
     beside = files_beside(sheet).raw
     left_alone: str | None = None
 
@@ -2100,7 +2110,7 @@ def _show_from_sheet(
         left_alone = _write_panes(report, beside, plot_name, panes, of_a_sheet=True)
 
     try:
-        shown = windows.results_from_sheet(sheet, place)
+        shown = windows.results_from_sheet(sheet, place, symbols)
     except BridgeError as error:
         report["reason"] = str(error)
         # The reply names the sheet once the results are beside it.
@@ -2123,8 +2133,16 @@ def _show_from_sheet(
         return
     report["tied"] = shown.tied
     _say_shown(report, shown, _TIED_NOTE if shown.tied else _ALONE_NOTE, left_alone)
-    if shown.held is not None:
-        report.update(window_difference(sheet.read_bytes(), shown.held))
+    copy = shown.held if shown.closed is None else shown.closed
+    if copy is not None:
+        compared = compare_with_file(sheet.read_bytes(), copy, symbols, shown.earlier)
+        if shown.closed is not None:
+            # The window holds the file now: only what it may have lost is left to say.
+            compared = compared._replace(difference=None)
+        report.update(window_difference(compared))
+        if compared.undecided:
+            said = not_in_window_note(compared.undecided, listed=True)
+            report["note"] = f"{report['note']} {said}" if report.get("note") else said
     if report.get("differs_from_file"):
         # ``difference`` names the entries in part; the note names the call for all of them.
         whole = difference_in_full(sheet="this sheet", window="this pid")
@@ -2527,16 +2545,20 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                         "label": {"type": "string"},
                         "job_id": {"type": "string"},
                         "path": {"type": "string"},
-                        "cases": {"type": "array", CUT: ITEMS, "items": {
-                            "type": "object",
-                            "properties": {
-                                "case_id": {"type": "string"},
-                                "run_index": {"type": "integer"},
-                                "assignments": {"type": "object"},
-                                "n_steps": {"type": "integer"},
+                        "cases": {
+                            "type": "array",
+                            CUT: ITEMS,
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "case_id": {"type": "string"},
+                                    "run_index": {"type": "integer"},
+                                    "assignments": {"type": "object"},
+                                    "n_steps": {"type": "integer"},
+                                },
+                                "required": ["case_id", "run_index", "n_steps"],
                             },
-                            "required": ["case_id", "run_index", "n_steps"],
-                        }},
+                        },
                         "drawn_as": {"type": "string"},
                         "dialect": {"type": "string"},
                     },
@@ -2814,6 +2836,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                         ),
                     },
                     "difference": {"type": "string"},
+                    "not_in_window": NOT_IN_WINDOW_SCHEMA,
                     "plot_settings": {
                         "type": ["string", "null"],
                         "description": "The .plt written beside it; absent when none was.",
@@ -3721,12 +3744,16 @@ async def _refuse_same_cases(
         if shared:
             named = ", ".join(shared[:_NOTHING_TO_DRAW_NAMED])
             if len(shared) > _NOTHING_TO_DRAW_NAMED:
-                named += " (" + cap_note(
-                    _NOTHING_TO_DRAW_NAMED,
-                    len(shared),
-                    "cases",
-                    "each source's runs names the rest",
-                ) + ")"
+                named += (
+                    " ("
+                    + cap_note(
+                        _NOTHING_TO_DRAW_NAMED,
+                        len(shared),
+                        "cases",
+                        "each source's runs names the rest",
+                    )
+                    + ")"
+                )
             raise ResultError(
                 f"Both sources name the same cases of job {first.job_id}: {named}. "
                 "Name other cases in one of them with runs, or draw the job's cases "

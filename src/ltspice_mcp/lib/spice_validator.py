@@ -26,12 +26,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
 from ltspice_mcp.lib.deck_nodes import settled_node_kind
-from ltspice_mcp.lib.deck_staging import scan_include_references, staged_reference_target
+from ltspice_mcp.lib.deck_staging import (
+    scan_include_references,
+    staged_copy_family,
+    staged_reference_target,
+)
 from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.spice_lex import (
-    INCLUDE_HEADS,
     SpiceCard,
     SpiceLexError,
     SpiceLexErrorCategory,
@@ -1273,7 +1276,7 @@ def _definitions_read(
     placed: set[int] = set()
 
     def named_file(card: SpiceCard, holder: Path | None) -> int | None:
-        named = _included_path(card, holder)
+        named = _included_path(card, holder, reader.simulator)
         if named is None:
             return None
         return next(
@@ -1326,7 +1329,7 @@ def _called(cards: Iterable[SpiceCard]) -> set[str]:
     return {model.casefold() for _card, model in _subcircuit_calls(cards)}
 
 
-def _included_path(card: SpiceCard, holder: Path | None) -> Path | None:
+def _included_path(card: SpiceCard, holder: Path | None, family: str | None) -> Path | None:
     """The file an ``.include`` or ``.lib`` card names, as staging reads the
     card (``scan_include_references``, which takes a bare ``.lib name`` in an
     included file for a section's opener) and resolves its path
@@ -1335,13 +1338,13 @@ def _included_path(card: SpiceCard, holder: Path | None) -> Path | None:
     card, and for a relative path in the deck: a staged deck names each
     include by its whole path. An LTspice include may name another relative to
     itself."""
-    if card.kind != "directive" or directive_head(card) not in INCLUDE_HEADS:
+    if card.kind != "directive":
         return None
     try:
         (reference,) = scan_include_references(
             [card],
             holder or Path(),
-            family=None,
+            family=staged_copy_family(family),
             depth=0 if holder is None else 1,
             exists=lambda _path: False,
         )

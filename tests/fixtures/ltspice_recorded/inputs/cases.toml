@@ -137,6 +137,15 @@ inputs = [
 ]
 extra = ["connectivity/res.asy"]
 
+[behaviour.same-instance-diagonal-wire]
+summary = "A wire between two pins of one component where a diagonal wire takes part: a diagonal run is dropped and kept by the rules of a straight one, and the end of a diagonal wire on a straight run keeps it."
+model = ["lib/connectivity.py"]
+# A diagonal run in two pieces (R1), one that passes both pins (R2), one down
+# to the left (R3), a straight run a diagonal wire leaves (R4), and a diagonal
+# run a straight wire leaves (R5).
+inputs = ["connectivity/same_instance_diagonal.asc"]
+extra = ["connectivity/res.asy", "connectivity/slant.asy"]
+
 [behaviour.transistor-pin-wires]
 summary = "Wires at the pins of the builds' own nmos4 and pmos4: one straight from the bulk to the source of one transistor, one from its drain to its source over its bulk, one that passes over a source or a gate pin, and a whole amplifier whose wires cross."
 model = [
@@ -1230,8 +1239,8 @@ evidence = "every case here was recorded with the build on a desktop of its own;
 # ---------------------------------------------------------------- an open window
 
 [behaviour.open-window-copy]
-summary = "That a window holds its own copy of a sheet: how that copy differs in text from the file it read (the first line, the order of wires and of a symbol's attributes, an attribute with no value, the micro sign, text off the grid), that replacing it leaves the file alone, and that it never follows the file."
-model = ["lib/ltspice_window.py", "tools/schematic_edit.py"]
+summary = "That a window holds its own copy of a sheet: how that copy differs in text from the file it read and still holds the same sheet (the first line, the order and direction of wires, wires on one line joined and cut where another wire's end, a pin or a label is, a wire of no length or straight between two pins of one part left out, the order of a symbol's attributes, one given twice or equal to the symbol's own, a backslash in a symbol's name, the ground label, the same label twice on one point, the micro sign, text off the grid or above size 7), what LTspice loses of a sheet it opens (all but the last of the different labels on one point, and a part whose symbol it does not find), that a sheet it is handed keeps the wires it leaves out of a file it opens, that replacing it leaves the file alone, and that it never follows the file."
+model = ["lib/ltspice_window.py", "lib/connectivity.py", "tools/schematic_edit.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded (sheets/ and conversation.json), recorded from LTspice 26.1 by tests/ltspice_bridge_recorder.py, which needs a window and so is a recorder of its own; LTspice XVII has no bridge to ask"
 
 [behaviour.pushed-sheet-undo]
@@ -9103,6 +9112,7 @@ behaviours = [
     "net-naming",
     "export-label-on-nothing",
     "same-instance-wire",
+    "same-instance-diagonal-wire",
     "pins-of-one-part-on-one-point",
     "bus-labels",
     "sheet-records",
@@ -9174,6 +9184,7 @@ joint = { values = [
     "same_part_t_junction",
     "same_part_overlap",
     "same_part_run_past",
+    "same_part_diagonal",
     "zero_length_wire",
 ], default = "" }
 # What names the node: nothing (the export names it), a label, two labels, a
@@ -9425,6 +9436,20 @@ cases = ["connectivity/same_instance_overlap_within"]
 cases = ["connectivity/same_instance_run_past_second_pin"]
 [grid.sheet-net.cell.items]
 "R1.2" = { joint = "same_part_run_past", node = "c" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/same_instance_diagonal"]
+[grid.sheet-net.cell.items]
+"R1.1" = { joint = "same_part_diagonal", node = "a" }
+"R1.2" = { joint = "same_part_diagonal", node = "b" }
+"R2.1" = { joint = "same_part_diagonal", node = "c" }
+"R2.2" = { joint = "same_part_diagonal", node = "d" }
+"R3.1" = { joint = "same_part_diagonal", node = "e" }
+"R3.2" = { joint = "same_part_diagonal", node = "f" }
+"R4.1" = { joint = "same_part_diagonal", node = "g" }
+"R4.2" = { joint = "same_part_diagonal", node = "g" }
+"R5.1" = { joint = "same_part_diagonal", node = "h" }
+"R5.2" = { joint = "same_part_diagonal", node = "h" }
 
 [[grid.sheet-net.cell]]
 cases = ["connectivity/two_labels_zeta_first"]

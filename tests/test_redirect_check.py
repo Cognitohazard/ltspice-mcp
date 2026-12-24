@@ -766,7 +766,7 @@ _RESOLVED_COMPARISONS_ALLOWED: dict[tuple[str, str], str] = {
     ("lib/instance_targeting.py", "p.resolve() in self.original"): _SOURCE_KEYS,
     ("lib/instance_targeting.py", "target not in self.original"): _SOURCE_KEYS,
     ("lib/job_registry.py", "resolved in self._loaded_circuits"): _SOURCE_KEYS,
-    ("lib/lint_rules.py", "(resolved, reference.section) in visited"): _SOURCE_KEYS,
+    ("lib/lint_rules.py", "(resolved, reference.section, within) in visited"): _SOURCE_KEYS,
     ("lib/lint_rules.py", "resolved in snapshot"): _SOURCE_KEYS,
     (
         "lib/native_inputs.py",

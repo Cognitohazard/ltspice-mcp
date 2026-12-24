@@ -100,6 +100,7 @@ from ltspice_mcp.lib.deck_staging import (
     closure_depth,
     library_read,
     locate_reference,
+    read_in_another_mode,
     scan_include_references,
 )
 from ltspice_mcp.lib.device_names import fold_name, path_text
@@ -116,6 +117,7 @@ from ltspice_mcp.lib.spice_lex import (
     SpiceLexError,
     copies_by_name,
     directive_head,
+    include_head,
     iter_by_kind,
     lex_deck,
     settle_definitions,
@@ -367,6 +369,11 @@ class NetlistGraph:
     #: Each value of the files read that a recorded LTspice build reads as
     #: another number than the graph holds (``stored_values``).
     readings: tuple[OtherReading, ...] = ()
+    #: Each included file whose content the reader may read in another mode
+    #: than it was read in here, and why
+    #: (``deck_staging.read_in_another_mode``), so what the graph holds of it
+    #: is not known to be what the simulator reads.
+    other_mode: tuple[tuple[Path, str], ...] = ()
     #: Each reference more than one instance card of one scope carries
     #: (``spice_lex_views.repeated_references``), in the deck's own text (file
     #: None) or in a subcircuit body of a file it includes (that file).
@@ -915,6 +922,7 @@ def parse_netlist_graph(
         directives=directives,
         definition_includes=tuple(card for card in registry.definitions_only if id(card) in held),
         readings=tuple(registry.readings),
+        other_mode=tuple(registry.other_mode.items()),
         repeated_references=(
             *((None, repeat) for repeat in repeated_references(cards)),
             *registry.repeats,
@@ -951,6 +959,8 @@ class _SubcktRegistry:
     files: dict[tuple[Path, str | None], bool] = field(default_factory=dict)
     #: The readings of the values of every file read (``stored_values``).
     readings: list[OtherReading] = field(default_factory=list)
+    #: ``NetlistGraph.other_mode``, by file.
+    other_mode: dict[Path, str] = field(default_factory=dict)
     #: Each reference repeated in a subcircuit body of an included file, with
     #: that file (``spice_lex_views.repeated_references``).
     repeats: list[tuple[str, RepeatedReference]] = field(default_factory=list)
@@ -1180,7 +1190,7 @@ def _collect_subckts(
             continue
         included = references.get(id(card))
         if included is None:
-            if not card.scope and not _definition_neutral(card):
+            if not card.scope and not _definition_neutral(card, library_reader.family):
                 only_definitions = False
             continue
         defines_only = _follow_include(
@@ -1201,13 +1211,14 @@ def _collect_subckts(
     return only_definitions
 
 
-def _definition_neutral(card: SpiceCard) -> bool:
+def _definition_neutral(card: SpiceCard, family: str | None) -> bool:
     """Whether a card outside every definition, and no include, says nothing
     about the circuit: a blank, a comment, ``.end``, or a library's section
     marker (``.lib <name>`` declaring one, ``.endl`` closing it)."""
     if card.kind in ("blank", "comment", "end", "subckt", "ends"):
         return True
-    return directive_head(card) in (".lib", ".endl")
+    head = directive_head(card)
+    return head == ".endl" or include_head(head, family) == ".lib"
 
 
 def _follow_include(
@@ -1268,6 +1279,11 @@ def _follow_include(
         key = named.resolve() if located.path is None else named
     except OSError:
         return missing("unresolvable path")
+    # Before the file is looked up among those read: it may have been read for
+    # a card that does not change the mode.
+    unchecked = read_in_another_mode(reference, registry.reader.library_reader)
+    if unchecked is not None and located.refused is None and path.is_file():
+        registry.other_mode.setdefault(named, unchecked)
     selected = (key, section.casefold() if section is not None else None)
     if selected in seen:
         # Already contributed; revisiting is how an include cycle stops. One

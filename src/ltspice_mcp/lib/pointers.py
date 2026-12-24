@@ -1063,6 +1063,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "idempotency_conflict": _own("use a new request_id, or send the first request again"),
     "identical_samples": _ends(_DESCRIPTION),
     "image_unavailable": _own("install the renderer the message names"),
+    "include_mode_not_checked": _ends(_COVERAGE),
     "include_unstaged": _own("put the included file where the card names it"),
     "instance_parameter_not_taken": _own("set a parameter the device's model takes"),
     "instance_parameter_unestablished": _own("set a parameter whose reading is recorded"),

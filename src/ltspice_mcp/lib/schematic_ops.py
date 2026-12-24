@@ -114,7 +114,16 @@ from ltspice_mcp.lib.encoding import (
 from ltspice_mcp.lib.filelock import circuit_file_lock, path_lock
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.models import StrictModel
-from ltspice_mcp.lib.nets import LabelAt, Member, Nets, PinAt, Segment, net_change
+from ltspice_mcp.lib.nets import (
+    LabelAt,
+    Member,
+    Nets,
+    PinAt,
+    Segment,
+    net_change,
+    parts_outside,
+    share_a_length,
+)
 from ltspice_mcp.lib.pin_legend import pin_ties
 from ltspice_mcp.lib.plot_settings import (
     SECTION_NAMES,
@@ -412,6 +421,7 @@ def _parse_rotation(rotation: str) -> ERotation:
 # the nodes from the symbol's pins, so nothing in the value can be read as a
 # node. A behavioural source's expression is the same case, taken first.
 _SPEC_VALUE_CLASSES = frozenset("VI")
+
 
 def _head_then_parameters(tokens: Sequence[Token]) -> bool:
     """Whether ``tokens`` read as ``[MODEL] KEY=VALUE ...``: at most one token,
@@ -1565,6 +1575,7 @@ def _listed_texts(texts: Sequence[Text], shown: int = 10) -> str:
         shown,
     )
 
+
 def _text_place(text: Text) -> dict[str, Any]:
     return {"kind": _text_kind(text), "x": int(text.coord.X), "y": int(text.coord.Y)}
 
@@ -1704,7 +1715,9 @@ def _replace_found_words(editor: AscEditor, op: "OpReplaceDirective", find: str)
     return result
 
 
-def _undo_found_words(editor: AscEditor, text: Text, shown: str, was: str, now: str) -> dict[str, Any]:
+def _undo_found_words(
+    editor: AscEditor, text: Text, shown: str, was: str, now: str
+) -> dict[str, Any]:
     """The replace_directive op that gives ``text`` back the words ``shown`` it
     had: ``now`` as ``find`` when it is found once on the text's anchor, else
     the whole new text as ``instruction`` (a pattern of its record when it
@@ -1713,11 +1726,15 @@ def _undo_found_words(editor: AscEditor, text: Text, shown: str, was: str, now: 
     break the op also gives the whole new text as ``find``, whose ``text`` is
     written as given."""
     x, y = _xy(text.coord)
-    if now and sum(
-        len(_occurrences(_shown_text(other.text), now))
-        for other in editor.directives
-        if _xy(other.coord) == (x, y)
-    ) == 1:
+    if (
+        now
+        and sum(
+            len(_occurrences(_shown_text(other.text), now))
+            for other in editor.directives
+            if _xy(other.coord) == (x, y)
+        )
+        == 1
+    ):
         return {"op": "replace_directive", "x": x, "y": y, "find": now, "text": was}
     new = _shown_text(text.text)
     instruction = f"regex:^{re.escape(text.text)}\\Z" if new.startswith("regex:") else new
@@ -1744,7 +1761,6 @@ def _words_not_found(find: str, searched: Sequence[Text], *, named: bool) -> Net
             f"backslash doubled; as the text reads it is {reading!r}."
         )
     return NetlistError(message)
-
 
 
 # ---------------------------------------------------------------------------
@@ -2080,7 +2096,9 @@ def _drop_dangling_wires_at(
 
     freed = set(freed)
     kept = set(copies)
-    by_end: dict[tuple[int, int], list[tuple[tuple[int, int], tuple[int, int]]]] = defaultdict(list)
+    by_end: dict[tuple[int, int], list[tuple[tuple[int, int], tuple[int, int]]]] = defaultdict(
+        list
+    )
     for key in copies:
         for end in key:
             by_end[end].append(key)
@@ -2143,7 +2161,9 @@ def _drop_dangling_wires_at(
     editor.labels = labels_kept
     found = {
         "removed_wires": removed_wires,
-        "removed_labels": sorted(removed_labels, key=lambda label: (label["x"], label["y"], label["text"])),
+        "removed_labels": sorted(
+            removed_labels, key=lambda label: (label["x"], label["y"], label["text"])
+        ),
         "kept_wires": kept_wires,
     }
     return {name: items for name, items in found.items() if items}
@@ -2890,16 +2910,16 @@ class OpRemoveNetLabel(StrictModel):
 
 
 class OpRemoveWire(StrictModel):
-    """Delete wires, addressed either as one exact segment or as every segment
-    incident on a point. Prefer the segment form to undo one wire_pins call."""
+    """Delete one wire segment, or every segment incident on a point. Prefer the
+    segment form to undo one wire_pins call."""
 
     op: Literal["remove_wire"]
     x1: int | None = Field(
         default=None,
         description=(
-            "Segment form: with y1/x2/y2, removes only this segment, in either "
-            "direction; byte-identical duplicates all go at once and 'removed' "
-            "counts them."
+            "Segment form, with y1/x2/y2: removes this segment and its duplicates, "
+            "in either direction; 'removed' counts them. Given a dropped_wire finding's "
+            "ends, cuts that stretch out of longer wires."
         ),
     )
     y1: int | None = None
@@ -2971,9 +2991,7 @@ class OpReplaceDirective(StrictModel):
         ),
     )
     text: _ExactText = Field(description="The new text, or with find the words that replace it.")
-    x: int | None = Field(
-        default=None, description="With y, picks the text anchored there."
-    )
+    x: int | None = Field(default=None, description="With y, picks the text anchored there.")
     y: int | None = None
 
     @model_validator(mode="after")
@@ -3112,7 +3130,8 @@ KEEPS_WIRING = frozenset(
 # the segments a route found already drawn, the junctions it made, how much a
 # removal took and, for a removal whose target an earlier op of the batch took,
 # which op that was. ``remove_component`` names each wire and label its cleanup
-# took, and each wire the cleanup reached and kept with why. A value or
+# took, and each wire the cleanup reached and kept with why. ``remove_wire``
+# names each wire it cut a stretch out of, with what is left of it. A value or
 # attribute change reports what it changed, and a ``find`` edit of a text the
 # op that puts its words back. The rest of a result restates the op or carries geometry a surface reports through
 # views of its own. A route's ``wire_count`` is not one: ``already_present``
@@ -3124,7 +3143,7 @@ OP_RESULT_FACTS: dict[str, tuple[str, ...]] = {
     "set_component_value": ("changed",),
     "set_component_attribute": ("changed",),
     "wire_pins": ("already_present", "junctions"),
-    "remove_wire": ("removed", "already_removed_by"),
+    "remove_wire": ("removed", "cut_wires", "already_removed_by"),
     "remove_net_label": ("removed", "already_removed_by"),
     "remove_directive": ("removed_texts",),
     "replace_directive": ("text", "undo", "undo_refused"),
@@ -3597,6 +3616,12 @@ def apply_op_inplace(
                 if ((int(w.V1.X), int(w.V1.Y)), (int(w.V2.X), int(w.V2.Y))) not in (seg, rev)
             ]
             copies = len(editor.wires) - len(kept)
+            if any(share_a_length((_xy(w.V1), _xy(w.V2)), seg) for w in kept) and (
+                cut := _cut_dropped_run(editor, seg)
+            ):
+                if removals is not None:
+                    removals.cut = _segment_key(*seg)
+                return {"op": "remove_wire", "cut_wires": cut}
             if copies > 1:
                 # A duplicated segment is one connection drawn twice, so "remove
                 # the duplicate" and "remove the connection" are the same
@@ -3715,6 +3740,35 @@ def apply_op_inplace(
     raise NetlistError(f"Unknown op type: {type(op).__name__}")
 
 
+def _cut_dropped_run(editor: AscEditor, run: Segment) -> list[dict[str, Any]]:
+    """Cut ``run`` out of each wire that draws any of it, where it is a run
+    LTspice leaves out (``Nets.dropped``), and report each such wire with what
+    is ``left`` of it. No wire where it is no such run, and the sheet stays as
+    it is.
+
+    A wire that goes on past two pins of one part draws such a run and is one
+    record, so removing whole wires cannot take the run alone. It joins nothing,
+    so cutting it out changes no net.
+    """
+    dropped = {_segment_key(*each.segment) for each in sheet_nets(editor).nets.dropped}
+    if _segment_key(*run) not in dropped:
+        return []
+    wires, cut = [], []
+    for wire in editor.wires:
+        ends = _xy(wire.V1), _xy(wire.V2)
+        if share_a_length(ends, run):
+            parts = parts_outside(ends, run)
+            wires += [Line(Point(*a), Point(*b)) for a, b in parts]
+            entry: dict[str, Any] = {"wire": segment_json((*ends[0], *ends[1]))}
+            if parts:
+                entry["left"] = [segment_json((*a, *b)) for a, b in parts]
+            cut.append(entry)
+        else:
+            wires.append(wire)
+    editor.wires = wires
+    return cut
+
+
 _WireKey = tuple[tuple[int, int], tuple[int, int]]
 _LabelKey = tuple[int, int, str]
 
@@ -3735,6 +3789,8 @@ class BatchRemovals:
 
     wires_by: dict[_WireKey, int] = field(default_factory=dict)
     labels_by: dict[_LabelKey, int] = field(default_factory=dict)
+    #: The run the op being noted cut out of the wires through it.
+    cut: _WireKey | None = None
 
     @contextmanager
     def taken_by(self, index: int, editor: AscEditor, removal: bool) -> Iterator[None]:
@@ -3743,9 +3799,17 @@ class BatchRemovals:
             yield
             return
         wires, labels = _wire_keys(editor), _label_keys(editor)
+        self.cut = None
         yield
-        for key in wires - _wire_keys(editor):
-            self.wires_by[key] = index
+        if self.cut is not None:
+            self.wires_by[self.cut] = index
+        left = _wire_keys(editor)
+        # A wire a run was cut out of (``_cut_dropped_run``) is not gone: the
+        # rest of it is new on the sheet.
+        rest = left - wires
+        for key in wires - left:
+            if not any(share_a_length(key, part) for part in rest):
+                self.wires_by[key] = index
         for key in labels - _label_keys(editor):
             self.labels_by[key] = index
 
@@ -3784,9 +3848,7 @@ def _no_wire_text(editor: AscEditor, ends: set[tuple[int, int]]) -> str:
 def _no_label_text(editor: AscEditor, point: tuple[int, int]) -> str:
     """The refusal of a ``remove_net_label`` that finds nothing: what is at the
     point instead."""
-    pins = sorted(
-        pin.qualified_name for pin in sheet_nets(editor).nets.pins if pin.point == point
-    )
+    pins = sorted(pin.qualified_name for pin in sheet_nets(editor).nets.pins if pin.point == point)
     wires = [
         segment_text((*_xy(w.V1), *_xy(w.V2)))
         for w in editor.wires
@@ -3794,9 +3856,7 @@ def _no_label_text(editor: AscEditor, point: tuple[int, int]) -> str:
     ]
     there = [*(f"pin {name}" for name in pins), *(f"wire {wire}" for wire in wires)]
     at = f"({point[0]},{point[1]})"
-    fix = (
-        f"To see the labels of a net with their points, call {_NET_CALL} on a point of it."
-    )
+    fix = f"To see the labels of a net with their points, call {_NET_CALL} on a point of it."
     if not there:
         return f"No net label at {at}, and nothing else is there. {fix}"
     return f"No net label at {at}; there: {_listed(there)}. {fix}"

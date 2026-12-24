@@ -30,8 +30,10 @@ from tests._ltspice_window import (
     a_window,
     as_ltspice_reads,
     follow_open_window_referral,
+    left_out_of,
     put_windows,
     read_world,
+    recorded_open,
     sha256_ltspice_shows,
 )
 
@@ -97,6 +99,26 @@ async def test_a_sheet_the_window_already_has_is_put_in_front_as_it_holds_it(
     }
     assert window_of(world)["active"] == str(asc_file)
     assert data["hint"].endswith("In front in LTspice.")
+
+
+async def test_a_sheet_ltspice_wrote_its_own_way_is_the_sheet_that_was_checked(
+    asc_state: SessionState, work_dir: Path, tmp_path: Path
+):
+    """LTspice cut the wires of this sheet at the pins of a symbol beside it as
+    it opened it, so it is compared with that symbol at hand. The wires LTspice
+    left out are named, because someone may have deleted one in the window."""
+    sheet, held = recorded_open("wires_and_pins", work_dir)
+    one_window(asc_state, tmp_path / "world.json", {str(sheet): held})
+
+    data = await check(asc_state, sheet, in_ltspice=True)
+    shown = data["ltspice"]
+
+    assert (shown["shown"], shown["already_open"]) == (True, True)
+    assert "differs_from_file" not in shown, shown
+    # The file's own lines, in the file's own words, and what they are beside them.
+    assert shown["not_in_window"] == left_out_of("wires_and_pins")
+    assert "In front in LTspice. not_in_window lists what the file has" in data["hint"]
+    assert "x1=608, y1=96, x2=608, y2=192 for WIRE 608 0 608 288" in data["hint"]
 
 
 async def test_a_window_showing_another_sheet_than_the_file_is_said_to(

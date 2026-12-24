@@ -18,8 +18,10 @@ each: the value tells which file ngspice read.
 from __future__ import annotations
 
 import ast
+import asyncio
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -33,16 +35,19 @@ from ltspice_mcp.lib.deck_staging import (
     DeckStagingError,
     LibraryReader,
     StagedDeck,
+    card_sections,
     is_absolute_reference,
     locate_reference,
     scan_include_references,
     stage_deck,
     staged_card_reference_targets,
     staged_reference_target,
+    staged_reference_targets,
 )
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.hierarchy import SemanticProfile, load_hierarchy
 from ltspice_mcp.lib.lint_rules import lint_deck
+from ltspice_mcp.lib.netlist_diff import read_deck
 from ltspice_mcp.lib.netlist_graph import parse_netlist_graph
 from ltspice_mcp.lib.result_observations import deck_ngspice_interp
 from ltspice_mcp.lib.run_preflight import preflight_deck
@@ -54,6 +59,7 @@ from ltspice_mcp.state import SessionState
 from tests._source_scan import modules, scopes
 from tests.conftest import (
     LIVENESS_S,
+    SyncApi,
     dispatched,
     fake_artifact_paths,
     needs_controlled_startup,
@@ -465,6 +471,67 @@ async def test_the_ways_on_from_a_missing_include_work(by_full_path: bool, work_
     _write(live, f"* live\n.include {value if by_full_path else value.name}\n")
     receipt = await _run(state, deck, allow_live_includes=True, request_id="corrected")
     assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+async def test_a_file_read_in_place_says_its_names_are_not_checked_and_where_they_are_read(
+    work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The server does not open a file outside the allowed folders, so it
+    cannot say which file a card of it names. It says so, with the folder
+    ngspice reads that name from, and each way on it names gives the file
+    beside the card."""
+    project, start = work_dir / "proj", work_dir / "start"
+    live = _write(work_dir / "out" / "l.inc", "* live\n.include c.i\n")
+    beside = _write(live.parent / "c.i", _value("i", BESIDE_THE_CARD))
+    _write(start / "c.i", _value("i", "10k"))
+    deck = _deck(project, f'.include "{live}"\n', ["i"])
+    monkeypatch.chdir(start)
+
+    state = _session(project)
+    receipt = await _run(state, deck, allow_live_includes=True)
+
+    assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(0.1)]}
+    (said,) = [o for o in receipt["observations"] if o["code"] == "live_include"]
+    assert said["evidence"]["started_in"] == str(start)
+    assert "the files its cards name are not checked, not copied" in said["detail"]
+    assert f"first in {start}, the folder it is started in" in said["detail"]
+    assert f"add {live.parent} to [security] allowed_paths" in said["detail"]
+    assert "or write full paths on its cards" in said["detail"]
+
+    config = ServerConfig(
+        simulator="ngspice", working_dir=project, allowed_paths=[project, live.parent]
+    )
+    allowed = SessionState.create(config, detect_simulators(config))
+    receipt = await _run(allowed, deck, allow_live_includes=True, request_id="allowed")
+    assert await _currents(allowed, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+    assert "live_include" not in [o["code"] for o in receipt.get("observations", [])]
+
+    _write(live, f'* live\n.include "{beside}"\n')
+    receipt = await _run(state, deck, allow_live_includes=True, request_id="full-paths")
+    assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+
+
+@pytest.mark.parametrize("dialect", ["ngspice", "ltspice", "qspice", "xyce"])
+def test_only_ngspice_is_said_to_look_where_it_was_started(dialect: str, tmp_path: Path):
+    """No recording says where the others look for a name in such a file."""
+    project = tmp_path / "proj"
+    live = _write(tmp_path / "out" / "l.inc", "* live\n")
+    deck = _deck(project, f'.include "{live}"\n', [])
+
+    staged = stage_deck(
+        deck,
+        tmp_path / "stage",
+        [project],
+        origin=deck,
+        dialect=dialect,
+        allow_live_includes=True,
+    )
+
+    (said,) = [o for o in staged.observations if o["code"] == "live_include"]
+    assert ("started_in" in said["evidence"]) is (dialect == "ngspice")
+    assert said["detail"].endswith("staged snapshot hash.") is (dialect != "ngspice")
 
 
 @pytest.mark.asyncio
@@ -1196,3 +1263,328 @@ def test_the_ngspice_rule_is_not_the_other_simulators(tmp_path: Path):
     card_file = deck.parent / "parts" / "s.inc"
     undecided = locate_reference(card_file, "c.i", LibraryReader(None), head=".include", deck=deck)
     assert undecided.path == deck.parent / "parts" / "c.i"
+
+
+# --------------------------------------------------------------------------
+# The spellings of an include card that ngspice reads
+# --------------------------------------------------------------------------
+
+#: Heads beyond ``.include``, ``.inc`` and ``.lib``: ngspice goes by how the
+#: name starts, so ``.incfoo`` reads a file as ``.incl`` does.
+SPELLINGS = (".incl", ".INCPSLT", ".incfoo")
+
+
+def _spelled(work_dir: Path, head: str, *, nested: bool, name: str = "f.i") -> Path:
+    """A deck whose card ``head`` names ``f.i`` beside it, 1k; every folder the
+    server may be started in holds another ``f.i``."""
+    project = work_dir / "proj"
+    holder = project / "parts" if nested else project
+    _write(holder / name, _value("i", BESIDE_THE_CARD))
+    if nested:
+        _write(holder / "s.inc", f"* s\n{head} {name}\n")
+    _write(work_dir / "elsewhere" / name, _value("i", UNRELATED))
+    return _deck(project, ".include parts/s.inc\n" if nested else f"{head} {name}\n", ["i"])
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["kiltpsa", "hsa"])
+@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("head", SPELLINGS)
+async def test_every_spelling_ngspice_reads_is_an_include_card(
+    head: str, nested: bool, mode: str, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The run reads the file the user named and the record names it, though
+    the folder the server was started in holds another of that name."""
+    deck = _spelled(work_dir, head, nested=nested)
+    file = deck.parent / ("parts" if nested else "") / "f.i"
+    monkeypatch.chdir(work_dir / "elsewhere")
+    state = _session(work_dir, mode)
+
+    receipt = await _run(state, deck)
+
+    assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+    staged = _stage(deck, ngbehavior=mode)
+    assert file.resolve() in {entry.path for entry in staged.manifest}
+    # The hierarchy refuses .incpslt in hsa, and is asked in the default mode.
+    assert set(_read_by(deck).values()) == {"read"}
+    file.unlink()
+    with pytest.raises(DeckStagingError, match=re.escape(f"{head.casefold()} f.i on line 2")):
+        _stage(deck)
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+@pytest.mark.parametrize("head", [".library", ".libfile"])
+async def test_every_spelling_of_a_library_card_selects_its_section(head: str, work_dir: Path):
+    """ngspice reads any head that starts ``.lib`` as ``.lib``: the section
+    named, and only that one."""
+    project = work_dir / "proj"
+    library = _section("i", BESIDE_THE_CARD) + _section("i", UNRELATED).replace("ff", "tt")
+    _write(project / "c.lib", library)
+    deck = _deck(project, f"{head} c.lib ff\n", ["i"])
+    state = _session(work_dir, "hsa")
+
+    receipt = await _run(state, deck)
+
+    assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+    recorded = {e.section for e in _stage(deck).manifest if e.path.name == "c.lib"}
+    assert "ff" in recorded
+    profile = SemanticProfile("ngspice", "hsa")
+    rows = [instance.row() for instance in load_hierarchy(str(deck), None, profile).instances]
+    assert [row["value"]["value"] for row in rows if row["reference"] == "Ri"] == [1000]
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+async def test_a_copy_of_a_deck_with_these_spellings_is_varied(work_dir: Path):
+    """The readers of a staged copy, which are not told the simulator, find the
+    file each card names."""
+    project = work_dir / "proj"
+    _write(project / "a.i", _value("i", BESIDE_THE_CARD))
+    _write(project / "b.i", _value("k", BESIDE_THE_CARD))
+    deck = _deck(project, ".incl a.i\n.incpslt b.i\n", ["i", "k"])
+    state = _session(work_dir)
+
+    receipt = await _run(
+        state,
+        deck,
+        variations=[
+            {"kind": "assign", "assign": {"i": ["500", "250"]}},
+        ],
+    )
+
+    assert await _currents(state, receipt, ["i", "k"]) == {
+        "i": [pytest.approx(2.0), pytest.approx(4.0)],
+        "k": [pytest.approx(1.0), pytest.approx(1.0)],
+    }
+    staged = _stage(deck)
+    named = staged_reference_targets(staged.text, staged.staged_deck, depth=0, family="ngspice")
+    assert [path.name for path in named] == ["a.i", "b.i"]
+
+
+@pytest.mark.parametrize("dialect", ["ltspice", "qspice", "xyce", None])
+def test_these_spellings_stay_as_written_for_every_other_simulator(
+    dialect: str | None, tmp_path: Path
+):
+    """No recording shows another simulator reading them, so the card names no
+    file: nothing is copied, recorded or refused, present or missing."""
+    deck = _spelled(tmp_path, ".incl", nested=False)
+    _write(deck, deck.read_text(encoding="utf-8").replace("f.i", "f.i\n.incpslt gone.i"))
+
+    staged = _stage(deck, dialect)
+
+    assert [entry.path for entry in staged.manifest] == [deck.resolve()]
+    assert staged.text == deck.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("mode", "says"), [("hsa", True), ("lt", True), ("ps", True), ("kiltpsa", False)]
+)
+def test_a_file_named_by_incpslt_is_said_to_be_unchecked_where_its_mode_differs(
+    mode: str, says: bool, tmp_path: Path
+):
+    """ngspice-47 reads the file with ``ps`` and ``lt`` set. The hierarchy,
+    which gives values, refuses it instead."""
+    deck = _spelled(tmp_path, ".incpslt", nested=True)
+
+    staged = _stage(deck, ngbehavior=mode)
+
+    found = [o for o in staged.observations if o["code"] == "include_mode_not_checked"]
+    assert [o["evidence"]["reference"] for o in found] == ["f.i"] * says
+    if says:
+        assert "the content of f.i was not checked" in found[0]["detail"].casefold()
+    if mode == "hsa":
+        with pytest.raises(NetlistError, match=r"unsupported \.incpslt at .*s\.inc:2"):
+            load_hierarchy(str(deck), None, SemanticProfile("ngspice", mode))
+
+
+@needs_ngspice
+def test_incpslt_reads_its_file_in_another_mode_from_ngspice_47_on(tmp_path: Path):
+    """A resistor's ``m`` in hsa: 1 mA doubled by its own m of 2 and the call's
+    3 is 6 mA, and 3 mA in the ``lt`` and ``ps`` modes, where the call's
+    replaces it. The version decides which."""
+    body = "* s\n.subckt s a b\nR1 a b 1k m=2\n.ends\n"
+    _write(tmp_path / "s.inc", body)
+    deck = _write(
+        tmp_path / "d.cir",
+        "* d\n.incpslt s.inc\nVi i 0 1\nX1 i 0 s m=3\n"
+        ".control\nop\nlet drawn=abs(i(vi))*1000\nprint drawn\nversion -s\n.endc\n.end\n",
+    )
+    said = subprocess.run(
+        [str(shutil.which("ngspice")), "-n", "-b", "-D", "ngbehavior=hsa", str(deck)],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        stdin=subprocess.DEVNULL,
+        timeout=LIVENESS_S,
+        check=False,
+    )
+    drawn = re.search(r"drawn = (\S+)", said.stdout)
+    version = re.search(r"ngspice-(\d+)", said.stdout + said.stderr)
+    assert drawn is not None and version is not None, said
+    if 42 < int(version[1]) < 47:
+        pytest.skip(f"which way ngspice-{version[1]} reads .incpslt is not measured")
+    assert float(drawn[1]) == pytest.approx(3.0 if int(version[1]) >= 47 else 6.0)
+
+
+@pytest.mark.asyncio
+async def test_a_library_card_in_an_incpslt_file_does_not_stop_the_run_in_hsa(work_dir: Path):
+    """hsa refuses a ``.lib`` with no section, and ngspice-47 reads this one in
+    its ``lt`` mode, which does not. The same card outside the file is still
+    refused, whichever of the two is met first."""
+    project = work_dir / "proj"
+    _write(project / "c.lib", _value("i", BESIDE_THE_CARD))
+    _write(project / "m.inc", "* m\n.lib c.lib\n")
+
+    def blocked(cards: str) -> list[str]:
+        deck = _deck(project, cards, ["i"])
+        found = _preflight(work_dir, deck, work_dir / "stage", "hsa")
+        return [f["rule_id"] for f in found if f["severity"] == "error"]
+
+    assert blocked(".incpslt m.inc\n") == []
+    assert blocked(".include m.inc\n") == ["lib-without-section-ngspice"]
+    assert blocked(".incpslt m.inc\n.include m.inc\n") == ["lib-without-section-ngspice"]
+    # A card refused in either mode is one finding, however often it is met.
+    _write(project / "sec.lib", _section("i", BESIDE_THE_CARD))
+    _write(project / "k.inc", "* k\n.include sec.lib\n")
+    assert blocked(".incpslt k.inc\n.include k.inc\n") == ["lib-without-section-ngspice"]
+
+
+@pytest.mark.parametrize("head", [".include", ".incl", ".incpslt", ".INCPSLT2"])
+def test_a_micro_sign_in_the_name_of_a_file_is_not_folded(head: str, tmp_path: Path):
+    project = tmp_path / "proj"
+    _write(project / "10\N{MICRO SIGN}.inc", _value("i", BESIDE_THE_CARD))
+    deck = _deck(project, f"{head} 10\N{MICRO SIGN}.inc\n", ["i"])
+
+    staged = _stage(deck)
+
+    (named,) = staged_reference_targets(staged.text, staged.staged_deck, depth=0, family="ngspice")
+    assert named.is_file()
+    # The head that changes the mode the file is read in stays.
+    assert (".INCPSLT2" in staged.text) is (head == ".INCPSLT2")
+
+
+@pytest.mark.parametrize("dialect", ["ltspice", "qspice", "xyce"])
+@pytest.mark.parametrize("head", [".incpslt", ".libsave", ".incl"])
+def test_only_ngspice_has_a_path_on_a_card_no_other_simulator_reads_a_file_for(
+    head: str, dialect: str, tmp_path: Path
+):
+    """A staged copy keeps ``.incpslt`` as written for every simulator, so its
+    text does not say who reads it: a reader of ngspice's copies says so, and
+    one that does not finds the cards every simulator reads."""
+    project = tmp_path / "proj"
+    named = _write(project / "f", _value("i", BESIDE_THE_CARD))
+    deck = _deck(project, f"{head} 10\N{MICRO SIGN}.i\n{head} {named}\n", [])
+
+    staged = stage_deck(deck, tmp_path / "stage", [project], origin=deck, dialect=dialect)
+
+    # What follows such a head is no path to these, so its micro sign is folded.
+    assert f"{head} 10u.i\n{head} {named}\n" in staged.text
+    assert [entry.path for entry in staged.manifest] == [deck]
+    for family in (dialect, None):
+        assert (
+            staged_reference_targets(staged.text, staged.staged_deck, depth=0, family=family) == []
+        )
+    of_ngspice = staged_reference_targets(
+        staged.text, staged.staged_deck, depth=0, family="ngspice"
+    )
+    assert named in of_ngspice
+
+
+def _read_in_two_modes(work_dir: Path) -> tuple[Path, Path]:
+    """Two decks that differ only in the card that names one file, which
+    ngspice-47 reads in two modes in hsa: the resistor's own ``m`` is
+    multiplied by the call's in one (6 mA) and replaced by it in the other."""
+    _write(work_dir / "s.inc", "* s\n.subckt s a b\nR1 a b 1k m=2\n.ends\n")
+    plain, other = (
+        _write(
+            work_dir / f"{name}.cir",
+            f"* {name}\n{head} s.inc\nVi i 0 1\nX1 i 0 s m=3\n.op\n.end\n",
+        )
+        for name, head in (("a", ".include"), ("b", ".incpslt"))
+    )
+    return plain, other
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+@pytest.mark.parametrize("checks", [None, ["compare"]])
+@pytest.mark.parametrize("swapped", [False, True])
+async def test_two_decks_ngspice_may_read_in_two_modes_are_not_called_equivalent(
+    swapped: bool, checks: list[str] | None, work_dir: Path
+):
+    plain, other = _read_in_two_modes(work_dir)
+    tested, reference = (plain, other) if swapped else (other, plain)
+    state = _session(work_dir, "hsa")
+    asked: dict[str, Any] = {
+        "path": str(tested),
+        "compare": {"reference": str(reference)},
+        **({"checks": checks} if checks else {}),
+    }
+
+    def check(reply: dict[str, Any]) -> None:
+        comparison = reply["comparison"]
+        assert comparison["equivalent"] is None
+        (said,) = comparison["not_compared"]
+        side = "reference" if swapped else "netlist under test"
+        assert said.startswith(f"In the {side}, the content of s.inc was not checked")
+        assert "ngspice-42 in the run's mode 'hsa'" in said
+        assert f"So {work_dir / 's.inc'} was not compared as ngspice reads it." in said
+
+    reply = await dispatched(state, "verify_circuit", **asked)
+    check(reply)
+    assert reply["outcome"] == "partial"
+    assert any("so 'equivalent' is null" in warning for warning in reply["warnings"])
+    check(await asyncio.to_thread(lambda: SyncApi(state).verify_circuit(**asked)))
+
+    # In a mode with both flags the file is read in one way, so it is compared.
+    comparison = (await dispatched(_session(work_dir), "verify_circuit", **asked))["comparison"]
+    assert comparison["equivalent"] is True
+    assert "not_compared" not in comparison
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+async def test_a_file_named_twice_is_not_compared_when_either_card_changes_its_mode(
+    work_dir: Path,
+):
+    plain, _other = _read_in_two_modes(work_dir)
+    both = _write(
+        work_dir / "c.cir", plain.read_text("utf-8").replace("s.inc\n", "s.inc\n.incpslt s.inc\n")
+    )
+
+    reply = await dispatched(
+        _session(work_dir, "hsa"),
+        "verify_circuit",
+        path=str(both),
+        checks=["compare"],
+        compare={"reference": str(plain)},
+    )
+
+    assert reply["comparison"]["equivalent"] is None
+    assert len(reply["comparison"]["not_compared"]) == 1
+
+
+def test_a_section_opened_by_another_spelling_is_one_in_the_copy(tmp_path: Path):
+    project = tmp_path / "proj"
+    text = _section("i", BESIDE_THE_CARD).replace(".lib ff", ".library ff")
+    library = _write(project / "c.lib", text)
+    deck = _deck(project, ".library c.lib ff\n", ["i"])
+
+    staged = _stage(deck, ngbehavior="hsa")
+
+    (path,) = staged_reference_targets(staged.text, staged.staged_deck, depth=0)
+    cards = lex_for_edit(path.read_text(encoding="utf-8"), deck=False).read
+    assert "ff" in card_sections(cards, path, 1)
+    assert library.read_text(encoding="utf-8") == text
+
+
+def test_the_comparison_says_an_incl_file_was_not_compared(tmp_path: Path):
+    plain = tmp_path / "a.cir"
+    _write(plain, "* a\nR1 a 0 1k\n.end\n")
+    with_file = _write(tmp_path / "b.cir", "* b\n.incl f.i\nR1 a 0 1k\n.end\n")
+
+    assert read_deck(with_file, "ngspice").includes is True
+    assert read_deck(with_file, "ltspice").includes is False
+    assert read_deck(plain, "ngspice").includes is False
