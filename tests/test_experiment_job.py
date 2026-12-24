@@ -58,6 +58,7 @@ from tests.conftest import (
     check_in,
     release_into_held_request_gate,
     staged_decks,
+    stored_record,
     symlink_or_skip,
 )
 
@@ -1456,5 +1457,4 @@ class TestOwnerLivenessUnknownOnLoad:
         assert loaded is not None
         assert loaded.status == "completed"
         assert not loaded.restart_reconciled
-        await registry.drain_pending()
-        assert json.loads(job.store_path.read_text(encoding="utf-8"))["status"] == "completed"
+        assert (await stored_record(registry, job.job_id))["status"] == "completed"

@@ -7,7 +7,6 @@ the same job. A runs page that said ``failed`` beside a status that said
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 from typing import get_args
@@ -26,7 +25,7 @@ from ltspice_mcp.tools.receipts import (
     render_runs_envelope,
     snapshot_receipt,
 )
-from tests.conftest import FIXTURES_DIR, exited_pid, make_experiment_job
+from tests.conftest import FIXTURES_DIR, exited_pid, make_experiment_job, stored_record
 from tests.test_jobs_tool import _args, _assert_jobs_schema, _circuit, _experiment
 
 _STATUSES: tuple[str, ...] = get_args(ExperimentStatus)
@@ -113,8 +112,7 @@ async def test_an_interrupted_job_whose_runs_were_written_reads_complete(
     assert status["status"] == runs["status"] == "interrupted"
     assert [item["status"] for item in runs["runs"]["items"]] == ["produced", "produced"]
     assert status["outcome"] == runs["outcome"] == "complete"
-    await state_no_sim.job_registry.drain_pending()
-    record = json.loads(job.store_path.read_text(encoding="utf-8"))
+    record = await stored_record(state_no_sim, job.job_id)
     assert record["status"] == "interrupted"
 
 

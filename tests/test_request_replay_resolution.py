@@ -18,7 +18,6 @@ import ast
 import asyncio
 import contextlib
 import dataclasses
-import json
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
@@ -46,7 +45,13 @@ from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import handle_run_experiments
 from tests._source_scan import PACKAGE, parsed
-from tests.conftest import FakeSim, await_until, exited_pid, fake_simulator
+from tests.conftest import (
+    FakeSim,
+    await_until,
+    exited_pid,
+    fake_simulator,
+    stored_record,
+)
 from tests.test_recovery_launch import RecordedNGspice
 from tests.test_recovery_launch import committed as committed
 from tests.test_run_experiments import _args, _assert_schema, _deck
@@ -59,9 +64,11 @@ Replay = Callable[[], Awaitable[tuple[bool, str]]]
 @dataclasses.dataclass(frozen=True)
 class _Recorded:
     """A submission recorded as queued or running by a process that has exited,
-    and its replay from a session that has not read it."""
+    and its replay from a session that has not read it. ``writer`` is the
+    session that stands in for that process."""
 
-    record: Path
+    job_id: str
+    writer: SessionState
     session: SessionState
     replay: Replay
 
@@ -125,7 +132,7 @@ async def _submitted(
 
     replay = {"before staging": before_staging, "request gate": request_gate}[route]
     try:
-        yield _Recorded(Store(work_dir).job_record(first["job_id"]), other, replay)
+        yield _Recorded(first["job_id"], state, other, replay)
     finally:
         held[0]()
         await state.settled()
@@ -159,7 +166,7 @@ async def _journaled(recoverable: Any) -> AsyncIterator[_Recorded]:
         assert receipt is not None
         return receipt.replayed, receipt.job.status
 
-    yield _Recorded(job.store_path, other, recovery_journal)
+    yield _Recorded(job.job_id, submission.state, other, recovery_journal)
 
 
 @contextlib.asynccontextmanager
@@ -221,7 +228,7 @@ async def _resumed(recoverable: Any) -> AsyncIterator[_Recorded]:
         )
         return receipt.replayed, receipt.job.status
 
-    yield _Recorded(child.store_path, other, resume_replay)
+    yield _Recorded(child_id, submission.state, other, resume_replay)
 
 
 _RECOVERABLE = {"recovery journal": _journaled, "resume replay": _resumed}
@@ -249,21 +256,18 @@ async def test_a_replay_of_an_exited_owner_s_job_writes_back_its_reconciliation(
         else _submitted(route, base, work_dir, monkeypatch)
     )
     async with recorded as submission:
-        assert json.loads(submission.record.read_text(encoding="utf-8"))["status"] in {
-            "queued",
-            "running",
-        }
+        # The writer's case is held, so only its writes queued so far are awaited.
+        left = await stored_record(submission.writer.job_registry, submission.job_id)
+        assert left["status"] in {"queued", "running"}
         caplog.set_level(logging.INFO, logger="ltspice_mcp.events")
         caplog.clear()
 
         replayed, status = await submission.replay()
-        await submission.session.job_registry.drain_pending()
+        written = await stored_record(submission.session, submission.job_id)
 
         assert replayed is True
         assert status == "interrupted"
-        assert json.loads(submission.record.read_text(encoding="utf-8"))["status"] == (
-            "interrupted"
-        )
+        assert written["status"] == "interrupted"
         events = [
             getattr(entry, "ltspice_event", {}).get("event")
             for entry in caplog.records
@@ -281,7 +285,7 @@ async def test_a_replay_no_record_answers_still_names_a_job_its_session_finds(co
     reaches this.)"""
     async with _journaled(committed) as submission:
         submission.session.job_registry.persist_enabled = False
-        job_id = json.loads(submission.record.read_text(encoding="utf-8"))["job_id"]
+        job_id = submission.job_id
         replayed, _status = await submission.replay()
         assert replayed is True
         found = await resolve_job_async(job_id, submission.session)
