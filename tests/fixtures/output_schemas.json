@@ -1196,6 +1196,12 @@
               "x-cut": {
                "series": "waveform"
               }
+             },
+             "x_scale": {
+              "enum": [
+               "log"
+              ],
+              "type": "string"
              }
             },
             "type": "object"
@@ -1676,6 +1682,12 @@
             "x-cut": {
              "series": "waveform"
             }
+           },
+           "x_scale": {
+            "enum": [
+             "log"
+            ],
+            "type": "string"
            }
           },
           "type": "object"
@@ -2589,6 +2601,12 @@
                   "x-cut": {
                    "series": "waveform"
                   }
+                 },
+                 "x_scale": {
+                  "enum": [
+                   "log"
+                  ],
+                  "type": "string"
                  }
                 },
                 "type": "object"
@@ -3069,6 +3087,12 @@
                 "x-cut": {
                  "series": "waveform"
                 }
+               },
+               "x_scale": {
+                "enum": [
+                 "log"
+                ],
+                "type": "string"
                }
               },
               "type": "object"
@@ -6486,6 +6510,12 @@
                     "x-cut": {
                      "series": "waveform"
                     }
+                   },
+                   "x_scale": {
+                    "enum": [
+                     "log"
+                    ],
+                    "type": "string"
                    }
                   },
                   "type": "object"
@@ -6966,6 +6996,12 @@
                   "x-cut": {
                    "series": "waveform"
                   }
+                 },
+                 "x_scale": {
+                  "enum": [
+                   "log"
+                  ],
+                  "type": "string"
                  }
                 },
                 "type": "object"
@@ -9028,6 +9064,12 @@
                     "x-cut": {
                      "series": "waveform"
                     }
+                   },
+                   "x_scale": {
+                    "enum": [
+                     "log"
+                    ],
+                    "type": "string"
                    }
                   },
                   "type": "object"
@@ -9508,6 +9550,12 @@
                   "x-cut": {
                    "series": "waveform"
                   }
+                 },
+                 "x_scale": {
+                  "enum": [
+                   "log"
+                  ],
+                  "type": "string"
                  }
                 },
                 "type": "object"
@@ -12785,6 +12833,12 @@
                     "x-cut": {
                      "series": "waveform"
                     }
+                   },
+                   "x_scale": {
+                    "enum": [
+                     "log"
+                    ],
+                    "type": "string"
                    }
                   },
                   "type": "object"
@@ -13265,6 +13319,12 @@
                   "x-cut": {
                    "series": "waveform"
                   }
+                 },
+                 "x_scale": {
+                  "enum": [
+                   "log"
+                  ],
+                  "type": "string"
                  }
                 },
                 "type": "object"

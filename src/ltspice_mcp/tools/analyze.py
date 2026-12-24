@@ -118,7 +118,7 @@ from ltspice_mcp.lib.recipes import (
 )
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, ITEMS_FIRST, NEVER, rows, series
 from ltspice_mcp.lib.response_budget import estimate_tokens
-from ltspice_mcp.lib.result_kinds import AC_SHAPED
+from ltspice_mcp.lib.result_kinds import AC_SHAPED, AxisScale, axis_scale
 from ltspice_mcp.lib.result_observations import (
     coarse_waveform_observation,
     compressed_xvii_observation,
@@ -2427,6 +2427,9 @@ def _inline_waveform(
     series rather than in each.
     """
     axis = metrics.guarded_axis(raw, step)
+    sampled = raw.descriptor.axis
+    assert sampled is not None
+    scale = axis_scale(raw.descriptor.analysis, sampled.quantity)
     lo, hi = 0, len(axis)
     if start is not None or end is not None:
         lo, hi = metrics.window_indices(
@@ -2441,12 +2444,13 @@ def _inline_waveform(
     single = [part.dtype == np.float32 for part in samples]
     x = axis
     if len(axis) > limit:
-        x, samples = downsample_minmax_traces(axis, samples, limit)
+        x, samples = downsample_minmax_traces(axis, samples, limit, scale)
     written = iter(
         [_sample_list(part, single=flag) for part, flag in zip(samples, single, strict=True)]
     )
     return {
         "format": "inline",
+        **({"x_scale": scale} if scale == "log" else {}),
         "x": _sample_list(x, single=x.dtype == np.float32),
         "series": [
             {"signal": name, **{component: next(written) for component in parts}}
@@ -2586,7 +2590,6 @@ async def _plot(
     if axis_name in (col.name for col in cols):
         raise ResultError("The sweep axis cannot be plotted as a signal")
     analysis_type = raw.descriptor.analysis
-    x_is_log = raw.descriptor.axis is not None and raw.descriptor.axis.quantity == "frequency"
     recipe_hash = result_store.canonical_hash(recipe.model_dump(mode="json"))
     pending, final = result_store.artifact_paths(
         item,
@@ -2606,7 +2609,7 @@ async def _plot(
         steps=[step for step, _ in steps],
         step_dicts=[dict(step.parameters) for step in raw.descriptor.steps],
         analysis_type=analysis_type,
-        x_is_log=x_is_log if recipe.log_x is None else recipe.log_x,
+        x_scale=axis_scale(analysis_type, raw.descriptor.axis.quantity, log_x=recipe.log_x),
         ts=metrics.parse_time(_spice(span.start) if span else None, "span.start"),
         te=metrics.parse_time(_spice(span.end) if span else None, "span.end"),
     )
@@ -3575,6 +3578,14 @@ _ATTRIBUTED_VALUE_SCHEMA: dict[str, Any] = {
                 },
                 # An inline waveform's samples: the axis and each signal's
                 # values, thinned together when a reply is too long for them.
+                "x_scale": {
+                    "type": "string",
+                    "enum": ["log"],
+                    "description": (
+                        "Present when x is a frequency axis: its points are thinned in "
+                        "equal ratios of x. Without it, in equal steps."
+                    ),
+                },
                 "x": {
                     "type": "array",
                     "items": {"type": ["number", "null"]},
@@ -4173,13 +4184,16 @@ class _StoredSamples:
         """The value decimated again, to at most ``limit`` points.
 
         Bucketing min/max pairs by their minimum and maximum keeps every extreme
-        the first decimation kept. The samples kept are ones the value already
+        the first decimation kept. Its axis is thinned in the scale the value
+        names; one written before values named it has none, and is thinned as
+        a linear axis. The samples kept are ones the value already
         held, so their written form does not change.
         """
         if len(self.x) <= limit or not self.parts:
             return self.value
+        scale: AxisScale = "log" if self.value.get("x_scale") == "log" else "linear"
         kept, samples = downsample_minmax_traces(
-            self.x, [part for _index, _name, part in self.parts], limit
+            self.x, [part for _index, _name, part in self.parts], limit, scale
         )
         series = [dict(entry) for entry in self.value["series"]]
         for (index, name, _part), thinned in zip(self.parts, samples, strict=True):

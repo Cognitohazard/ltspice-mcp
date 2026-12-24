@@ -2473,12 +2473,14 @@ the message lists what each source holds and points to the recipe's
   `{path, content_type, sha256, bytes}`. Inline waveform data is always
   decimated to at most `max_points`, with `points_returned` and
   `points_total` reported, and a reply too long for its target thins it
-  further as a series (§1). An inline value is `{format, x, series[{signal, y}],
-  points_returned, points_total}`: every trace of one plot is read at the
-  same points, so the axis is sent once, as `x`. An AC series has
-  `magnitude_db` and `phase_deg` for `y`, and another complex one `real` and
-  `imag`. A 32-bit trace's samples are written in their shortest 32-bit
-  form, which reads back as the same 32-bit value.
+  further as a series (§1). An inline value is `{format, x_scale?, x,
+  series[{signal, y}], points_returned, points_total}`. `x_scale` is `log` for
+  a frequency axis, whose points are thinned in equal ratios of x; any other
+  axis is thinned in equal steps of x and leaves it out. Every trace of one
+  plot is read at the same points, so the axis is sent once, as `x`. An AC
+  series has `magnitude_db` and `phase_deg` for `y`, and another complex one
+  `real` and `imag`. A 32-bit trace's samples are written in their shortest
+  32-bit form, which reads back as the same 32-bit value.
 
 Output: `outcome, coverage {runs_requested, runs_analyzed, runs_running?, missing_cases: Page},
 results {key -> {metric, units, reduced[], groups?, spec?,

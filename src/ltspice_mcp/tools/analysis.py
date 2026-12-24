@@ -125,7 +125,14 @@ from ltspice_mcp.lib.recipes import (
 )
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
-from ltspice_mcp.lib.result_kinds import AC_SHAPED, kind_named, plot_analysis, sampled_axis
+from ltspice_mcp.lib.result_kinds import (
+    AC_SHAPED,
+    AxisScale,
+    axis_scale,
+    kind_named,
+    plot_analysis,
+    sampled_axis,
+)
 from ltspice_mcp.lib.sheet_results import (
     NotPlaced,
     Placement,
@@ -572,7 +579,7 @@ class PlotPlan:
     steps: list[int]
     step_dicts: list[dict[str, Any]]
     analysis_type: str
-    x_is_log: bool
+    x_scale: AxisScale
     x_label: str
     x_unit: str | None
     ts: float | None
@@ -598,7 +605,7 @@ def plan_plot(
     steps: list[int],
     step_dicts: list[dict[str, Any]],
     analysis_type: str,
-    x_is_log: bool,
+    x_scale: AxisScale,
     ts: float | None,
     te: float | None,
     annotate: bool = False,
@@ -621,7 +628,7 @@ def plan_plot(
         steps=steps,
         step_dicts=step_dicts,
         analysis_type=analysis_type,
-        x_is_log=x_is_log,
+        x_scale=x_scale,
         x_label=x_label,
         x_unit=x_unit,
         ts=ts,
@@ -1292,7 +1299,6 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
     put in drawing order (:func:`_draw_order`).
     """
     plan = plot.plan
-    x_scale = "log" if plan.analysis_type in AC_SHAPED or plan.x_is_log else "linear"
     axis = plot_axis_name(plan.x_label, plan.x_unit)
     panels: list[dict] = []
     points_per_series: list[int] = []
@@ -1310,7 +1316,7 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
             x, ys = t.x, list(t.ys)
             if len(x) > max_points:
                 downsampled = True
-                cut = [downsample_minmax(t.x, y, max_points) for y in t.ys]
+                cut = [downsample_minmax(t.x, y, max_points, plan.x_scale) for y in t.ys]
                 x, ys = cut[0][0], [_draw_order(y) for _, y in cut]
             points_per_series.append(len(x))
             reduced.append((t.label, x, ys))
@@ -1326,7 +1332,7 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
         ]
         for r, row in enumerate(rows):
             series = [(x, ys[r], label) for label, x, ys in reduced]
-            panel = _panel(series, x_scale, row)
+            panel = _panel(series, plan.x_scale, row)
             for entry, role, index in zip(panel["series"], roles, indexes, strict=True):
                 entry.update(label=labels[index], role=role, index=index)
             kind = row["kind"]
@@ -1365,7 +1371,7 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
         "analysis_type": plan.analysis_type,
         "title": look.title,
         "subtitle": look.subtitle,
-        "x": {"name": axis, "unit": plan.x_unit, "scale": x_scale},
+        "x": {"name": axis, "unit": plan.x_unit, "scale": plan.x_scale},
         "palette": look.palette,
         "legend": look.legend,
         "panels": panels,
@@ -2903,7 +2909,6 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
     guarded_axis(raw, 0)
 
     analysis_type = raw.descriptor.analysis
-    x_is_log = sampled.quantity == "frequency"
 
     trace_names = raw.get_trace_names()
     axis_name = sampled.name
@@ -2954,7 +2959,7 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
         steps=steps_to_plot,
         step_dicts=step_dicts,
         analysis_type=analysis_type,
-        x_is_log=x_is_log,
+        x_scale=axis_scale(analysis_type, sampled.quantity),
         ts=ts,
         te=te,
         annotate=args.annotates(),
@@ -3876,7 +3881,7 @@ async def _draw_loaded(
         steps=[],
         step_dicts=[],
         analysis_type=analysis_type,
-        x_is_log=sampled.quantity == "frequency",
+        x_scale=axis_scale(analysis_type, sampled.quantity),
         ts=parse_time(args.t_start, "t_start"),
         te=parse_time(args.t_end, "t_end"),
         annotate=args.annotates(),

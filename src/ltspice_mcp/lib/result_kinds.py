@@ -87,6 +87,28 @@ def sampled_axis(analysis: Analysis, first_type: str) -> tuple[str, str] | None:
     return None
 
 
+#: The scale of a sampled axis.
+AxisScale = Literal["log", "linear"]
+
+
+def axis_scale(
+    analysis: Analysis, quantity: str | None, *, log_x: bool | None = None
+) -> AxisScale:
+    """The scale a plot of ``analysis`` draws its sampled axis in, from the
+    axis's quantity (:func:`sampled_axis`) and the scale the caller asked for,
+    if it asked: frequency is logarithmic, however the sweep was spaced, and
+    any other quantity linear. ``log_x`` has no effect on an AC response.
+
+    The chart's axis is drawn in it, and the points of a chart and of a reply
+    are thinned in it (``signal_analysis.downsample_minmax_traces``), so the
+    points kept are spread over the axis as the chart draws it.
+    """
+    if analysis in AC_SHAPED:
+        return "log"
+    is_log = quantity == "frequency" if log_x is None else log_x
+    return "log" if is_log else "linear"
+
+
 def imaginary_not_data(imaginary: ArrayLike) -> bool:
     """Whether every one of a sampled axis's imaginary parts is one no
     simulator computed as a coordinate: zero, or a subnormal number, whose

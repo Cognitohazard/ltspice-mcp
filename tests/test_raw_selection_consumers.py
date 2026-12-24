@@ -289,7 +289,7 @@ def test_plot_non_ac_complex_preserves_both_components():
         steps=[0],
         step_dicts=[{}],
         analysis_type=raw.descriptor.analysis,
-        x_is_log=True,
+        x_scale="log",
         ts=None,
         te=None,
     )
