@@ -2733,6 +2733,9 @@ class _LogRows(Sequence[dict[str, Any]]):
             for key in ("range_from", "range_to", "at"):
                 value = metadata.get(key)
                 row[key] = value[ordinal] if isinstance(value, list) else value
+            angles = metadata.get("angle_deg")
+            if angles is not None and angles[ordinal] is not None:
+                row["angle_deg"] = angles[ordinal]
             unreadable = metadata.get("unreadable")
             if unreadable is not None and ordinal in unreadable.get("steps", (ordinal,)):
                 row["unreadable"] = unreadable
@@ -3228,6 +3231,13 @@ _MEASUREMENTS_DATA_PROPERTIES: dict[str, Any] = {
                 "range_from": {"type": ["number", "null"]},
                 "range_to": {"type": ["number", "null"]},
                 "at": {"type": ["number", "null"]},
+                "angle_deg": {
+                    "type": "number",
+                    "description": (
+                        "Present when the value was complex (an AC .meas of a phasor): "
+                        "its angle in degrees. 'value' is then the magnitude."
+                    ),
+                },
                 "unreadable": UNREADABLE_SCHEMA,
                 "printed_once": PRINTED_ONCE_SCHEMA,
                 "answer": {

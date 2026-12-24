@@ -321,7 +321,7 @@ def _check_sections(facts: dict[str, Any], captured: CapturedInputs) -> None:
             if value["step_count"] < 0:
                 raise ValueError("Measurement step_count must be nonnegative")
             for name, entry in value["measurements"].items():
-                for key in ("range_from", "range_to", "at"):
+                for key in ("range_from", "range_to", "at", "angle_deg"):
                     field = entry.get(key)
                     if isinstance(field, list) and len(field) != len(entry["values"]):
                         raise ValueError("Measurement metadata must align with values")

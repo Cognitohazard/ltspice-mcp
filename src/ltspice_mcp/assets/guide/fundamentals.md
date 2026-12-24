@@ -123,7 +123,7 @@ The `resonance` recipe gives the peak frequency, Q and bandwidth in one step.
   B source uses radians (guide section 'ltspice').
 - On LTspice, `db(V(out))` in an AC `.meas` is the complex logarithm of the
   complex voltage, and it reads back as that number's magnitude, which is 7.46
-  where the gain is -3.01 dB. Write `db(mag(V(out)))`. A `WHEN db(V(out))=-3`
+  where the gain is -3.01 dB; the `angle_deg` beside it marks it as complex. Write `db(mag(V(out)))`. A `WHEN db(V(out))=-3`
   crossing is found either way.
 - On LTspice, the log prints every AC `.meas` result as dB and angle, a real
   one included: `db(mag(V(out)))` of −3.01 prints as `(9.5722dB,180°)`, the
@@ -131,7 +131,8 @@ The `resonance` recipe gives the peak frequency, Q and bandwidth in one step.
   meascplxfmt=polar` prints magnitude and angle instead, and `=cartesian`
   real and imaginary parts. Read results through the `measurements` recipe
   or `api.measurements`, which decode all three: a complex result as its
-  magnitude, a real one with its sign.
+  magnitude, with its angle in degrees in `angle_deg` beside it, a real one
+  with its sign and no `angle_deg`.
 - `MAX` returns the largest signed value. On a trace that stays negative, such
   as a PMOS drain current from −3 mA to −1 mA, `.meas TRAN imax MAX I(V1)`
   returns −1 mA. For the peak magnitude, measure `MAX abs(I(V1))`.
