@@ -2704,7 +2704,7 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                     "no_unity_crossing, not_in_band_at_end, "
                     "deviation_inside_band, no_deviation, not_returned, outside_window "
                     "(the value lies outside the x range drawn), over_mark_limit (gain "
-                    "margins past the 12 smallest of a curve, counted in detail), or "
+                    "margins past the 12 nearest 0 dB of a curve, counted in detail), or "
                     "recipe_failed with the failure in detail."
                 ),
                 "items": {
@@ -4623,7 +4623,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
                 "kind": "coverage",
                 "detail": (
                     f"{left_out} gain margin(s){curves} are not drawn: a curve carries at most "
-                    f"{most}, the smallest margins first. marks lists every one; narrow "
+                    f"{most}, those nearest 0 dB. marks lists every one; narrow "
                     "the range with `t_start` and `t_end` to draw those in it."
                 ),
             }

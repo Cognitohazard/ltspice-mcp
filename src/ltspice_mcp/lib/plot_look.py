@@ -434,7 +434,7 @@ def _key_cells(
             ("gain_margins", "margin_db", " dB", MAX_GAIN_MARGINS_LISTED),
         ):
             found = [_margins(r.value, name, field_) for r in of_key]
-            listed = found if most is None else [_smallest(margins, most) for margins in found]
+            listed = found if most is None else [_nearest_0_db(margins, most) for margins in found]
             more = [
                 [f"+{len(every) - len(margins)} more"] if len(every) > len(margins) else []
                 for every, margins in zip(found, listed, strict=True)
@@ -527,16 +527,19 @@ def _hertz(f: float) -> str:
     return cs.format_value(f, "Hz", 4)
 
 
-def _smallest(margins: Sequence[tuple[float, float]], most: int) -> list[tuple[float, float]]:
-    """The ``most`` smallest of ``margins`` (signed: the most negative first
-    to be kept), in the order they are given."""
-    ranked = sorted(range(len(margins)), key=lambda i: margins[i][1])
+def _nearest_0_db(margins: Sequence[tuple[float, float]], most: int) -> list[tuple[float, float]]:
+    """The ``most`` of ``margins``, each ``(frequency, dB)``, nearest to 0 dB
+    on either side, in the order they are given; of two as far from it, the
+    one at the lower frequency. A margin near 0 dB says how close the loop is
+    to oscillation."""
+    ranked = sorted(range(len(margins)), key=lambda i: (abs(margins[i][1]), margins[i][0]))
     return [margins[i] for i in sorted(ranked[:most])]
 
 
 def gain_margins_in(value: Mapping[str, Any] | None, lo: float, hi: float) -> int:
     """How many gain margins of ``value`` lie in the drawn x range ``[lo, hi]``:
-    :func:`stability_marks` draws the smallest ``MAX_GAIN_MARGINS_DRAWN``."""
+    :func:`stability_marks` draws the ``MAX_GAIN_MARGINS_DRAWN`` nearest
+    to 0 dB."""
     return sum(lo <= f <= hi for f, _ in _margins(value, "gain_margins", "margin_db"))
 
 
@@ -600,8 +603,8 @@ def stability_marks(
     margin's own quantity, its bar from the reference line to the dot. A gain
     margin's bar ends at the gain at its crossing, the margin's negative, so a
     negative margin's bar stands above the 0 dB line. Of the gain margins in
-    the drawn x range ``[lo, hi]``, only the ``MAX_GAIN_MARGINS_DRAWN``
-    smallest of a reading are drawn; one outside it is returned for the caller
+    the drawn x range ``[lo, hi]``, only the ``MAX_GAIN_MARGINS_DRAWN`` of a
+    reading nearest to 0 dB are drawn; one outside it is returned for the caller
     to name (:func:`outside`).
 
     The phase drawn is unwrapped, so it may sit a whole number of turns from
@@ -621,7 +624,7 @@ def stability_marks(
         curve = (phases or {}).get((reading.signal, reading.point))
         gain_margins = _margins(reading.value, "gain_margins", "margin_db")
         inside = [margin for margin in gain_margins if lo <= margin[0] <= hi]
-        drawn = _smallest(inside, MAX_GAIN_MARGINS_DRAWN)
+        drawn = _nearest_0_db(inside, MAX_GAIN_MARGINS_DRAWN)
         drawn += [margin for margin in gain_margins if not lo <= margin[0] <= hi]
         # The gain and the phase (from the recipe's reference) at each margin.
         spots = [

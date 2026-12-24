@@ -196,10 +196,10 @@ dispatch `analyze_results` uses, and the chart marks only the values they
 return: for `stability`, a dot at each unity-gain crossover and a bar for its
 phase margin from the −180° line, and a dot at each crossing of an odd multiple
 of 180° and a bar for its gain margin from the 0 dB line (above the line for a
-negative margin), each phase drawn on the turn of its curve. A curve carries at most 12
-gain margins, the smallest in the range drawn, and the table lists its 6
-smallest and counts the rest (`+3 more`); for `transient_response`, the minimum or maximum, the
-settling band, the event and settling times and the levels before and after.
+negative margin), each phase drawn on the turn of its curve. A curve carries at
+most 12 gain margins, those in the range drawn nearest to 0 dB, negative or
+positive, and the table lists the 6 nearest and counts the rest (`+3 more`);
+for `transient_response`, the minimum or maximum, the settling band, the event and settling times and the levels before and after.
 The legend becomes a table of those values, one row per point. Where the
 table is wider than the static picture, its value cells wrap and its columns
 go in tables one below another. The reply's
