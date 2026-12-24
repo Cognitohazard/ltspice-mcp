@@ -11,9 +11,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import sys
 import zlib
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +31,7 @@ from ltspice_mcp.lib.ltspice_window import OpenWindows
 from ltspice_mcp.state import SessionState
 from tests.conftest import LIVENESS_S
 from tests.fake_ltspice_bridge import front_design, in_front
+from tests.ltspice_bridge_recorder import FIXTURES, INPUTS, input_symbols
 
 FAKE = Path(__file__).with_name("fake_ltspice_bridge.py")
 PID = 4242
@@ -52,6 +55,60 @@ def read_world(world: Path) -> dict[str, Any]:
 def a_window(designs: dict[str, str] | None = None, **entry: Any) -> dict[str, Any]:
     """One window's entry in a world: the text it holds for each path it has open."""
     return {"pid": PID, "version": VERSION, "designs": designs or {}, **entry}
+
+
+def recorded_pair(name: str, work_dir: Path) -> tuple[Path, str]:
+    """A recorded input copied into the sandbox, and LTspice's copy of it."""
+    sheet = work_dir / f"{name}.asc"
+    shutil.copyfile(INPUTS / f"{name}.asc", sheet)
+    return sheet, (FIXTURES / "ltspice26" / "sheets" / f"{name}.asc").read_text(encoding="utf-8")
+
+
+def recorded_open(name: str, work_dir: Path) -> tuple[Path, str]:
+    """``recorded_pair``, with the symbols the inputs place beside the sheet, as
+    the recorder had them. One of the inputs' own stands in for the battery of
+    LTspice's library: no wire reaches that part."""
+    for symbol in input_symbols():
+        shutil.copyfile(symbol, work_dir / symbol.name)
+    (work_dir / "Misc").mkdir()
+    shutil.copyfile(INPUTS / "leg.asy", work_dir / "Misc" / "battery.asy")
+    return recorded_pair(name, work_dir)
+
+
+@dataclass(frozen=True)
+class LeftOut:
+    """A wire of a recorded sheet that LTspice left out as it opened it: the
+    file's own lines that draw it, and what is left of them without it."""
+
+    sheet: str
+    lines: tuple[str, ...]
+    rest: tuple[str, ...] = ()
+
+
+#: Every wire of the recorded sheets that LTspice left out as it opened them:
+#: one of no length, and those between two pins of one part, which the file
+#: draws in one line, in two pieces, or in a line that goes on past both pins.
+LEFT_OUT = [
+    LeftOut("wires", ("WIRE 640 0 640 0",)),
+    LeftOut("wires_and_pins", ("WIRE 96 512 128 544", "WIRE 128 544 160 576")),
+    LeftOut(
+        "wires_and_pins",
+        ("WIRE 272 496 384 608",),
+        ("WIRE 272 496 288 512", "WIRE 352 576 384 608"),
+    ),
+    LeftOut("wires_and_pins", ("WIRE 352 96 352 144", "WIRE 352 144 352 192")),
+    LeftOut("wires_and_pins", ("WIRE 592 512 528 576",)),
+    LeftOut(
+        "wires_and_pins",
+        ("WIRE 608 0 608 288",),
+        ("WIRE 608 0 608 96", "WIRE 608 192 608 288"),
+    ),
+]
+
+
+def left_out_of(sheet: str) -> list[str]:
+    """The lines of the recorded ``sheet`` that draw the wires LTspice left out."""
+    return [line for wire in LEFT_OUT if wire.sheet == sheet for line in wire.lines]
 
 
 def running_in(world: Path) -> Callable[[], frozenset[int]]:

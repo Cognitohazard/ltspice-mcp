@@ -61,11 +61,14 @@ from ltspice_mcp.lib.ltspice_bridge import BridgeError
 from ltspice_mcp.lib.ltspice_window import (
     ChooseWindow,
     Difference,
+    LackedWire,
+    NothingDiffers,
     OpenSheet,
     Saved,
     WindowUpdate,
+    compared_copies,
     copies_by_process,
-    differing_copies,
+    lacked_since,
 )
 from ltspice_mcp.lib.nets import OpenNode
 from ltspice_mcp.lib.pin_legend import (
@@ -115,9 +118,12 @@ from ltspice_mcp.tools._base import (
     VALIDATION_WARNINGS_SCHEMA,
     StrictModel,
     ToolInput,
+    changed_wires_note,
     comparison_mismatch,
     difference_in_full,
     format_response,
+    given_back_note,
+    not_in_window_note,
     open_window_call,
     outcome_of,
     page_schema,
@@ -479,7 +485,8 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                 "junctions (where the route joined existing wiring off its "
                 "endpoints, or an endpoint ended on a wire's interior). Removals "
                 "report how much they took, or already_removed_by when an earlier op of "
-                "the batch took their target; remove_component with cleanup_wires names "
+                "the batch took their target; remove_wire names each wire it cut a stretch "
+                "out of in cut_wires; remove_component with cleanup_wires names "
                 "each wire and label it took and each wire it kept, with why; remove_directive names each text it "
                 "removed in removed_texts, with its kind and place, and replace_directive "
                 "gives the text it changed, with what it was and what it is now; "
@@ -530,6 +537,29 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                         "items": _SEGMENT_SCHEMA,
                         CUT: NEVER,
                         "description": "Each wire record remove_component's cleanup took.",
+                    },
+                    "cut_wires": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "wire": _SEGMENT_SCHEMA,
+                                "left": {
+                                    "type": "array",
+                                    "items": _SEGMENT_SCHEMA,
+                                    "description": (
+                                        "What the sheet still draws of it; absent when "
+                                        "nothing is left."
+                                    ),
+                                },
+                            },
+                            "required": ["wire"],
+                        },
+                        CUT: NEVER,
+                        "description": (
+                            "Each wire remove_wire cut the named stretch out of, one "
+                            "between two pins of one part."
+                        ),
                     },
                     "removed_labels": {
                         "type": "array",
@@ -595,8 +625,7 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                     "undo": {
                         "type": "object",
                         "description": (
-                            "After a find edit: the replace_directive op that puts the "
-                            "words back."
+                            "After a find edit: the replace_directive op that puts the words back."
                         ),
                         "properties": {
                             "op": {"type": "string", "const": "replace_directive"},
@@ -1577,14 +1606,13 @@ def _settled_reply(
     current: str,
     *,
     open_window: Literal["save", "discard"],
-    saved: Saved | None = None,
-    discarded: Sequence[tuple[OpenSheet, WindowUpdate]] = (),
+    settled: Saved | Sequence[tuple[OpenSheet, WindowUpdate]] | NothingDiffers,
 ) -> EditSchematicEvaluation:
     """The reply to open_window once LTspice saved the sheet from a window or
     dropped each window's different copy, or once no window held one."""
     sha256 = current
-    if saved is not None:
-        others = [_window_row(*other) for other in saved.others]
+    if isinstance(settled, Saved):
+        others = [_window_row(*other) for other in settled.others]
         hint = " ".join(
             [
                 f"LTspice saved {target.name}: the file now holds the sheet as the window "
@@ -1592,22 +1620,28 @@ def _settled_reply(
                 *_window_notes(others),
             ]
         )
-        sha256 = hashlib.sha256(saved.data).hexdigest()
-        rows = [_window_row(saved.window, WindowUpdate(saved=True)), *others]
-    elif discarded:
+        sha256 = hashlib.sha256(settled.data).hexdigest()
+        rows = [_window_row(settled.window, WindowUpdate(saved=True)), *others]
+    elif isinstance(settled, NothingDiffers) or not settled:
+        done = "saved" if open_window == "save" else "dropped"
+        lacking = settled.lacking if isinstance(settled, NothingDiffers) else ()
+        hint = " ".join(
+            [
+                f"No LTspice window holds a sheet different from the file, so nothing was {done}.",
+                *(not_in_window_note(wires, pid=sheet.pid) for sheet, wires in lacking),
+            ]
+        )
+        rows = []
+    else:
         hint = (
             f"LTspice closed {target.name} without saving and opened it again from the "
             "file, so the changes made in the window are gone."
         )
-        rows = [_window_row(*each) for each in discarded]
-    else:
-        done = "saved" if open_window == "save" else "dropped"
-        hint = f"No LTspice window holds a sheet different from the file, so nothing was {done}."
-        rows = []
+        rows = [_window_row(*each) for each in settled]
     return EditSchematicEvaluation(
         data=_envelope(
             delivered=True,
-            commit_state="committed" if saved is not None else "not_committed",
+            commit_state="committed" if isinstance(settled, Saved) else "not_committed",
             target=target,
             build_id=build_id,
             base="existing",
@@ -1618,6 +1652,46 @@ def _settled_reply(
             hint=hint,
         ),
     )
+
+
+def _after_commit_notes(
+    lacking: Sequence[tuple[OpenSheet, tuple[LackedWire, ...]]],
+    updates: Mapping[int, WindowUpdate],
+    committed: str,
+    symbols: SymbolResolver,
+    *,
+    moved: bool,
+) -> list[str]:
+    """What the reply to a commit says of the wires each window of ``lacking``
+    was without before it, by what the window shows now (``updates``, by
+    process). ``moved`` is as in ``lacked_since``. Reads symbols: call off the
+    loop.
+
+    A window handed the sheet has them now. One that was closed and opened again
+    from the file is as LTspice opens it, so it has those LTspice now nets. One
+    that could not be updated is as it was, and refuses the next edit until it is
+    settled as its row of ``open_in_ltspice`` says, so no edit is named for it.
+    """
+    notes: list[str] = []
+    for sheet, lacked in lacking:
+        pid, update = sheet.pid, updates[sheet.pid]
+        if update.lacks:
+            notes.append(not_in_window_note(update.lacks, pid=pid))
+            continue
+        updated = update.refusal is None
+        shown = updated and not update.reopened
+        since = lacked_since(lacked, committed, symbols, moved=moved)
+        has = (since.left_out if shown else ()) + (since.netted if updated else ())
+        lacks = (() if shown else since.left_out) + (() if updated else since.netted)
+        if has:
+            notes.append(given_back_note(has, pid=pid))
+        if lacks:
+            notes.append(not_in_window_note(lacks, pid=pid, takes_an_edit=updated))
+        if since.changed:
+            notes.append(
+                changed_wires_note(since.changed, pid=pid, shown=shown, takes_an_edit=updated)
+            )
+    return notes
 
 
 def _window_row(sheet: OpenSheet, update: WindowUpdate) -> dict[str, object]:
@@ -1844,6 +1918,9 @@ async def _evaluate_edit_schematic(
                 f"({current}); a commit quoting it would return revision_conflict."
             )
 
+        # What the sheet's symbols are found with, for reading a window's copy
+        # of it against the file.
+        symbols = state.symbols.for_sheet(target)
         if args.open_window is not None:
             if on_disk is None or current is None:
                 raise NetlistError(
@@ -1865,13 +1942,14 @@ async def _evaluate_edit_schematic(
 
             if args.open_window == "discard":
                 try:
-                    discarded = await asyncio.to_thread(
-                        state.open_windows.discard, target, on_disk
+                    settled = await asyncio.to_thread(
+                        state.open_windows.discard, target, on_disk, symbols
                     )
                 except BridgeError as exc:
-                    left, discarded = str(exc), []
+                    left, settled = str(exc), []
                 else:
-                    left = "; ".join(update.refusal for _, update in discarded if update.refusal)
+                    updates = [] if isinstance(settled, NothingDiffers) else settled
+                    left = "; ".join(update.refusal for _, update in updates if update.refusal)
                 if left:
                     said = f"LTspice did not drop the changes to {target.name}: {left}"
                     return unsettled(
@@ -1887,12 +1965,12 @@ async def _evaluate_edit_schematic(
                         stages,
                         current,
                         open_window="discard",
-                        discarded=discarded,
+                        settled=settled,
                     )
                 )
             try:
-                saved = await asyncio.to_thread(
-                    state.open_windows.save, target, on_disk, args.window_pid
+                settled = await asyncio.to_thread(
+                    state.open_windows.save, target, on_disk, symbols, args.window_pid
                 )
             except ChooseWindow as exc:
                 message = f"Nothing was saved: {exc}."
@@ -1908,10 +1986,12 @@ async def _evaluate_edit_schematic(
                 return unsettled(
                     code="window_not_saved", stage="window_save", failure=str(exc), said=str(exc)
                 )
-            if saved is not None:
+            if isinstance(settled, Saved):
                 state.editors.invalidate(target)
             return finish(
-                _settled_reply(target, build_id, stages, current, open_window="save", saved=saved)
+                _settled_reply(
+                    target, build_id, stages, current, open_window="save", settled=settled
+                )
             )
 
         use_template = args.base == "blank" or not exists
@@ -1926,16 +2006,23 @@ async def _evaluate_edit_schematic(
         # guard, so the window is read against the file this commit replaces.
         # A call that leaves the sheet as it is has nothing to ask a window.
         open_sheets: list[OpenSheet] = []
+        lacking: list[tuple[OpenSheet, tuple[LackedWire, ...]]] = []
         window_notes: list[str] = []
         if on_disk is not None and not sheet_kept and state.open_windows.available:
             try:
-                open_sheets = await asyncio.to_thread(state.open_windows.holding, target)
+                open_sheets = await asyncio.to_thread(state.open_windows.holding, target, symbols)
             except BridgeError as exc:
                 window_notes.append(
                     f"LTspice could not be asked whether {target.name} is open in a window "
                     f"({exc}); one that has it open still shows the sheet as it was."
                 )
-            differing = differing_copies(open_sheets, on_disk)
+            differing, lacking = await asyncio.to_thread(
+                compared_copies, open_sheets, on_disk, symbols
+            )
+            if dry_run:
+                window_notes += [
+                    not_in_window_note(wires, pid=sheet.pid) for sheet, wires in lacking
+                ]
             differs = _window_differs(differing) if differing else None
             one = len(differing) == 1
             remedy = _WINDOW_REMEDY if one else _WINDOWS_REMEDY
@@ -1966,7 +2053,9 @@ async def _evaluate_edit_schematic(
         newline = (
             "\n" if original is None else sheet_newline(original.decode(loaded_as, "replace"))
         )
-        reading_notes = list(filter(None, [note_reading(original or b"", loaded_as, "sheet", target)]))
+        reading_notes = list(
+            filter(None, [note_reading(original or b"", loaded_as, "sheet", target)])
+        )
         # Set once the atomic rename lands. From that point every escape must be
         # reported on a committed envelope instead of re-raised (see the except
         # clauses below); post_commit_stage names the stage that was in flight,
@@ -2200,12 +2289,25 @@ async def _evaluate_edit_schematic(
                 post_commit_stage = "open_window"
                 assert on_disk is not None  # a window is asked only about a sheet on disk
                 updates = await asyncio.to_thread(
-                    state.open_windows.show_each, open_sheets, committed_text
+                    state.open_windows.show_each, open_sheets, committed_text, symbols
                 )
                 shown = [
                     _window_row(sheet, update)
                     for sheet, update in zip(open_sheets, updates, strict=True)
                 ]
+                if lacking:
+                    by_process = {
+                        sheet.pid: update
+                        for sheet, update in zip(open_sheets, updates, strict=True)
+                    }
+                    window_notes += await asyncio.to_thread(
+                        _after_commit_notes,
+                        lacking,
+                        by_process,
+                        committed_text,
+                        symbols,
+                        moved=any(op.op == "move" for op in args.ops),
+                    )
             verification = None
             netlist = None
             if reference_path is not None:

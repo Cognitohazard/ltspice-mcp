@@ -360,6 +360,9 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         )
         for key in ("removed_wires", "removed_labels", "kept_wires")
     },
+    ("schematic_edit.handle_edit_schematic", "results[].cut_wires"): (
+        "the wires that draw one stretch between two pins of one part"
+    ),
     **{
         ("schematic_edit.handle_edit_schematic", f"views.{view}.items[].pins"): (
             "the pins of one part's symbol"
@@ -494,8 +497,7 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         "one per file the deck reads: itself, its includes and its libraries"
     ),
     ("inspect_tools.handle_inspect", "results[].data.precedence"): (
-        "one per symbol folder searched: the sheet's, each configured one, and the "
-        "LTspice build's"
+        "one per symbol folder searched: the sheet's, each configured one, and the LTspice build's"
     ),
     ("inspect_tools.handle_inspect", "results[].data.pins_by_rotation.*"): (
         "the pins of one symbol at one of its eight rotations"

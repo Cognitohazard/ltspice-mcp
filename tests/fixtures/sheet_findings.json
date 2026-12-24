@@ -1755,6 +1755,97 @@
    }
   ]
  },
+ "fixtures/ltspice_bridge_recorded/inputs/missing_symbol.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 336
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       336
+      ]
+     ],
+     "detail": "Symbol 'nowhere_to_be_found' of X1 at (96,336) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). X1 has no known pins, so what they join is not checked.",
+     "refs": [
+      "X1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "nowhere_to_be_found"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "nowhere_to_be_found"
+   },
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "count": 1,
+     "detail": "1 pin has nothing else on its net: R1.A at (96,96). X1 has no usable symbol, so its pins are not known and this net may reach one of them.",
+     "pins": [
+      "R1.A"
+     ],
+     "refs": [
+      "R1"
+     ],
+     "unknown_pins": [
+      "X1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       288
+      ]
+     ],
+     "count": 1,
+     "detail": "1 wire end meets no pin, net label or other wire: (96,288). X1 has no usable symbol, so its pins are not known and it may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "X1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(96,288)"
+   }
+  ]
+ },
  "fixtures/ltspice_bridge_recorded/inputs/older_version.asc": {
   "dropped_wire": [],
   "edit": {
@@ -2757,6 +2848,324 @@
    }
   ]
  },
+ "fixtures/ltspice_bridge_recorded/inputs/symbol_defaults.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "symbol_defaults.asc",
+     "x": 608,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       352
+      ]
+     ],
+     "detail": "Symbol 'Misc\\battery' of V6 at (608,352) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). V6 has no known pins, so what they join is not checked.",
+     "refs": [
+      "V6"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "Misc\\battery"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "Misc\\battery"
+   },
+   {
+    "at": {
+     "file": "symbol_defaults.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       96,
+       192
+      ],
+      [
+       352,
+       96
+      ],
+      [
+       352,
+       192
+      ],
+      [
+       656,
+       144
+      ],
+      [
+       560,
+       144
+      ],
+      [
+       96,
+       352
+      ],
+      [
+       96,
+       448
+      ],
+      [
+       352,
+       352
+      ],
+      [
+       352,
+       448
+      ],
+      [
+       96,
+       608
+      ],
+      [
+       96,
+       704
+      ],
+      [
+       352,
+       608
+      ],
+      [
+       352,
+       704
+      ]
+     ],
+     "count": 14,
+     "detail": "14 pins have nothing else on their nets: R1.A at (96,96), R1.B at (96,192), R2.A at (352,96), R2.B at (352,192), R3.A at (656,144), R3.B at (560,144), R4.A at (96,352), R4.B at (96,448), X5.A at (352,352), X5.B at (352,448), R7.A at (96,608), R7.B at (96,704), R8.A at (352,608), R8.B at (352,704). V6 has no usable symbol, so its pins are not known and any of these nets may reach one of them.",
+     "pins": [
+      "R1.A",
+      "R1.B",
+      "R2.A",
+      "R2.B",
+      "R3.A",
+      "R3.B",
+      "R4.A",
+      "R4.B",
+      "X5.A",
+      "X5.B",
+      "R7.A",
+      "R7.B",
+      "R8.A",
+      "R8.B"
+     ],
+     "refs": [
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "X5",
+      "R7",
+      "R8"
+     ],
+     "unknown_pins": [
+      "V6"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1 & R2 & R3 & R4 & X5 & R7 & R8"
+   },
+   {
+    "at": {
+     "file": "symbol_defaults.asc",
+     "x": 400,
+     "y": 192
+    },
+    "evidence": {
+     "across": "text",
+     "coords": [
+      [
+       400,
+       192
+      ],
+      [
+       544,
+       176
+      ]
+     ],
+     "detail": "R2's text 'tol=1 pwr=0.1' at (400,192) is drawn across R3's text '3.3k' at (544,176)",
+     "other_text": "3.3k",
+     "refs": [
+      "R2",
+      "R3"
+     ],
+     "text": "tol=1 pwr=0.1"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "R2 & R3"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/text_and_shapes.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text '.tran 1m' at (96,96) is drawn across the text 'the largest size' at (96,352)",
+     "other_text": "the largest size",
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 96,
+       "y": 352
+      }
+     ],
+     "text": ".tran 1m",
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text '.param a=1u' at (96,128) is drawn across the text 'the largest size' at (96,352)",
+     "other_text": "the largest size",
+     "points": [
+      {
+       "x": 96,
+       "y": 128
+      },
+      {
+       "x": 96,
+       "y": 352
+      }
+     ],
+     "text": ".param a=1u",
+     "x": 96,
+     "y": 128
+    },
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text 'the largest size' at (96,352) is drawn across the text 'a size past it' at (96,416)",
+     "other_text": "a size past it",
+     "points": [
+      {
+       "x": 96,
+       "y": 352
+      },
+      {
+       "x": 96,
+       "y": 416
+      }
+     ],
+     "text": "the largest size",
+     "x": 96,
+     "y": 352
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "text_and_shapes.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "The text '.tran 1m' at (96,96) is drawn across the text 'the largest size' at (96,352)",
+     "other_text": "the largest size",
+     "refs": [],
+     "text": ".tran 1m"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "text_and_shapes.asc",
+     "x": 96,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       128
+      ],
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "The text '.param a=1u' at (96,128) is drawn across the text 'the largest size' at (96,352)",
+     "other_text": "the largest size",
+     "refs": [],
+     "text": ".param a=1u"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(96,128)"
+   },
+   {
+    "at": {
+     "file": "text_and_shapes.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ],
+      [
+       96,
+       416
+      ]
+     ],
+     "detail": "The text 'the largest size' at (96,352) is drawn across the text 'a size past it' at (96,416)",
+     "other_text": "a size past it",
+     "refs": [],
+     "text": "the largest size"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(96,352)"
+   }
+  ]
+ },
  "fixtures/ltspice_bridge_recorded/inputs/text_off_grid.asc": {
   "dropped_wire": [],
   "edit": {
@@ -3223,6 +3632,3834 @@
     "subject": "(64,-100)"
    }
   ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/two_labels_on_a_point.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "One net carries labels ['first', 'second']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "first",
+      "second"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "net_with_two_names",
+    "severity": "observation",
+    "subject": "(96,96)"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "net_with_two_names",
+     "message": "One net carries labels ['first', 'second']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "first",
+      "second"
+     ],
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 96,
+       "y": 96
+      }
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "GND",
+     "message": "Dangling label 'GND' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "gnd",
+     "message": "Dangling label 'gnd' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (352,224)",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port",
+     "message": "Dangling label 'port' at (480,224)",
+     "x": 480,
+     "y": 224
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 2
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'GND' at (96,224)",
+     "label": "GND",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'gnd' at (224,224)",
+     "label": "gnd",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (352,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port' at (480,224)",
+     "label": "port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/wires.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "unjoined_crossing",
+     "message": "Wires cross at (128,320) without joining: neither ends there and nothing sits on the crossing",
+     "x": 128,
+     "y": 320
+    },
+    {
+     "from": {
+      "x": 640,
+      "y": 448
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (640,448)->(704,512) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 704,
+      "y": 512
+     }
+    },
+    {
+     "from": {
+      "x": 704,
+      "y": 512
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (704,512)->(768,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 768,
+      "y": 576
+     }
+    },
+    {
+     "from": {
+      "x": 832,
+      "y": 448
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (832,448)->(960,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 960,
+      "y": 576
+     }
+    },
+    {
+     "from": {
+      "x": 1024,
+      "y": 448
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1024,448)->(1152,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1152,
+      "y": 576
+     }
+    },
+    {
+     "from": {
+      "x": 1216,
+      "y": 64
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1216,64)->(1280,0) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1280,
+      "y": 0
+     }
+    },
+    {
+     "from": {
+      "x": 1280,
+      "y": 128
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1280,128)->(1216,192) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1216,
+      "y": 192
+     }
+    },
+    {
+     "from": {
+      "x": 1216,
+      "y": 320
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1216,320)->(1248,288) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1248,
+      "y": 288
+     }
+    },
+    {
+     "from": {
+      "x": 1248,
+      "y": 288
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1248,288)->(1280,256) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1280,
+      "y": 256
+     }
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,0) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,0) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (320,0) meets no pin, net label, or other wire",
+     "x": 320,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (192,0) meets no pin, net label, or other wire",
+     "x": 192,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (384,0) meets no pin, net label, or other wire",
+     "x": 384,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (384,64) meets no pin, net label, or other wire",
+     "x": 384,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,64) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,0) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,64) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,64) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,128) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 128
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,128) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 128
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,320) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,320) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,256) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 256
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,384) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 384
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,512) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,512) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,448) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,576) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (320,320) meets no pin, net label, or other wire",
+     "x": 320,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (576,320) meets no pin, net label, or other wire",
+     "x": 576,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,256) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 256
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,384) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 384
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (576,512) meets no pin, net label, or other wire",
+     "x": 576,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,448) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,576) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (640,320) meets no pin, net label, or other wire",
+     "x": 640,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (896,320) meets no pin, net label, or other wire",
+     "x": 896,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (768,256) meets no pin, net label, or other wire",
+     "x": 768,
+     "y": 256
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (640,448) meets no pin, net label, or other wire",
+     "x": 640,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (768,576) meets no pin, net label, or other wire",
+     "x": 768,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (832,448) meets no pin, net label, or other wire",
+     "x": 832,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (960,576) meets no pin, net label, or other wire",
+     "x": 960,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (960,512) meets no pin, net label, or other wire",
+     "x": 960,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1024,448) meets no pin, net label, or other wire",
+     "x": 1024,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1152,576) meets no pin, net label, or other wire",
+     "x": 1152,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1024,512) meets no pin, net label, or other wire",
+     "x": 1024,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1152,512) meets no pin, net label, or other wire",
+     "x": 1152,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1216,64) meets no pin, net label, or other wire",
+     "x": 1216,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1280,0) meets no pin, net label, or other wire",
+     "x": 1280,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1280,128) meets no pin, net label, or other wire",
+     "x": 1280,
+     "y": 128
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1216,192) meets no pin, net label, or other wire",
+     "x": 1216,
+     "y": 192
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1216,320) meets no pin, net label, or other wire",
+     "x": 1216,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1280,256) meets no pin, net label, or other wire",
+     "x": 1280,
+     "y": 256
+    },
+    {
+     "count": 2,
+     "from": {
+      "x": 0,
+      "y": 192
+     },
+     "kind": "duplicate_wire",
+     "message": "Duplicate wire (2\u00d7): (0,192)->(256,192)",
+     "to": {
+      "x": 256,
+      "y": 192
+     }
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 35
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       320
+      ]
+     ],
+     "detail": "Wires cross at (128,320) without joining: neither ends there and nothing sits on the crossing",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "unjoined_crossing",
+    "severity": "observation",
+    "subject": "(128,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 640,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       640,
+       448
+      ],
+      [
+       704,
+       512
+      ]
+     ],
+     "detail": "Wire (640,448)->(704,512) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(640,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 704,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       704,
+       512
+      ],
+      [
+       768,
+       576
+      ]
+     ],
+     "detail": "Wire (704,512)->(768,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(704,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 832,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       832,
+       448
+      ],
+      [
+       960,
+       576
+      ]
+     ],
+     "detail": "Wire (832,448)->(960,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(832,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1024,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       1024,
+       448
+      ],
+      [
+       1152,
+       576
+      ]
+     ],
+     "detail": "Wire (1024,448)->(1152,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1024,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       64
+      ],
+      [
+       1280,
+       0
+      ]
+     ],
+     "detail": "Wire (1216,64)->(1280,0) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1216,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1280,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       1280,
+       128
+      ],
+      [
+       1216,
+       192
+      ]
+     ],
+     "detail": "Wire (1280,128)->(1216,192) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1280,128)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       320
+      ],
+      [
+       1248,
+       288
+      ]
+     ],
+     "detail": "Wire (1216,320)->(1248,288) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1216,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1248,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       1248,
+       288
+      ],
+      [
+       1280,
+       256
+      ]
+     ],
+     "detail": "Wire (1248,288)->(1280,256) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1248,288)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       0
+      ]
+     ],
+     "detail": "Wire end at (0,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       0
+      ]
+     ],
+     "detail": "Wire end at (128,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 320,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       0
+      ]
+     ],
+     "detail": "Wire end at (320,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(320,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 192,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       0
+      ]
+     ],
+     "detail": "Wire end at (192,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(192,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 384,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       0
+      ]
+     ],
+     "detail": "Wire end at (384,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(384,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 384,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       64
+      ]
+     ],
+     "detail": "Wire end at (384,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(384,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       64
+      ]
+     ],
+     "detail": "Wire end at (448,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       0
+      ]
+     ],
+     "detail": "Wire end at (448,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       64
+      ]
+     ],
+     "detail": "Wire end at (0,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       64
+      ]
+     ],
+     "detail": "Wire end at (256,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       128
+      ]
+     ],
+     "detail": "Wire end at (0,128) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,128)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       128
+      ]
+     ],
+     "detail": "Wire end at (256,128) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,128)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       320
+      ]
+     ],
+     "detail": "Wire end at (0,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       320
+      ]
+     ],
+     "detail": "Wire end at (256,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       256
+      ]
+     ],
+     "detail": "Wire end at (128,256) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,256)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 384
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       384
+      ]
+     ],
+     "detail": "Wire end at (128,384) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,384)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       512
+      ]
+     ],
+     "detail": "Wire end at (0,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       512
+      ]
+     ],
+     "detail": "Wire end at (256,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       448
+      ]
+     ],
+     "detail": "Wire end at (128,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       576
+      ]
+     ],
+     "detail": "Wire end at (128,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 320,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       320
+      ]
+     ],
+     "detail": "Wire end at (320,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(320,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 576,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       576,
+       320
+      ]
+     ],
+     "detail": "Wire end at (576,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(576,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       256
+      ]
+     ],
+     "detail": "Wire end at (448,256) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,256)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 384
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       384
+      ]
+     ],
+     "detail": "Wire end at (448,384) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,384)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 576,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       576,
+       512
+      ]
+     ],
+     "detail": "Wire end at (576,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(576,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       448
+      ]
+     ],
+     "detail": "Wire end at (448,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       576
+      ]
+     ],
+     "detail": "Wire end at (448,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 640,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       640,
+       320
+      ]
+     ],
+     "detail": "Wire end at (640,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(640,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 896,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       896,
+       320
+      ]
+     ],
+     "detail": "Wire end at (896,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(896,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 768,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       768,
+       256
+      ]
+     ],
+     "detail": "Wire end at (768,256) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(768,256)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 640,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       640,
+       448
+      ]
+     ],
+     "detail": "Wire end at (640,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(640,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 768,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       768,
+       576
+      ]
+     ],
+     "detail": "Wire end at (768,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(768,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 832,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       832,
+       448
+      ]
+     ],
+     "detail": "Wire end at (832,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(832,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 960,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       960,
+       576
+      ]
+     ],
+     "detail": "Wire end at (960,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(960,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 960,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       960,
+       512
+      ]
+     ],
+     "detail": "Wire end at (960,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(960,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1024,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       1024,
+       448
+      ]
+     ],
+     "detail": "Wire end at (1024,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1024,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1152,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       1152,
+       576
+      ]
+     ],
+     "detail": "Wire end at (1152,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1152,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1024,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       1024,
+       512
+      ]
+     ],
+     "detail": "Wire end at (1024,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1024,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1152,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       1152,
+       512
+      ]
+     ],
+     "detail": "Wire end at (1152,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1152,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       64
+      ]
+     ],
+     "detail": "Wire end at (1216,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1216,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1280,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       1280,
+       0
+      ]
+     ],
+     "detail": "Wire end at (1280,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1280,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1280,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       1280,
+       128
+      ]
+     ],
+     "detail": "Wire end at (1280,128) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1280,128)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       192
+      ]
+     ],
+     "detail": "Wire end at (1216,192) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1216,192)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       320
+      ]
+     ],
+     "detail": "Wire end at (1216,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1216,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1280,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       1280,
+       256
+      ]
+     ],
+     "detail": "Wire end at (1280,256) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1280,256)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       192
+      ],
+      [
+       256,
+       192
+      ]
+     ],
+     "count": 2,
+     "detail": "Duplicate wire (2\u00d7): (0,192)->(256,192)",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "duplicate_wire",
+    "severity": "observation",
+    "subject": "(0,192)"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/wires_and_pins.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ],
+      [
+       352,
+       192
+      ]
+     ],
+     "detail": "Wire (352,96)->(352,192) joins two pins of the same instance R2 and is not exported",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ],
+      [
+       608,
+       192
+      ]
+     ],
+     "detail": "Wire (608,96)->(608,192) joins two pins of the same instance R3 and is not exported",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R3"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ],
+      [
+       160,
+       576
+      ]
+     ],
+     "detail": "Wire (96,512)->(160,576) joins two pins of the same instance R6 and is not exported",
+     "refs": [
+      "R6"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R6"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 288,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       512
+      ],
+      [
+       352,
+       576
+      ]
+     ],
+     "detail": "Wire (288,512)->(352,576) joins two pins of the same instance R7 and is not exported",
+     "refs": [
+      "R7"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R7"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 592,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       512
+      ],
+      [
+       528,
+       576
+      ]
+     ],
+     "detail": "Wire (592,512)->(528,576) joins two pins of the same instance R8 and is not exported",
+     "refs": [
+      "R8"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R8"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "from": {
+      "x": 352,
+      "y": 96
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (352,96)->(352,192) joins two pins of the same instance R2 and is not exported",
+     "ref": "R2",
+     "to": {
+      "x": 352,
+      "y": 192
+     }
+    },
+    {
+     "from": {
+      "x": 608,
+      "y": 96
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (608,96)->(608,192) joins two pins of the same instance R3 and is not exported",
+     "ref": "R3",
+     "to": {
+      "x": 608,
+      "y": 192
+     }
+    },
+    {
+     "from": {
+      "x": 96,
+      "y": 512
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (96,512)->(160,576) joins two pins of the same instance R6 and is not exported",
+     "ref": "R6",
+     "to": {
+      "x": 160,
+      "y": 576
+     }
+    },
+    {
+     "from": {
+      "x": 288,
+      "y": 512
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (288,512)->(352,576) joins two pins of the same instance R7 and is not exported",
+     "ref": "R7",
+     "to": {
+      "x": 352,
+      "y": 576
+     }
+    },
+    {
+     "from": {
+      "x": 592,
+      "y": 512
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (592,512)->(528,576) joins two pins of the same instance R8 and is not exported",
+     "ref": "R8",
+     "to": {
+      "x": 528,
+      "y": 576
+     }
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R1.A at (96,96) lies inside the wire (0,96)->(192,96), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R1",
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R7.A at (288,512) lies inside the wire (272,496)->(384,608), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R7",
+     "x": 288,
+     "y": 512
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R5.A at (352,352) lies inside the wire (288,288)->(416,416), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R5",
+     "x": 352,
+     "y": 352
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R7.B at (352,576) lies inside the wire (272,496)->(384,608), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R7",
+     "x": 352,
+     "y": 576
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R3.A at (608,96) lies inside the wire (608,0)->(608,288), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R3",
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R3.B at (608,192) lies inside the wire (608,0)->(608,288), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R3",
+     "x": 608,
+     "y": 192
+    },
+    {
+     "from": {
+      "x": 288,
+      "y": 288
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (288,288)->(416,416) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 416,
+      "y": 416
+     }
+    },
+    {
+     "from": {
+      "x": 96,
+      "y": 512
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (96,512)->(128,544) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 128,
+      "y": 544
+     }
+    },
+    {
+     "from": {
+      "x": 128,
+      "y": 544
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (128,544)->(160,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 160,
+      "y": 576
+     }
+    },
+    {
+     "from": {
+      "x": 272,
+      "y": 496
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (272,496)->(384,608) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 384,
+      "y": 608
+     }
+    },
+    {
+     "from": {
+      "x": 592,
+      "y": 512
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (592,512)->(528,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 528,
+      "y": 576
+     }
+    },
+    {
+     "from": {
+      "x": 96,
+      "y": 704
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (96,704)->(160,768) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 160,
+      "y": 768
+     }
+    },
+    {
+     "from": {
+      "x": 288,
+      "y": 672
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (288,672)->(352,736) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 352,
+      "y": 736
+     }
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.B at (96,192)",
+     "pin": "R1.B",
+     "ref": "R1",
+     "x": 96,
+     "y": 192
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.A at (352,96)",
+     "pin": "R2.A",
+     "ref": "R2",
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R2.B at (352,192)",
+     "pin": "R2.B",
+     "ref": "R2",
+     "x": 352,
+     "y": 192
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R5.B at (352,448)",
+     "pin": "R5.B",
+     "ref": "R5",
+     "x": 352,
+     "y": 448
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R6.A at (96,512)",
+     "pin": "R6.A",
+     "ref": "R6",
+     "x": 96,
+     "y": 512
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R6.B at (160,576)",
+     "pin": "R6.B",
+     "ref": "R6",
+     "x": 160,
+     "y": 576
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R8.A at (592,512)",
+     "pin": "R8.A",
+     "ref": "R8",
+     "x": 592,
+     "y": 512
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R8.B at (528,576)",
+     "pin": "R8.B",
+     "ref": "R8",
+     "x": 528,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,96) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (192,96) meets no pin, net label, or other wire",
+     "x": 192,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (608,0) meets no pin, net label, or other wire",
+     "x": 608,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (608,288) meets no pin, net label, or other wire",
+     "x": 608,
+     "y": 288
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (192,400) meets no pin, net label, or other wire",
+     "x": 192,
+     "y": 400
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (288,288) meets no pin, net label, or other wire",
+     "x": 288,
+     "y": 288
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (416,416) meets no pin, net label, or other wire",
+     "x": 416,
+     "y": 416
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (512,352) meets no pin, net label, or other wire",
+     "x": 512,
+     "y": 352
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (704,352) meets no pin, net label, or other wire",
+     "x": 704,
+     "y": 352
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (512,448) meets no pin, net label, or other wire",
+     "x": 512,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (704,448) meets no pin, net label, or other wire",
+     "x": 704,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (272,496) meets no pin, net label, or other wire",
+     "x": 272,
+     "y": 496
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (384,608) meets no pin, net label, or other wire",
+     "x": 384,
+     "y": 608
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (160,768) meets no pin, net label, or other wire",
+     "x": 160,
+     "y": 768
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (384,704) meets no pin, net label, or other wire",
+     "x": 384,
+     "y": 704
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (352,96)->(352,144) passes through R2's body",
+     "points": [
+      {
+       "x": 352,
+       "y": 96
+      },
+      {
+       "x": 352,
+       "y": 144
+      }
+     ],
+     "ref": "R2",
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (352,144)->(352,192) passes through R2's body",
+     "points": [
+      {
+       "x": 352,
+       "y": 144
+      },
+      {
+       "x": 352,
+       "y": 192
+      }
+     ],
+     "ref": "R2",
+     "x": 352,
+     "y": 144
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (608,0)->(608,288) passes through R3's body",
+     "points": [
+      {
+       "x": 608,
+       "y": 0
+      },
+      {
+       "x": 608,
+       "y": 288
+      }
+     ],
+     "ref": "R3",
+     "x": 608,
+     "y": 0
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,352)->(96,448) passes through R4's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 352
+      },
+      {
+       "x": 96,
+       "y": 448
+      }
+     ],
+     "ref": "R4",
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,400)->(192,400) passes through R4's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 400
+      },
+      {
+       "x": 192,
+       "y": 400
+      }
+     ],
+     "ref": "R4",
+     "x": 96,
+     "y": 400
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (288,288)->(416,416) passes through R5's body",
+     "points": [
+      {
+       "x": 288,
+       "y": 288
+      },
+      {
+       "x": 416,
+       "y": 416
+      }
+     ],
+     "ref": "R5",
+     "x": 288,
+     "y": 288
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,512)->(128,544) passes through R6's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 512
+      },
+      {
+       "x": 128,
+       "y": 544
+      }
+     ],
+     "ref": "R6",
+     "x": 96,
+     "y": 512
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (128,544)->(160,576) passes through R6's body",
+     "points": [
+      {
+       "x": 128,
+       "y": 544
+      },
+      {
+       "x": 160,
+       "y": 576
+      }
+     ],
+     "ref": "R6",
+     "x": 128,
+     "y": 544
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (272,496)->(384,608) passes through R7's body",
+     "points": [
+      {
+       "x": 272,
+       "y": 496
+      },
+      {
+       "x": 384,
+       "y": 608
+      }
+     ],
+     "ref": "R7",
+     "x": 272,
+     "y": 496
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (592,512)->(528,576) passes through R8's body",
+     "points": [
+      {
+       "x": 592,
+       "y": 512
+      },
+      {
+       "x": 528,
+       "y": 576
+      }
+     ],
+     "ref": "R8",
+     "x": 592,
+     "y": 512
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,656)->(96,752) passes through R9's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 656
+      },
+      {
+       "x": 96,
+       "y": 752
+      }
+     ],
+     "ref": "R9",
+     "x": 96,
+     "y": 656
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,704)->(160,768) passes through R9's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 704
+      },
+      {
+       "x": 160,
+       "y": 768
+      }
+     ],
+     "ref": "R9",
+     "x": 96,
+     "y": 704
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (288,672)->(352,736) passes through R10's body",
+     "points": [
+      {
+       "x": 288,
+       "y": 672
+      },
+      {
+       "x": 352,
+       "y": 736
+      }
+     ],
+     "ref": "R10",
+     "x": 288,
+     "y": 672
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (320,704)->(384,704) passes through R10's body",
+     "points": [
+      {
+       "x": 320,
+       "y": 704
+      },
+      {
+       "x": 384,
+       "y": 704
+      }
+     ],
+     "ref": "R10",
+     "x": 320,
+     "y": 704
+    },
+    {
+     "across": "wire",
+     "kind": "attribute_text_overlap",
+     "message": "R9's text '1k' at (128,736) is drawn across wire (96,704)->(160,768)",
+     "points": [
+      {
+       "x": 128,
+       "y": 736
+      },
+      {
+       "x": 96,
+       "y": 704
+      },
+      {
+       "x": 160,
+       "y": 768
+      }
+     ],
+     "ref": "R9",
+     "text": "1k",
+     "x": 128,
+     "y": 736
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 20,
+    "pins_wired": 18,
+    "wire_segments": 17
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "R1.A at (96,96) lies inside the wire (0,96)->(192,96), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 288,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       512
+      ]
+     ],
+     "detail": "R7.A at (288,512) lies inside the wire (272,496)->(384,608), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R7"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R7"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       352
+      ]
+     ],
+     "detail": "R5.A at (352,352) lies inside the wire (288,288)->(416,416), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R5"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R5"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       576
+      ]
+     ],
+     "detail": "R7.B at (352,576) lies inside the wire (272,496)->(384,608), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R7"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R7"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "R3.A at (608,96) lies inside the wire (608,0)->(608,288), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R3"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 608,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       192
+      ]
+     ],
+     "detail": "R3.B at (608,192) lies inside the wire (608,0)->(608,288), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R3"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 288,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       288
+      ],
+      [
+       416,
+       416
+      ]
+     ],
+     "detail": "Wire (288,288)->(416,416) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(288,288)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ],
+      [
+       128,
+       544
+      ]
+     ],
+     "detail": "Wire (96,512)->(128,544) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(96,512)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 128,
+     "y": 544
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       544
+      ],
+      [
+       160,
+       576
+      ]
+     ],
+     "detail": "Wire (128,544)->(160,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(128,544)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 272,
+     "y": 496
+    },
+    "evidence": {
+     "coords": [
+      [
+       272,
+       496
+      ],
+      [
+       384,
+       608
+      ]
+     ],
+     "detail": "Wire (272,496)->(384,608) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(272,496)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 592,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       512
+      ],
+      [
+       528,
+       576
+      ]
+     ],
+     "detail": "Wire (592,512)->(528,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(592,512)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 704
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       704
+      ],
+      [
+       160,
+       768
+      ]
+     ],
+     "detail": "Wire (96,704)->(160,768) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(96,704)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 288,
+     "y": 672
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       672
+      ],
+      [
+       352,
+       736
+      ]
+     ],
+     "detail": "Wire (288,672)->(352,736) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(288,672)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       192
+      ]
+     ],
+     "detail": "Floating pin: R1.B at (96,192)",
+     "pin": "R1.B",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Floating pin: R2.A at (352,96)",
+     "pin": "R2.A",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       192
+      ]
+     ],
+     "detail": "Floating pin: R2.B at (352,192)",
+     "pin": "R2.B",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       448
+      ]
+     ],
+     "detail": "Floating pin: R5.B at (352,448)",
+     "pin": "R5.B",
+     "refs": [
+      "R5"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R5"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ]
+     ],
+     "detail": "Floating pin: R6.A at (96,512)",
+     "pin": "R6.A",
+     "refs": [
+      "R6"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R6"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 160,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       576
+      ]
+     ],
+     "detail": "Floating pin: R6.B at (160,576)",
+     "pin": "R6.B",
+     "refs": [
+      "R6"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R6"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 592,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       512
+      ]
+     ],
+     "detail": "Floating pin: R8.A at (592,512)",
+     "pin": "R8.A",
+     "refs": [
+      "R8"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R8"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 528,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       528,
+       576
+      ]
+     ],
+     "detail": "Floating pin: R8.B at (528,576)",
+     "pin": "R8.B",
+     "refs": [
+      "R8"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R8"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ]
+     ],
+     "detail": "Wire end at (0,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,96)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 192,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       96
+      ]
+     ],
+     "detail": "Wire end at (192,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(192,96)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 608,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       0
+      ]
+     ],
+     "detail": "Wire end at (608,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(608,0)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 608,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       288
+      ]
+     ],
+     "detail": "Wire end at (608,288) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(608,288)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 192,
+     "y": 400
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       400
+      ]
+     ],
+     "detail": "Wire end at (192,400) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(192,400)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 288,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       288
+      ]
+     ],
+     "detail": "Wire end at (288,288) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(288,288)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 416,
+     "y": 416
+    },
+    "evidence": {
+     "coords": [
+      [
+       416,
+       416
+      ]
+     ],
+     "detail": "Wire end at (416,416) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(416,416)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 512,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       512,
+       352
+      ]
+     ],
+     "detail": "Wire end at (512,352) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(512,352)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 704,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       704,
+       352
+      ]
+     ],
+     "detail": "Wire end at (704,352) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(704,352)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 512,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       512,
+       448
+      ]
+     ],
+     "detail": "Wire end at (512,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(512,448)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 704,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       704,
+       448
+      ]
+     ],
+     "detail": "Wire end at (704,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(704,448)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 272,
+     "y": 496
+    },
+    "evidence": {
+     "coords": [
+      [
+       272,
+       496
+      ]
+     ],
+     "detail": "Wire end at (272,496) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(272,496)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 384,
+     "y": 608
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       608
+      ]
+     ],
+     "detail": "Wire end at (384,608) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(384,608)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 160,
+     "y": 768
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       768
+      ]
+     ],
+     "detail": "Wire end at (160,768) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(160,768)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 384,
+     "y": 704
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       704
+      ]
+     ],
+     "detail": "Wire end at (384,704) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(384,704)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ],
+      [
+       352,
+       144
+      ]
+     ],
+     "detail": "Wire (352,96)->(352,144) passes through R2's body",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       144
+      ],
+      [
+       352,
+       192
+      ]
+     ],
+     "detail": "Wire (352,144)->(352,192) passes through R2's body",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 608,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       0
+      ],
+      [
+       608,
+       288
+      ]
+     ],
+     "detail": "Wire (608,0)->(608,288) passes through R3's body",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R3"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ],
+      [
+       96,
+       448
+      ]
+     ],
+     "detail": "Wire (96,352)->(96,448) passes through R4's body",
+     "refs": [
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R4"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 400
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       400
+      ],
+      [
+       192,
+       400
+      ]
+     ],
+     "detail": "Wire (96,400)->(192,400) passes through R4's body",
+     "refs": [
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R4"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 288,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       288
+      ],
+      [
+       416,
+       416
+      ]
+     ],
+     "detail": "Wire (288,288)->(416,416) passes through R5's body",
+     "refs": [
+      "R5"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R5"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ],
+      [
+       128,
+       544
+      ]
+     ],
+     "detail": "Wire (96,512)->(128,544) passes through R6's body",
+     "refs": [
+      "R6"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R6"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 128,
+     "y": 544
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       544
+      ],
+      [
+       160,
+       576
+      ]
+     ],
+     "detail": "Wire (128,544)->(160,576) passes through R6's body",
+     "refs": [
+      "R6"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R6"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 272,
+     "y": 496
+    },
+    "evidence": {
+     "coords": [
+      [
+       272,
+       496
+      ],
+      [
+       384,
+       608
+      ]
+     ],
+     "detail": "Wire (272,496)->(384,608) passes through R7's body",
+     "refs": [
+      "R7"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R7"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 592,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       512
+      ],
+      [
+       528,
+       576
+      ]
+     ],
+     "detail": "Wire (592,512)->(528,576) passes through R8's body",
+     "refs": [
+      "R8"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R8"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 656
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       656
+      ],
+      [
+       96,
+       752
+      ]
+     ],
+     "detail": "Wire (96,656)->(96,752) passes through R9's body",
+     "refs": [
+      "R9"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R9"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 704
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       704
+      ],
+      [
+       160,
+       768
+      ]
+     ],
+     "detail": "Wire (96,704)->(160,768) passes through R9's body",
+     "refs": [
+      "R9"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R9"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 288,
+     "y": 672
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       672
+      ],
+      [
+       352,
+       736
+      ]
+     ],
+     "detail": "Wire (288,672)->(352,736) passes through R10's body",
+     "refs": [
+      "R10"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R10"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 320,
+     "y": 704
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       704
+      ],
+      [
+       384,
+       704
+      ]
+     ],
+     "detail": "Wire (320,704)->(384,704) passes through R10's body",
+     "refs": [
+      "R10"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R10"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 128,
+     "y": 736
+    },
+    "evidence": {
+     "across": "wire",
+     "coords": [
+      [
+       128,
+       736
+      ],
+      [
+       96,
+       704
+      ],
+      [
+       160,
+       768
+      ]
+     ],
+     "detail": "R9's text '1k' at (128,736) is drawn across wire (96,704)->(160,768)",
+     "refs": [
+      "R9"
+     ],
+     "text": "1k"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "R9"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/inputs/written_by_the_tools.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [],
+   "wiring": {
+    "pins_label_only": 4,
+    "pins_total": 8,
+    "pins_wired": 4,
+    "wire_segments": 4
+   }
+  },
+  "verify": []
  },
  "fixtures/ltspice_bridge_recorded/ltspice26/sheets/micro_sign.asc": {
   "dropped_wire": [],
@@ -3722,6 +7959,71 @@
     "rule_id": "wire_through_symbol",
     "severity": "observation",
     "subject": "V1"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/missing_symbol.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       144
+      ]
+     ],
+     "detail": "Symbol 'leg' of R1 at (96,144) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
+     "refs": [
+      "R1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "leg"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "leg"
+   },
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       288
+      ],
+      [
+       96,
+       192
+      ]
+     ],
+     "count": 2,
+     "detail": "2 wire ends meet no pin, net label or other wire: (96,288), (96,192). R1 has no usable symbol, so its pins are not known and any of these may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(96,288)"
    }
   ]
  },
@@ -4727,6 +9029,250 @@
    }
   ]
  },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/symbol_defaults.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "symbol_defaults.asc",
+     "x": 96,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       144
+      ],
+      [
+       352,
+       144
+      ],
+      [
+       608,
+       144
+      ],
+      [
+       96,
+       400
+      ],
+      [
+       352,
+       400
+      ],
+      [
+       96,
+       656
+      ],
+      [
+       352,
+       656
+      ]
+     ],
+     "detail": "Symbol 'leg' of R1 at (96,144), R2 at (352,144), R3 at (608,144), R4 at (96,400), X5 at (352,400) and 2 more parts was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). These 7 parts have no known pins, so what they join is not checked.",
+     "refs": [
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "X5",
+      "R7",
+      "R8"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "leg"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "leg"
+   },
+   {
+    "at": {
+     "file": "symbol_defaults.asc",
+     "x": 608,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       352
+      ]
+     ],
+     "detail": "Symbol 'Misc\\\\battery' of V6 at (608,352) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). V6 has no known pins, so what they join is not checked.",
+     "refs": [
+      "V6"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "Misc\\\\battery"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "Misc\\\\battery"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/text_and_shapes.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text '.tran 1m' at (96,96) is drawn across the text 'the largest size' at (96,352)",
+     "other_text": "the largest size",
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 96,
+       "y": 352
+      }
+     ],
+     "text": ".tran 1m",
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text '.param a=1u' at (96,128) is drawn across the text 'the largest size' at (96,352)",
+     "other_text": "the largest size",
+     "points": [
+      {
+       "x": 96,
+       "y": 128
+      },
+      {
+       "x": 96,
+       "y": 352
+      }
+     ],
+     "text": ".param a=1u",
+     "x": 96,
+     "y": 128
+    },
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text 'the largest size' at (96,352) is drawn across the text 'a size past it' at (96,416)",
+     "other_text": "a size past it",
+     "points": [
+      {
+       "x": 96,
+       "y": 352
+      },
+      {
+       "x": 96,
+       "y": 416
+      }
+     ],
+     "text": "the largest size",
+     "x": 96,
+     "y": 352
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "text_and_shapes.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "The text '.tran 1m' at (96,96) is drawn across the text 'the largest size' at (96,352)",
+     "other_text": "the largest size",
+     "refs": [],
+     "text": ".tran 1m"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "text_and_shapes.asc",
+     "x": 96,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       128
+      ],
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "The text '.param a=1u' at (96,128) is drawn across the text 'the largest size' at (96,352)",
+     "other_text": "the largest size",
+     "refs": [],
+     "text": ".param a=1u"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(96,128)"
+   },
+   {
+    "at": {
+     "file": "text_and_shapes.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ],
+      [
+       96,
+       416
+      ]
+     ],
+     "detail": "The text 'the largest size' at (96,352) is drawn across the text 'a size past it' at (96,416)",
+     "other_text": "a size past it",
+     "refs": [],
+     "text": "the largest size"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(96,352)"
+   }
+  ]
+ },
  "fixtures/ltspice_bridge_recorded/ltspice26/sheets/text_off_grid.asc": {
   "dropped_wire": [],
   "edit": {
@@ -5191,6 +9737,2334 @@
     "rule_id": "sheet_text_overlap",
     "severity": "observation",
     "subject": "(64,-104)"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/two_labels_on_a_point.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (352,224)",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port",
+     "message": "Dangling label 'port' at (480,224)",
+     "x": 480,
+     "y": 224
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 2
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (96,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (224,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (352,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port' at (480,224)",
+     "label": "port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/wires.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "unjoined_crossing",
+     "message": "Wires cross at (128,320) without joining: neither ends there and nothing sits on the crossing",
+     "x": 128,
+     "y": 320
+    },
+    {
+     "from": {
+      "x": 1216,
+      "y": 64
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1216,64)->(1280,0) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1280,
+      "y": 0
+     }
+    },
+    {
+     "from": {
+      "x": 1216,
+      "y": 192
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1216,192)->(1280,128) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1280,
+      "y": 128
+     }
+    },
+    {
+     "from": {
+      "x": 1216,
+      "y": 320
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1216,320)->(1280,256) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1280,
+      "y": 256
+     }
+    },
+    {
+     "from": {
+      "x": 768,
+      "y": 576
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (768,576)->(640,448) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 640,
+      "y": 448
+     }
+    },
+    {
+     "from": {
+      "x": 896,
+      "y": 512
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (896,512)->(832,448) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 832,
+      "y": 448
+     }
+    },
+    {
+     "from": {
+      "x": 960,
+      "y": 576
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (960,576)->(896,512) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 896,
+      "y": 512
+     }
+    },
+    {
+     "from": {
+      "x": 1152,
+      "y": 576
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (1152,576)->(1024,448) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 1024,
+      "y": 448
+     }
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,0) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,0) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (320,0) meets no pin, net label, or other wire",
+     "x": 320,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (192,0) meets no pin, net label, or other wire",
+     "x": 192,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,64) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,64) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (384,64) meets no pin, net label, or other wire",
+     "x": 384,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (384,0) meets no pin, net label, or other wire",
+     "x": 384,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,64) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,0) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1216,64) meets no pin, net label, or other wire",
+     "x": 1216,
+     "y": 64
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1280,0) meets no pin, net label, or other wire",
+     "x": 1280,
+     "y": 0
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,128) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 128
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,128) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 128
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,192) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 192
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,192) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 192
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1216,192) meets no pin, net label, or other wire",
+     "x": 1216,
+     "y": 192
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1280,128) meets no pin, net label, or other wire",
+     "x": 1280,
+     "y": 128
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1216,320) meets no pin, net label, or other wire",
+     "x": 1216,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1280,256) meets no pin, net label, or other wire",
+     "x": 1280,
+     "y": 256
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,320) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,320) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,256) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 256
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (320,320) meets no pin, net label, or other wire",
+     "x": 320,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (576,320) meets no pin, net label, or other wire",
+     "x": 576,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (768,256) meets no pin, net label, or other wire",
+     "x": 768,
+     "y": 256
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (640,320) meets no pin, net label, or other wire",
+     "x": 640,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (896,320) meets no pin, net label, or other wire",
+     "x": 896,
+     "y": 320
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,384) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 384
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,256) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 256
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,384) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 384
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,448) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (0,512) meets no pin, net label, or other wire",
+     "x": 0,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (256,512) meets no pin, net label, or other wire",
+     "x": 256,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,448) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (320,512) meets no pin, net label, or other wire",
+     "x": 320,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (576,512) meets no pin, net label, or other wire",
+     "x": 576,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (768,576) meets no pin, net label, or other wire",
+     "x": 768,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (640,448) meets no pin, net label, or other wire",
+     "x": 640,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (832,448) meets no pin, net label, or other wire",
+     "x": 832,
+     "y": 448
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (960,512) meets no pin, net label, or other wire",
+     "x": 960,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1152,512) meets no pin, net label, or other wire",
+     "x": 1152,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1024,512) meets no pin, net label, or other wire",
+     "x": 1024,
+     "y": 512
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (128,576) meets no pin, net label, or other wire",
+     "x": 128,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (448,576) meets no pin, net label, or other wire",
+     "x": 448,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (960,576) meets no pin, net label, or other wire",
+     "x": 960,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1152,576) meets no pin, net label, or other wire",
+     "x": 1152,
+     "y": 576
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (1024,448) meets no pin, net label, or other wire",
+     "x": 1024,
+     "y": 448
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 33
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       320
+      ]
+     ],
+     "detail": "Wires cross at (128,320) without joining: neither ends there and nothing sits on the crossing",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "unjoined_crossing",
+    "severity": "observation",
+    "subject": "(128,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       64
+      ],
+      [
+       1280,
+       0
+      ]
+     ],
+     "detail": "Wire (1216,64)->(1280,0) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1216,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       192
+      ],
+      [
+       1280,
+       128
+      ]
+     ],
+     "detail": "Wire (1216,192)->(1280,128) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1216,192)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       320
+      ],
+      [
+       1280,
+       256
+      ]
+     ],
+     "detail": "Wire (1216,320)->(1280,256) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1216,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 768,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       768,
+       576
+      ],
+      [
+       640,
+       448
+      ]
+     ],
+     "detail": "Wire (768,576)->(640,448) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(768,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 896,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       896,
+       512
+      ],
+      [
+       832,
+       448
+      ]
+     ],
+     "detail": "Wire (896,512)->(832,448) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(896,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 960,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       960,
+       576
+      ],
+      [
+       896,
+       512
+      ]
+     ],
+     "detail": "Wire (960,576)->(896,512) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(960,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1152,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       1152,
+       576
+      ],
+      [
+       1024,
+       448
+      ]
+     ],
+     "detail": "Wire (1152,576)->(1024,448) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(1152,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       0
+      ]
+     ],
+     "detail": "Wire end at (128,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       0
+      ]
+     ],
+     "detail": "Wire end at (0,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 320,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       0
+      ]
+     ],
+     "detail": "Wire end at (320,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(320,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 192,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       192,
+       0
+      ]
+     ],
+     "detail": "Wire end at (192,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(192,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       64
+      ]
+     ],
+     "detail": "Wire end at (256,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       64
+      ]
+     ],
+     "detail": "Wire end at (0,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 384,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       64
+      ]
+     ],
+     "detail": "Wire end at (384,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(384,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 384,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       0
+      ]
+     ],
+     "detail": "Wire end at (384,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(384,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       64
+      ]
+     ],
+     "detail": "Wire end at (448,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       0
+      ]
+     ],
+     "detail": "Wire end at (448,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 64
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       64
+      ]
+     ],
+     "detail": "Wire end at (1216,64) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1216,64)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1280,
+     "y": 0
+    },
+    "evidence": {
+     "coords": [
+      [
+       1280,
+       0
+      ]
+     ],
+     "detail": "Wire end at (1280,0) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1280,0)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       128
+      ]
+     ],
+     "detail": "Wire end at (256,128) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,128)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       128
+      ]
+     ],
+     "detail": "Wire end at (0,128) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,128)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       192
+      ]
+     ],
+     "detail": "Wire end at (256,192) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,192)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       192
+      ]
+     ],
+     "detail": "Wire end at (0,192) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,192)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       192
+      ]
+     ],
+     "detail": "Wire end at (1216,192) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1216,192)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1280,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       1280,
+       128
+      ]
+     ],
+     "detail": "Wire end at (1280,128) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1280,128)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1216,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       1216,
+       320
+      ]
+     ],
+     "detail": "Wire end at (1216,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1216,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1280,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       1280,
+       256
+      ]
+     ],
+     "detail": "Wire end at (1280,256) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1280,256)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       320
+      ]
+     ],
+     "detail": "Wire end at (256,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       320
+      ]
+     ],
+     "detail": "Wire end at (0,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       256
+      ]
+     ],
+     "detail": "Wire end at (448,256) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,256)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 320,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       320
+      ]
+     ],
+     "detail": "Wire end at (320,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(320,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 576,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       576,
+       320
+      ]
+     ],
+     "detail": "Wire end at (576,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(576,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 768,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       768,
+       256
+      ]
+     ],
+     "detail": "Wire end at (768,256) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(768,256)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 640,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       640,
+       320
+      ]
+     ],
+     "detail": "Wire end at (640,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(640,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 896,
+     "y": 320
+    },
+    "evidence": {
+     "coords": [
+      [
+       896,
+       320
+      ]
+     ],
+     "detail": "Wire end at (896,320) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(896,320)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 384
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       384
+      ]
+     ],
+     "detail": "Wire end at (128,384) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,384)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       256
+      ]
+     ],
+     "detail": "Wire end at (128,256) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,256)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 384
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       384
+      ]
+     ],
+     "detail": "Wire end at (448,384) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,384)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       448
+      ]
+     ],
+     "detail": "Wire end at (128,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 0,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       512
+      ]
+     ],
+     "detail": "Wire end at (0,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 256,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       256,
+       512
+      ]
+     ],
+     "detail": "Wire end at (256,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(256,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       448
+      ]
+     ],
+     "detail": "Wire end at (448,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 320,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       512
+      ]
+     ],
+     "detail": "Wire end at (320,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(320,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 576,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       576,
+       512
+      ]
+     ],
+     "detail": "Wire end at (576,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(576,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 768,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       768,
+       576
+      ]
+     ],
+     "detail": "Wire end at (768,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(768,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 640,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       640,
+       448
+      ]
+     ],
+     "detail": "Wire end at (640,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(640,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 832,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       832,
+       448
+      ]
+     ],
+     "detail": "Wire end at (832,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(832,448)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 960,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       960,
+       512
+      ]
+     ],
+     "detail": "Wire end at (960,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(960,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1152,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       1152,
+       512
+      ]
+     ],
+     "detail": "Wire end at (1152,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1152,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1024,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       1024,
+       512
+      ]
+     ],
+     "detail": "Wire end at (1024,512) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1024,512)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 128,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       576
+      ]
+     ],
+     "detail": "Wire end at (128,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(128,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 448,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       448,
+       576
+      ]
+     ],
+     "detail": "Wire end at (448,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(448,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 960,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       960,
+       576
+      ]
+     ],
+     "detail": "Wire end at (960,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(960,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1152,
+     "y": 576
+    },
+    "evidence": {
+     "coords": [
+      [
+       1152,
+       576
+      ]
+     ],
+     "detail": "Wire end at (1152,576) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1152,576)"
+   },
+   {
+    "at": {
+     "file": "wires.asc",
+     "x": 1024,
+     "y": 448
+    },
+    "evidence": {
+     "coords": [
+      [
+       1024,
+       448
+      ]
+     ],
+     "detail": "Wire end at (1024,448) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(1024,448)"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/wires_and_pins.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       144
+      ],
+      [
+       352,
+       144
+      ],
+      [
+       608,
+       144
+      ],
+      [
+       96,
+       400
+      ],
+      [
+       352,
+       400
+      ],
+      [
+       96,
+       704
+      ]
+     ],
+     "detail": "Symbol 'leg' of R1 at (96,144), R2 at (352,144), R3 at (608,144), R4 at (96,400), R5 at (352,400) and R9 at (96,704) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1, R2, R3, R4, R5 and R9 have no known pins, so what they join is not checked.",
+     "refs": [
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R9"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "leg"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "leg"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ],
+      [
+       288,
+       512
+      ],
+      [
+       592,
+       512
+      ],
+      [
+       288,
+       672
+      ]
+     ],
+     "detail": "Symbol 'slant' of R6 at (96,512), R7 at (288,512), R8 at (592,512) and R10 at (288,672) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R6, R7, R8 and R10 have no known pins, so what they join is not checked.",
+     "refs": [
+      "R6",
+      "R7",
+      "R8",
+      "R10"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "slant"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "slant"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       352
+      ],
+      [
+       288,
+       288
+      ]
+     ],
+     "detail": "Wire (352,352)->(288,288) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(352,352)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 416,
+     "y": 416
+    },
+    "evidence": {
+     "coords": [
+      [
+       416,
+       416
+      ],
+      [
+       352,
+       352
+      ]
+     ],
+     "detail": "Wire (416,416)->(352,352) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(416,416)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 288,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       512
+      ],
+      [
+       272,
+       496
+      ]
+     ],
+     "detail": "Wire (288,512)->(272,496) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(288,512)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 384,
+     "y": 608
+    },
+    "evidence": {
+     "coords": [
+      [
+       384,
+       608
+      ],
+      [
+       352,
+       576
+      ]
+     ],
+     "detail": "Wire (384,608)->(352,576) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(384,608)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 320,
+     "y": 704
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       704
+      ],
+      [
+       288,
+       672
+      ]
+     ],
+     "detail": "Wire (320,704)->(288,672) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(320,704)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 352,
+     "y": 736
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       736
+      ],
+      [
+       320,
+       704
+      ]
+     ],
+     "detail": "Wire (352,736)->(320,704) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(352,736)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 160,
+     "y": 768
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       768
+      ],
+      [
+       96,
+       704
+      ]
+     ],
+     "detail": "Wire (160,768)->(96,704) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(160,768)"
+   },
+   {
+    "at": {
+     "file": "wires_and_pins.asc",
+     "x": 0,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       0,
+       96
+      ],
+      [
+       192,
+       96
+      ],
+      [
+       608,
+       96
+      ],
+      [
+       608,
+       0
+      ],
+      [
+       608,
+       288
+      ],
+      [
+       608,
+       192
+      ],
+      [
+       288,
+       288
+      ],
+      [
+       512,
+       352
+      ],
+      [
+       704,
+       352
+      ],
+      [
+       96,
+       352
+      ],
+      [
+       192,
+       400
+      ],
+      [
+       416,
+       416
+      ],
+      [
+       96,
+       448
+      ],
+      [
+       512,
+       448
+      ],
+      [
+       704,
+       448
+      ],
+      [
+       288,
+       512
+      ],
+      [
+       272,
+       496
+      ],
+      [
+       384,
+       608
+      ],
+      [
+       352,
+       576
+      ],
+      [
+       96,
+       656
+      ],
+      [
+       288,
+       672
+      ],
+      [
+       384,
+       704
+      ],
+      [
+       352,
+       736
+      ],
+      [
+       96,
+       752
+      ],
+      [
+       160,
+       768
+      ]
+     ],
+     "count": 25,
+     "detail": "25 wire ends meet no pin, net label or other wire: (0,96), (192,96), (608,96), (608,0), (608,288), (608,192), (288,288), (512,352), (704,352), (96,352), (192,400), (416,416), (96,448), (512,448), (704,448), (288,512), (272,496), (384,608), (352,576), (96,656), (288,672), (384,704), (352,736), (96,752), (160,768). R1, R2, R3, R4, R5 and 5 more parts have no usable symbols, so their pins are not known and any of these may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "R1",
+      "R2",
+      "R3",
+      "R4",
+      "R5",
+      "R9",
+      "R6",
+      "R7",
+      "R8",
+      "R10"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(0,96)"
+   }
+  ]
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/written_by_the_tools.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "written_by_the_tools.asc",
+     "x": 96,
+     "y": 144
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       144
+      ],
+      [
+       96,
+       336
+      ],
+      [
+       352,
+       336
+      ],
+      [
+       576,
+       240
+      ]
+     ],
+     "detail": "Symbol 'leg' of R1 at (96,144), R2 at (96,336), R3 at (352,336) and R4 at (576,240) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1, R2, R3 and R4 have no known pins, so what they join is not checked.",
+     "refs": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "leg"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "leg"
+   },
+   {
+    "at": {
+     "file": "written_by_the_tools.asc",
+     "x": 96,
+     "y": 192
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       192
+      ],
+      [
+       528,
+       240
+      ],
+      [
+       96,
+       288
+      ],
+      [
+       352,
+       288
+      ]
+     ],
+     "count": 4,
+     "detail": "4 wire ends meet no pin, net label or other wire: (96,192), (528,240), (96,288), (352,288). R1, R2, R3 and R4 have no usable symbols, so their pins are not known and any of these may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(96,192)"
+   },
+   {
+    "at": {
+     "file": "written_by_the_tools.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       96,
+       384
+      ],
+      [
+       352,
+       384
+      ],
+      [
+       624,
+       240
+      ]
+     ],
+     "count": 4,
+     "detail": "4 net labels are on no wire and no pin: 'in' at (96,96), '0' at (96,384), '0' at (352,384), '0' at (624,240). R1, R2, R3 and R4 have no usable symbols, so their pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "in",
+      "0",
+      "0",
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "R1",
+      "R2",
+      "R3",
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,96)"
    }
   ]
  },
@@ -16534,6 +23408,832 @@
    }
   },
   "verify": []
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/same_instance_diagonal.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       160,
+       160
+      ]
+     ],
+     "detail": "Wire (96,96)->(160,160) joins two pins of the same instance R1 and is not exported",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 288,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       96
+      ],
+      [
+       352,
+       160
+      ]
+     ],
+     "detail": "Wire (288,96)->(352,160) joins two pins of the same instance R2 and is not exported",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 592,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       96
+      ],
+      [
+       528,
+       160
+      ]
+     ],
+     "detail": "Wire (592,96)->(528,160) joins two pins of the same instance R3 and is not exported",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dropped_wire",
+    "severity": "warning",
+    "subject": "R3"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "from": {
+      "x": 96,
+      "y": 96
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (96,96)->(160,160) joins two pins of the same instance R1 and is not exported",
+     "ref": "R1",
+     "to": {
+      "x": 160,
+      "y": 160
+     }
+    },
+    {
+     "from": {
+      "x": 288,
+      "y": 96
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (288,96)->(352,160) joins two pins of the same instance R2 and is not exported",
+     "ref": "R2",
+     "to": {
+      "x": 352,
+      "y": 160
+     }
+    },
+    {
+     "from": {
+      "x": 592,
+      "y": 96
+     },
+     "kind": "dropped_wire",
+     "message": "Wire (592,96)->(528,160) joins two pins of the same instance R3 and is not exported",
+     "ref": "R3",
+     "to": {
+      "x": 528,
+      "y": 160
+     }
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R2.1 at (288,96) lies inside the wire (272,80)->(384,192), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R2",
+     "x": 288,
+     "y": 96
+    },
+    {
+     "kind": "pin_inside_wire",
+     "message": "R2.2 at (352,160) lies inside the wire (272,80)->(384,192), so it is joined to that wire's net, though no wire ends on it",
+     "ref": "R2",
+     "x": 352,
+     "y": 160
+    },
+    {
+     "from": {
+      "x": 96,
+      "y": 96
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (96,96)->(128,128) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 128,
+      "y": 128
+     }
+    },
+    {
+     "from": {
+      "x": 128,
+      "y": 128
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (128,128)->(160,160) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 160,
+      "y": 160
+     }
+    },
+    {
+     "from": {
+      "x": 272,
+      "y": 80
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (272,80)->(384,192) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 384,
+      "y": 192
+     }
+    },
+    {
+     "from": {
+      "x": 592,
+      "y": 96
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (592,96)->(528,160) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 528,
+      "y": 160
+     }
+    },
+    {
+     "from": {
+      "x": 96,
+      "y": 288
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (96,288)->(160,352) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 160,
+      "y": 352
+     }
+    },
+    {
+     "from": {
+      "x": 288,
+      "y": 256
+     },
+     "kind": "diagonal_wire",
+     "message": "Wire (288,256)->(352,320) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "to": {
+      "x": 352,
+      "y": 320
+     }
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,96)->(128,128) passes through R1's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 128,
+       "y": 128
+      }
+     ],
+     "ref": "R1",
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (128,128)->(160,160) passes through R1's body",
+     "points": [
+      {
+       "x": 128,
+       "y": 128
+      },
+      {
+       "x": 160,
+       "y": 160
+      }
+     ],
+     "ref": "R1",
+     "x": 128,
+     "y": 128
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (272,80)->(384,192) passes through R2's body",
+     "points": [
+      {
+       "x": 272,
+       "y": 80
+      },
+      {
+       "x": 384,
+       "y": 192
+      }
+     ],
+     "ref": "R2",
+     "x": 272,
+     "y": 80
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (592,96)->(528,160) passes through R3's body",
+     "points": [
+      {
+       "x": 592,
+       "y": 96
+      },
+      {
+       "x": 528,
+       "y": 160
+      }
+     ],
+     "ref": "R3",
+     "x": 592,
+     "y": 96
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,240)->(96,336) passes through R4's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 240
+      },
+      {
+       "x": 96,
+       "y": 336
+      }
+     ],
+     "ref": "R4",
+     "x": 96,
+     "y": 240
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (96,288)->(160,352) passes through R4's body",
+     "points": [
+      {
+       "x": 96,
+       "y": 288
+      },
+      {
+       "x": 160,
+       "y": 352
+      }
+     ],
+     "ref": "R4",
+     "x": 96,
+     "y": 288
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (288,256)->(352,320) passes through R5's body",
+     "points": [
+      {
+       "x": 288,
+       "y": 256
+      },
+      {
+       "x": 352,
+       "y": 320
+      }
+     ],
+     "ref": "R5",
+     "x": 288,
+     "y": 256
+    },
+    {
+     "kind": "wire_through_symbol",
+     "message": "Wire (320,288)->(384,288) passes through R5's body",
+     "points": [
+      {
+       "x": 320,
+       "y": 288
+      },
+      {
+       "x": 384,
+       "y": 288
+      }
+     ],
+     "ref": "R5",
+     "x": 320,
+     "y": 288
+    },
+    {
+     "across": "wire",
+     "kind": "attribute_text_overlap",
+     "message": "R4's text '1k' at (128,320) is drawn across wire (96,288)->(160,352)",
+     "points": [
+      {
+       "x": 128,
+       "y": 320
+      },
+      {
+       "x": 96,
+       "y": 288
+      },
+      {
+       "x": 160,
+       "y": 352
+      }
+     ],
+     "ref": "R4",
+     "text": "1k",
+     "x": 128,
+     "y": 320
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 10,
+    "pins_wired": 10,
+    "wire_segments": 8
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 288,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       96
+      ]
+     ],
+     "detail": "R2.1 at (288,96) lies inside the wire (272,80)->(384,192), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 352,
+     "y": 160
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       160
+      ]
+     ],
+     "detail": "R2.2 at (352,160) lies inside the wire (272,80)->(384,192), so it is joined to that wire's net, though no wire ends on it",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "pin_inside_wire",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       128,
+       128
+      ]
+     ],
+     "detail": "Wire (96,96)->(128,128) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 128,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       128
+      ],
+      [
+       160,
+       160
+      ]
+     ],
+     "detail": "Wire (128,128)->(160,160) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(128,128)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 272,
+     "y": 80
+    },
+    "evidence": {
+     "coords": [
+      [
+       272,
+       80
+      ],
+      [
+       384,
+       192
+      ]
+     ],
+     "detail": "Wire (272,80)->(384,192) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(272,80)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 592,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       96
+      ],
+      [
+       528,
+       160
+      ]
+     ],
+     "detail": "Wire (592,96)->(528,160) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(592,96)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       288
+      ],
+      [
+       160,
+       352
+      ]
+     ],
+     "detail": "Wire (96,288)->(160,352) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(96,288)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 288,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       256
+      ],
+      [
+       352,
+       320
+      ]
+     ],
+     "detail": "Wire (288,256)->(352,320) is diagonal; LTspice joins anything on it, along its length as at its ends",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "diagonal_wire",
+    "severity": "observation",
+    "subject": "(288,256)"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       128,
+       128
+      ]
+     ],
+     "detail": "Wire (96,96)->(128,128) passes through R1's body",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 128,
+     "y": 128
+    },
+    "evidence": {
+     "coords": [
+      [
+       128,
+       128
+      ],
+      [
+       160,
+       160
+      ]
+     ],
+     "detail": "Wire (128,128)->(160,160) passes through R1's body",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 272,
+     "y": 80
+    },
+    "evidence": {
+     "coords": [
+      [
+       272,
+       80
+      ],
+      [
+       384,
+       192
+      ]
+     ],
+     "detail": "Wire (272,80)->(384,192) passes through R2's body",
+     "refs": [
+      "R2"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R2"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 592,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       592,
+       96
+      ],
+      [
+       528,
+       160
+      ]
+     ],
+     "detail": "Wire (592,96)->(528,160) passes through R3's body",
+     "refs": [
+      "R3"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R3"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 240
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       240
+      ],
+      [
+       96,
+       336
+      ]
+     ],
+     "detail": "Wire (96,240)->(96,336) passes through R4's body",
+     "refs": [
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R4"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 96,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       288
+      ],
+      [
+       160,
+       352
+      ]
+     ],
+     "detail": "Wire (96,288)->(160,352) passes through R4's body",
+     "refs": [
+      "R4"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R4"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 288,
+     "y": 256
+    },
+    "evidence": {
+     "coords": [
+      [
+       288,
+       256
+      ],
+      [
+       352,
+       320
+      ]
+     ],
+     "detail": "Wire (288,256)->(352,320) passes through R5's body",
+     "refs": [
+      "R5"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R5"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 320,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       288
+      ],
+      [
+       384,
+       288
+      ]
+     ],
+     "detail": "Wire (320,288)->(384,288) passes through R5's body",
+     "refs": [
+      "R5"
+     ]
+    },
+    "ok": false,
+    "rule_id": "wire_through_symbol",
+    "severity": "observation",
+    "subject": "R5"
+   },
+   {
+    "at": {
+     "file": "same_instance_diagonal.asc",
+     "x": 128,
+     "y": 320
+    },
+    "evidence": {
+     "across": "wire",
+     "coords": [
+      [
+       128,
+       320
+      ],
+      [
+       96,
+       288
+      ],
+      [
+       160,
+       352
+      ]
+     ],
+     "detail": "R4's text '1k' at (128,320) is drawn across wire (96,288)->(160,352)",
+     "refs": [
+      "R4"
+     ],
+     "text": "1k"
+    },
+    "ok": false,
+    "rule_id": "attribute_text_overlap",
+    "severity": "observation",
+    "subject": "R4"
+   }
+  ]
  },
  "fixtures/ltspice_recorded/inputs/connectivity/same_instance_ground_inside.asc": {
   "dropped_wire": [],

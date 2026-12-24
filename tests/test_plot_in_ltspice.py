@@ -53,8 +53,10 @@ from tests._ltspice_window import (
     a_window,
     as_ltspice_reads,
     follow_open_window_referral,
+    left_out_of,
     put_windows,
     read_world,
+    recorded_open,
     sha256_ltspice_shows,
     stand_in,
     write_world,
@@ -790,6 +792,31 @@ async def test_a_sheet_that_was_open_before_it_had_results_is_closed_and_opened_
     assert window["commands"] == ["Visible Traces"]
     assert window["with_results"] == [str(sheet)]
     assert window["panes"] == [str(sheet.with_suffix(".raw"))]
+
+
+@pytest.mark.usefixtures("quick_to_tell")
+@pytest.mark.parametrize("knows_of_results", [False, True])
+async def test_a_plot_is_tied_to_a_sheet_ltspice_wrote_its_own_way(
+    state_no_sim: SessionState, work_dir: Path, tmp_path: Path, knows_of_results: bool
+):
+    """LTspice cut the wires of this sheet at the pins of a symbol beside it as
+    it opened it. The sheet holds nothing of its own, so it may be closed and
+    opened again for its results, and where that is not needed it is not said
+    to differ. The wires LTspice left out are named either way: someone may
+    have deleted one in the window, and the sheet opened again no longer says."""
+    sheet, held = recorded_open("wires_and_pins", work_dir)
+    a_job_of(state_no_sim, sheet, work_dir)
+    known = {"with_results": [str(sheet)]} if knows_of_results else {}
+    put_windows(state_no_sim, tmp_path / "world.json", [a_window({str(sheet): held}, **known)])
+
+    shown = (await plot_the_job(state_no_sim))["ltspice"]
+
+    assert (shown["shown"], shown["tied"]) == (True, True), shown
+    assert shown.get("sheet_reopened", False) is not knows_of_results
+    assert "differs_from_file" not in shown, shown
+    assert shown["not_in_window"] == left_out_of("wires_and_pins")
+    assert "not_in_window lists what the file has" in shown["note"]
+    assert "x1=608, y1=96, x2=608, y2=192 for WIRE 608 0 608 288" in shown["note"]
 
 
 @pytest.mark.usefixtures("quick_to_tell")

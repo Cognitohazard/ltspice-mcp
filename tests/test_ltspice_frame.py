@@ -26,7 +26,6 @@ from ltspice_mcp.lib.ltspice_frame import (
     SaveQuestion,
     menu_command,
 )
-from ltspice_mcp.lib.ltspice_window import file_difference
 from tests._ltspice_window import PID, FakeFrame, a_window, fake_command, read_world, write_world
 from tests.conftest import LIVENESS_S
 from tests.ltspice_bridge_recorder import (
@@ -35,6 +34,7 @@ from tests.ltspice_bridge_recorder import (
     load_manifest,
     observed,
     recorded_builds,
+    same_content,
 )
 
 BUILDS = recorded_builds()
@@ -514,9 +514,10 @@ def test_the_stand_in_discards_a_changed_sheet_as_ltspice_was_recorded_discardin
             "answered No, it closes and its file is as it was"
         ]
         session.open_design(str(sheet))
-        assert (file_difference(on_disk, session.design_text(str(sheet))) is None) is facts[
-            "opened again, the window holds the file"
-        ]
+        assert (
+            same_content(on_disk, session.design_text(str(sheet)))
+            is facts["opened again, the window holds the file"]
+        )
 
 
 @pytest.mark.parametrize("build", BUILDS)
@@ -562,7 +563,7 @@ def test_the_stand_in_keeps_two_windows_copies_apart_as_ltspice_was_recorded(
         session.bring_to_front(str(sheet))
         frame.send(second, SAVE)
         assert [
-            file_difference(sheet.read_bytes(), copies[second]) is None,
+            same_content(sheet.read_bytes(), copies[second]),
             holds(PID) == copies[PID],
         ] == facts[
             "Save in the second writes its copy to the file, and the first still holds its own"

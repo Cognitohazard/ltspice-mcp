@@ -28,6 +28,7 @@ from collections.abc import Container, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ltspice_mcp.lib.connectivity import NamedNets, point_on_segment
+from ltspice_mcp.lib.nets import share_a_length
 from ltspice_mcp.lib.sheet_findings import Finding, SheetView
 
 Point = tuple[int, int]
@@ -125,14 +126,11 @@ def segment_json(seg: Wire) -> dict[str, dict[str, int]]:
 
 
 def collinear_overlap(a: Wire, b: Wire) -> bool:
-    """True iff two orthogonal segments lie on one line and share a stretch of it."""
-    if a[0] == a[2] == b[0] == b[2]:
-        lo, hi = max(min(a[1], a[3]), min(b[1], b[3])), min(max(a[1], a[3]), max(b[1], b[3]))
-        return hi > lo
-    if a[1] == a[3] == b[1] == b[3]:
-        lo, hi = max(min(a[0], a[2]), min(b[0], b[2])), min(max(a[0], a[2]), max(b[0], b[2]))
-        return hi > lo
-    return False
+    """True iff two orthogonal segments lie on one line and share a stretch of it
+    (``share_a_length``). Two diagonal ones never do here: a diagonal route is
+    refused for that alone."""
+    on_one_line = a[0] == a[2] == b[0] == b[2] or a[1] == a[3] == b[1] == b[3]
+    return on_one_line and share_a_length((a[:2], a[2:]), (b[:2], b[2:]))
 
 
 def judge(view: SheetView, nets: NamedNets, route: Route) -> Judgement:

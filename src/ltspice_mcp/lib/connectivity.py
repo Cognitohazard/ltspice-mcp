@@ -56,6 +56,7 @@ Nothing here reads a file or a symbol, and nothing depends on the event loop.
 from __future__ import annotations
 
 import itertools
+import math
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
@@ -432,6 +433,18 @@ def named_nets(
     return NamedNets(nets_by_ltspice(pins, marks, list(wires)))
 
 
+def _line_of(wire: Segment) -> tuple[int, int, int]:
+    """The line ``wire`` lies on, as ``(dx, dy, c)``: the same for every wire on
+    it, in either direction. ``dx`` and ``dy`` are its smallest whole step, down
+    or, on a level line, to the right."""
+    (x1, y1), (x2, y2) = wire
+    step = math.gcd(x2 - x1, y2 - y1)
+    dx, dy = (x2 - x1) // step, (y2 - y1) // step
+    if (dy, dx) < (0, 0):
+        dx, dy = -dx, -dy
+    return dx, dy, dx * y1 - dy * x1
+
+
 def _merge_collinear_runs(
     segments: list[tuple[int, int, int, int]],
     node_coords: set[tuple[int, int]],
@@ -439,85 +452,63 @@ def _merge_collinear_runs(
     """Collapse straight runs of collinear wire segments into single segments,
     mirroring LTspice's netlist-time wire merge.
 
-    Wires on one line that touch or overlap are one run. A wire end breaks the
-    runs through it — stays its own node — when it is a pin or a label
-    coordinate (``node_coords``), or when a wire off the run's line touches
-    it: a corner, a T-junction, or two ends meeting on another wire's interior,
-    where each end joins that wire as a single end on a wire's interior does
-    (recorded: ``wire_ends_meeting_on_wire_interior``). The ends of wires on
-    the run's own line break nothing, whether two meet end to end or one lies
-    inside another that overlaps it (recorded: the ``same_instance_overlap``
-    sheets, whose overlapped pin-to-pin run is dropped). This is what makes a
-    *collinear* waypoint disappear: an in-line bend leaves only bare vertices
-    on the line, so the run collapses back to one segment; a bend that turns a
-    corner leaves the corner vertices as breaks, so its segments stay split.
-    Verticals (``x1==x2``) and horizontals (``y1==y2``) are merged per-line by
-    interval union split at breaks; any diagonal passes through unchanged.
+    Wires on one line, diagonal or not, that touch or overlap are one run. A
+    wire end breaks the runs through it — stays its own node — when it is a
+    pin or a label coordinate (``node_coords``), or when a wire off the run's
+    line touches it: a corner, a T-junction, or two ends meeting on another
+    wire's interior, where each end joins that wire as a single end on a
+    wire's interior does (recorded: ``wire_ends_meeting_on_wire_interior``).
+    The ends of wires on the run's own line break nothing, whether two meet
+    end to end or one lies inside another that overlaps it (recorded: the
+    ``same_instance_overlap`` sheets, whose overlapped pin-to-pin run is
+    dropped). This is what makes a *collinear* waypoint disappear: an in-line
+    bend leaves only bare vertices on the line, so the run collapses back to
+    one segment; a bend that turns a corner leaves the corner vertices as
+    breaks, so its segments stay split. Diagonal wires follow the same rules
+    (recorded: ``same_instance_diagonal``). Each run is given from its upper
+    end to its lower one, a level one from left to right.
     """
-    ends: set[tuple[int, int]] = set()
-    verticals: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    horizontals: dict[int, list[tuple[int, int]]] = defaultdict(list)
-    merged: list[tuple[int, int, int, int]] = []
-    wires: list[Segment] = []
-    vertical_wires: list[Segment] = []
-    horizontal_wires: list[Segment] = []
+    wires: list[tuple[Segment, tuple[int, int, int]]] = []
     for x1, y1, x2, y2 in segments:
-        if (x1, y1) == (x2, y2):
-            continue  # zero-length record (hand-corrupted WIRE) — nothing to merge
-        wires.append(((x1, y1), (x2, y2)))
-        if x1 == x2:
-            verticals[x1].append((min(y1, y2), max(y1, y2)))
-            vertical_wires.append(((x1, y1), (x2, y2)))
-            ends.update(((x1, y1), (x2, y2)))
-        elif y1 == y2:
-            horizontals[y1].append((min(x1, x2), max(x1, x2)))
-            horizontal_wires.append(((x1, y1), (x2, y2)))
-            ends.update(((x1, y1), (x2, y2)))
-        else:
-            merged.append((x1, y1, x2, y2))  # diagonal — passed through as-is
+        if (x1, y1) != (x2, y2):  # a wire of no length (hand-corrupted) merges with nothing
+            wire = ((x1, y1), (x2, y2))
+            wires.append((wire, _line_of(wire)))
+    lines_at = SegmentIndex(wires).at
 
-    # Every wire through a point that is not on the run's line is one leaving
-    # it, so the point breaks the vertical run through it when it lies on more
-    # wires than vertical ones, and the horizontal run likewise.
-    through = build_wire_counter(wires)
-    through_vertical = build_wire_counter(vertical_wires)
-    through_horizontal = build_wire_counter(horizontal_wires)
+    # A pin, a label or a ground flag on a run is a junction, and so is a wire
+    # end where a second line passes. Two wires that merely cross are none: no
+    # end is there.
+    cuts: dict[tuple[int, int, int], set[Point]] = defaultdict(set)
+    for point in node_coords:
+        for line in lines_at(point):
+            cuts[line].add(point)
+    for point in {end for wire, _line in wires for end in wire}:
+        lines = set(lines_at(point))
+        if len(lines) > 1:
+            for line in lines:
+                cuts[line].add(point)
 
-    def _emit(intervals: list[tuple[int, int]], cuts: set[int], vertical: bool, line: int) -> None:
-        intervals.sort()
-        runs: list[list[int]] = []
-        for lo, hi in intervals:
-            if runs and lo <= runs[-1][1]:
-                runs[-1][1] = max(runs[-1][1], hi)
+    def along(point: Point) -> tuple[int, int]:
+        """Where a point stands among those of its line: by height, then from
+        left to right on a level one."""
+        return point[1], point[0]
+
+    spans: dict[tuple[int, int, int], list[tuple[Point, Point]]] = defaultdict(list)
+    for (a, b), line in wires:
+        spans[line].append((a, b) if along(a) < along(b) else (b, a))
+    merged: list[tuple[int, int, int, int]] = []
+    for line, on_line in spans.items():
+        on_line.sort(key=lambda span: along(span[0]))
+        runs: list[tuple[Point, Point]] = []
+        for first, last in on_line:
+            if runs and along(first) <= along(runs[-1][1]):
+                runs[-1] = (runs[-1][0], max(runs[-1][1], last, key=along))
             else:
-                runs.append([lo, hi])
-        for lo, hi in runs:
-            pts = sorted({lo, hi} | {c for c in cuts if lo < c < hi})
-            for a, b in itertools.pairwise(pts):
-                merged.append((line, a, line, b) if vertical else (a, line, b, line))
-
-    # A component pin, a label or a ground flag on the interior of a run is a
-    # junction too — LTspice splits the wire there — but it is not a wire
-    # endpoint, so it never appears in ``ends``. Add every such point as a cut
-    # on both its lines; ``_emit`` keeps only those strictly inside a run's
-    # span, so one at a run end (already a natural node) or off any run adds
-    # nothing. Two wires that merely cross are no candidate: no end is there.
-    cuts_on_x: dict[int, set[int]] = defaultdict(set)
-    cuts_on_y: dict[int, set[int]] = defaultdict(set)
-    for cx, cy in node_coords:
-        cuts_on_x[cx].add(cy)
-        cuts_on_y[cy].add(cx)
-    for end in ends:
-        cx, cy = end
-        wired = through(end)
-        if wired > through_vertical(end):
-            cuts_on_x[cx].add(cy)
-        if wired > through_horizontal(end):
-            cuts_on_y[cy].add(cx)
-    for x, iv in verticals.items():
-        _emit(iv, cuts_on_x.get(x, set()), vertical=True, line=x)
-    for y, iv in horizontals.items():
-        _emit(iv, cuts_on_y.get(y, set()), vertical=False, line=y)
+                runs.append((first, last))
+        for first, last in runs:
+            inside = {cut for cut in cuts[line] if along(first) < along(cut) < along(last)}
+            points = sorted({first, last} | inside, key=along)
+            merged += [(*a, *b) for a, b in itertools.pairwise(points)]
     return merged
 
 

@@ -159,6 +159,14 @@
    "tests/test_circuit_asc.py::TestTJunctionGroundTruth::test_a_label_on_a_wire_interior_is_not_called_floating[label_on_wire_interior]"
   ]
  },
+ "269fcea3a3f615cc": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_stretch_between_two_pins_of_one_part_is_cut_out_of_the_wires_through_it[its own line and a longer one over it-up]"
+  ]
+ },
  "280269a6d45c7b93": {
   "kinds": [
    "records regrouped by kind"
@@ -239,6 +247,14 @@
    "tests/test_remove_component_cleanup.py::TestWhatTheCleanupKeeps::test_wires_that_join_two_pins_at_a_point_the_walk_reached_stay"
   ]
  },
+ "36666f3eba9bd304": {
+  "kinds": [
+   "attribute lines reordered"
+  ],
+  "tests": [
+   "tests/test_edit_open_window.py::test_a_sheet_ltspice_only_opened_takes_an_edit[symbol_attributes]"
+  ]
+ },
  "3cdb33f96bd9251c": {
   "kinds": [
    "byte order mark dropped"
@@ -277,6 +293,14 @@
   ],
   "tests": [
    "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[set_component_attribute1]"
+  ]
+ },
+ "44592cf44b83406c": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_stretch_between_two_pins_of_one_part_is_cut_out_of_the_wires_through_it[a line past both pins-down]"
   ]
  },
  "4de90ea91be01310": {
@@ -399,6 +423,14 @@
    "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
   ]
  },
+ "76bb82a61e079ec6": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_stretch_between_two_pins_of_one_part_is_cut_out_of_the_wires_through_it[its own line and a longer one over it-down]"
+  ]
+ },
  "7753e0a337da30c7": {
   "kinds": [
    "records regrouped by kind"
@@ -429,6 +461,14 @@
   ],
   "tests": [
    "tests/test_remove_component_cleanup.py::TestTheOrderOfTheRecords::test_the_reply_and_the_sheet_do_not_depend_on_the_order_of_records"
+  ]
+ },
+ "7c70809151c7e18c": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_stretch_between_two_pins_of_one_part_is_cut_out_of_the_wires_through_it[a line past one pin-down]"
   ]
  },
  "7c7818c89f29b351": {
@@ -509,6 +549,14 @@
   ],
   "tests": [
    "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[add_net_label]"
+  ]
+ },
+ "914972a39e1aa973": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_stretch_between_two_pins_of_one_part_is_cut_out_of_the_wires_through_it[a line past both pins-up]"
   ]
  },
  "935f936ffb3bd82b": {
@@ -790,6 +838,14 @@
   ],
   "tests": [
    "tests/test_circuit_asc.py::TestAReferenceNamesThePartLTspiceDoes::test_every_op_reads_a_reference_in_any_case[wire_pins]"
+  ]
+ },
+ "fa839d03f8056670": {
+  "kinds": [
+   "records regrouped by kind"
+  ],
+  "tests": [
+   "tests/test_circuit_asc.py::TestNoEditSplitsANetItWasNotAskedTo::test_a_stretch_between_two_pins_of_one_part_is_cut_out_of_the_wires_through_it[a line past one pin-up]"
   ]
  },
  "fc14509a05f40569": {

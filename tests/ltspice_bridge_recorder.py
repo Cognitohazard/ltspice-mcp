@@ -53,6 +53,7 @@ LTspice XVII has no bridge, so only builds from 26.1 on are recorded.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import functools
 import json
@@ -88,6 +89,7 @@ from ltspice_mcp.lib.ltspice_frame import (
     menu_command,
 )
 from ltspice_mcp.lib.ltspice_window import file_difference
+from ltspice_mcp.lib.symbol_library import SymbolLibrary
 from tests import ltspice_recorder
 from tests.ltspice_recorder import (
     MANIFEST,
@@ -119,6 +121,9 @@ NEUTRAL_PORT = 50000
 NOT_A_PROCESS = 999999
 #: The sheet the write and read-back steps are made on.
 EDITED = "older_version"
+#: A sheet as ``edit_schematic`` wrote it, which a window is also handed as it
+#: is after a commit.
+TOOL_WRITTEN = "written_by_the_tools"
 _STARTED_S = 60.0
 #: More than any results file in the main recordings holds, so each is read whole.
 _READER_MAX_VALUES = 2_000_000
@@ -128,8 +133,24 @@ recording that has stopped, where the server's own sessions are a handful of
 calls and are capped at seconds."""
 
 
+#: The inputs LTspice loses part of as it opens them, where what it does to the
+#: others leaves the same sheet.
+LOSES = {"two_labels_on_a_point", "missing_symbol"}
+
+
 def input_names() -> list[str]:
     return sorted(path.stem for path in INPUTS.glob("*.asc"))
+
+
+def input_symbols() -> list[Path]:
+    """The symbols the inputs place besides LTspice's own, which each sheet has beside it."""
+    return sorted(INPUTS.glob("*.asy"))
+
+
+def same_content(on_disk: bytes, held: str) -> bool:
+    """Whether a window's copy of a sheet of the inputs is the file's, as the server reads it."""
+    symbols = SymbolLibrary().for_sheet(INPUTS / "any.asc")
+    return file_difference(on_disk, held, symbols) is None
 
 
 def recorded_builds() -> list[str]:
@@ -749,7 +770,7 @@ def _sheet_close_facts(
     )
     recording.fact(
         "it then reads as its file does",
-        file_difference(on_disk, session.design_text(str(sheet))) is None,
+        same_content(on_disk, session.design_text(str(sheet))),
     )
     pane = told_to_close()
     question = asked()
@@ -1090,14 +1111,14 @@ def _save_facts(
     session.bring_to_front(str(sheet))
     frame.send(pid, SAVE)
     _until(
-        lambda: file_difference(sheet.read_bytes(), changed) is None or not frame.takes_input(pid),
+        lambda: same_content(sheet.read_bytes(), changed) or not frame.takes_input(pid),
         "saving the sheet or asking something",
     )
     saved = sheet.read_bytes()
     recording.fact(
         "Save writes the window's copy to the file, the first line as LTspice 26 writes it",
         [
-            saved != on_disk and file_difference(saved, changed) is None,
+            saved != on_disk and same_content(saved, changed),
             saved.splitlines()[0].decode("ascii", "replace"),
         ],
     )
@@ -1174,7 +1195,7 @@ def _discard_facts(
     session.open_design(str(sheet))
     recording.fact(
         "opened again, the window holds the file",
-        file_difference(on_disk, session.design_text(str(sheet))) is None,
+        same_content(on_disk, session.design_text(str(sheet))),
     )
 
 
@@ -1228,7 +1249,7 @@ def _two_windows_facts(
         frame.send(second.pid, SAVE)
         _until(
             lambda: (
-                file_difference(sheet.read_bytes(), copies[second.pid]) is None
+                same_content(sheet.read_bytes(), copies[second.pid])
                 or not frame.takes_input(second.pid)
             ),
             "saving the sheet from the second window",
@@ -1236,7 +1257,7 @@ def _two_windows_facts(
         recording.fact(
             "Save in the second writes its copy to the file, and the first still holds its own",
             [
-                file_difference(sheet.read_bytes(), copies[second.pid]) is None,
+                same_content(sheet.read_bytes(), copies[second.pid]),
                 held(pid) == copies[pid],
             ],
         )
@@ -1312,6 +1333,21 @@ def _reader_replies(
     return files, digests
 
 
+def _replies_recorded(
+    directory: Path,
+) -> tuple[dict[str, bytes], dict[str, dict[str, str]]]:
+    """The reader's replies recorded in ``directory``, as ``_reader_replies`` gives them."""
+    files = {
+        path.relative_to(directory).as_posix(): path.read_bytes()
+        for path in (directory / READER).rglob("*.json")
+    }
+    return files, load_manifest(directory)["reader"]
+
+
+def _lines_of(sheet: str, keyword: str) -> list[str]:
+    return [line for line in sheet.splitlines() if line.startswith(f"{keyword} ")]
+
+
 def _resistor_value(netlist: Path) -> str | None:
     """The value of R1 in the netlist a run in the window wrote beside its sheet.
 
@@ -1327,7 +1363,7 @@ def _resistor_value(netlist: Path) -> str | None:
     return None
 
 
-def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
+def _record(build: Build, out: Path, desktop: HiddenDesktop, *, keep_reader: bool) -> None:
     """The recording itself, with LTspice's window on ``desktop``."""
     command = bridge_command(build.exe)
     if command is None:
@@ -1340,6 +1376,8 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
         names = input_names()
         for name in names:
             shutil.copyfile(INPUTS / f"{name}.asc", work / f"{name}.asc")
+        for symbol in input_symbols():
+            shutil.copyfile(symbol, work / symbol.name)
         ini = work.parent / settings.name
         ini.write_bytes(neutral_settings(settings.read_bytes(), {}))
         scrub = _Scrub(work)
@@ -1396,6 +1434,35 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
                         path=str(work / f"{name}.asc"),
                     )
                     sheets[f"sheets/{name}.asc"] = str(reply.get("text", "")).encode("utf-8")
+
+                as_written = decode_spice_bytes((work / f"{TOOL_WRITTEN}.asc").read_bytes())
+                recording.call(
+                    session,
+                    "hand the window a sheet as edit_schematic writes it",
+                    "set_design_content",
+                    path=str(work / f"{TOOL_WRITTEN}.asc"),
+                    text=as_written,
+                )
+                handed = session.design_text(str(work / f"{TOOL_WRITTEN}.asc"))
+                recording.fact(
+                    "the window then holds each wire of it as it was handed",
+                    _lines_of(handed, "WIRE") == _lines_of(as_written, "WIRE"),
+                )
+                # Between the two pins of R1, and on nothing.
+                left_out = ["WIRE 96 96 96 192", "WIRE 640 640 640 640"]
+                recording.call(
+                    session,
+                    "hand the window a sheet with wires LTspice leaves out of a file it opens",
+                    "set_design_content",
+                    path=str(work / f"{TOOL_WRITTEN}.asc"),
+                    text=as_written + "".join(f"{wire}\n" for wire in left_out),
+                )
+                handed = session.design_text(str(work / f"{TOOL_WRITTEN}.asc"))
+                recording.fact(
+                    "of a wire straight between two pins of one part and one of no length, "
+                    "the window then holds these",
+                    [wire for wire in left_out if wire in _lines_of(handed, "WIRE")],
+                )
 
                 edited = work / f"{EDITED}.asc"
                 on_disk = edited.read_bytes()
@@ -1485,8 +1552,12 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
                 _two_windows_facts(
                     recording, session, desktop, command, build.exe, ini, window.pid, work
                 )
-                reader_files, results_read = _reader_replies(
-                    session, LtspiceFrame(desktop.windows), window.pid, work, scrub
+                reader_files, results_read = (
+                    _replies_recorded(out)
+                    if keep_reader
+                    else _reader_replies(
+                        session, LtspiceFrame(desktop.windows), window.pid, work, scrub
+                    )
                 )
 
                 window.kill()
@@ -1519,6 +1590,7 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop) -> None:
             "sha256": sha256_bytes(Path(command[0]).read_bytes()),
         },
         "inputs": {name: sha256_bytes((INPUTS / f"{name}.asc").read_bytes()) for name in names},
+        "symbols": {path.name: sha256_bytes(path.read_bytes()) for path in input_symbols()},
         "reference": reference_record(build),
         "sheet_commands": {
             label: menu_command(build.exe, label) for label in (VISIBLE_TRACES, SAVE)
@@ -1558,8 +1630,9 @@ def bridge_builds() -> list[Build]:
     return [build for build in discover_builds() if bridge_command(build.exe) is not None]
 
 
-def record(build: Build, out: Path) -> None:
-    """Record ``build`` into ``out``, its window on a desktop of its own."""
+def record(build: Build, out: Path, *, keep_reader: bool = False) -> None:
+    """Record ``build`` into ``out``, its window on a desktop of its own. With
+    ``keep_reader`` the reader is asked nothing, and its replies in ``out`` stay."""
     reason = unavailable_reason(build)
     if reason:
         raise RecorderError(reason)
@@ -1568,16 +1641,23 @@ def record(build: Build, out: Path) -> None:
             raise RecorderError(
                 "Windows gave no desktop to record on; not starting LTspice on this one"
             )
-        _record(build, out, desktop)
+        _record(build, out, desktop, keep_reader=keep_reader)
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Record what LTspice's MCP bridge does.")
+    parser.add_argument(
+        "--keep-reader",
+        action="store_true",
+        help="keep the recorded replies of LTspice's results reader, for a change to the rest",
+    )
+    keep_reader = parser.parse_args().keep_reader
     builds = bridge_builds()
     if not builds:
         print("No installed LTspice has ltspice-mcp-bridge.exe beside it (26.1 or later).")
         return 1
     for build in builds:
-        record(build, FIXTURES / build.label)
+        record(build, FIXTURES / build.label, keep_reader=keep_reader)
         print(f"recorded {build.label} ({build.file_version}) into {FIXTURES / build.label}")
     return 0
 

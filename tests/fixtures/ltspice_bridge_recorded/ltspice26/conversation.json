@@ -166,6 +166,20 @@
   "note": "open another sheet",
   "call": "open_design",
   "arguments": {
+   "path": "C:\\recording\\missing_symbol.asc"
+  },
+  "reply": {
+   "already_open": "false",
+   "message": "C:\\recording\\missing_symbol.asc: Couldn't find symbol(s):\n   nowhere_to_be_found \n",
+   "path": "C:\\recording\\missing_symbol.asc",
+   "status": "ok",
+   "type": "schematic"
+  }
+ },
+ {
+  "note": "open another sheet",
+  "call": "open_design",
+  "arguments": {
    "path": "C:\\recording\\older_version.asc"
   },
   "reply": {
@@ -192,6 +206,32 @@
   "note": "open another sheet",
   "call": "open_design",
   "arguments": {
+   "path": "C:\\recording\\symbol_defaults.asc"
+  },
+  "reply": {
+   "already_open": "false",
+   "path": "C:\\recording\\symbol_defaults.asc",
+   "status": "ok",
+   "type": "schematic"
+  }
+ },
+ {
+  "note": "open another sheet",
+  "call": "open_design",
+  "arguments": {
+   "path": "C:\\recording\\text_and_shapes.asc"
+  },
+  "reply": {
+   "already_open": "false",
+   "path": "C:\\recording\\text_and_shapes.asc",
+   "status": "ok",
+   "type": "schematic"
+  }
+ },
+ {
+  "note": "open another sheet",
+  "call": "open_design",
+  "arguments": {
    "path": "C:\\recording\\text_off_grid.asc"
   },
   "reply": {
@@ -202,11 +242,63 @@
   }
  },
  {
+  "note": "open another sheet",
+  "call": "open_design",
+  "arguments": {
+   "path": "C:\\recording\\two_labels_on_a_point.asc"
+  },
+  "reply": {
+   "already_open": "false",
+   "path": "C:\\recording\\two_labels_on_a_point.asc",
+   "status": "ok",
+   "type": "schematic"
+  }
+ },
+ {
+  "note": "open another sheet",
+  "call": "open_design",
+  "arguments": {
+   "path": "C:\\recording\\wires.asc"
+  },
+  "reply": {
+   "already_open": "false",
+   "path": "C:\\recording\\wires.asc",
+   "status": "ok",
+   "type": "schematic"
+  }
+ },
+ {
+  "note": "open another sheet",
+  "call": "open_design",
+  "arguments": {
+   "path": "C:\\recording\\wires_and_pins.asc"
+  },
+  "reply": {
+   "already_open": "false",
+   "path": "C:\\recording\\wires_and_pins.asc",
+   "status": "ok",
+   "type": "schematic"
+  }
+ },
+ {
+  "note": "open another sheet",
+  "call": "open_design",
+  "arguments": {
+   "path": "C:\\recording\\written_by_the_tools.asc"
+  },
+  "reply": {
+   "already_open": "false",
+   "path": "C:\\recording\\written_by_the_tools.asc",
+   "status": "ok",
+   "type": "schematic"
+  }
+ },
+ {
   "note": "every sheet is open",
   "call": "list_open_designs",
   "arguments": {},
   "reply": {
-   "paths": "C:\\recording\\micro_sign.asc\nC:\\recording\\older_version.asc\nC:\\recording\\symbol_attributes.asc\nC:\\recording\\text_off_grid.asc"
+   "paths": "C:\\recording\\micro_sign.asc\nC:\\recording\\missing_symbol.asc\nC:\\recording\\older_version.asc\nC:\\recording\\symbol_attributes.asc\nC:\\recording\\symbol_defaults.asc\nC:\\recording\\text_and_shapes.asc\nC:\\recording\\text_off_grid.asc\nC:\\recording\\two_labels_on_a_point.asc\nC:\\recording\\wires.asc\nC:\\recording\\wires_and_pins.asc\nC:\\recording\\written_by_the_tools.asc"
   }
  },
  {
@@ -214,7 +306,7 @@
   "call": "get_active_design_path",
   "arguments": {},
   "reply": {
-   "path": "C:\\recording\\text_off_grid.asc",
+   "path": "C:\\recording\\written_by_the_tools.asc",
    "type": "schematic"
   }
  },
@@ -273,6 +365,17 @@
   "note": "the window's copy",
   "call": "get_design_content",
   "arguments": {
+   "path": "C:\\recording\\missing_symbol.asc"
+  },
+  "reply": {
+   "path": "C:\\recording\\missing_symbol.asc",
+   "text": "<5 lines>"
+  }
+ },
+ {
+  "note": "the window's copy",
+  "call": "get_design_content",
+  "arguments": {
    "path": "C:\\recording\\older_version.asc"
   },
   "reply": {
@@ -295,12 +398,115 @@
   "note": "the window's copy",
   "call": "get_design_content",
   "arguments": {
+   "path": "C:\\recording\\symbol_defaults.asc"
+  },
+  "reply": {
+   "path": "C:\\recording\\symbol_defaults.asc",
+   "text": "<35 lines>"
+  }
+ },
+ {
+  "note": "the window's copy",
+  "call": "get_design_content",
+  "arguments": {
+   "path": "C:\\recording\\text_and_shapes.asc"
+  },
+  "reply": {
+   "path": "C:\\recording\\text_and_shapes.asc",
+   "text": "<13 lines>"
+  }
+ },
+ {
+  "note": "the window's copy",
+  "call": "get_design_content",
+  "arguments": {
    "path": "C:\\recording\\text_off_grid.asc"
   },
   "reply": {
    "path": "C:\\recording\\text_off_grid.asc",
    "text": "<26 lines>"
   }
+ },
+ {
+  "note": "the window's copy",
+  "call": "get_design_content",
+  "arguments": {
+   "path": "C:\\recording\\two_labels_on_a_point.asc"
+  },
+  "reply": {
+   "path": "C:\\recording\\two_labels_on_a_point.asc",
+   "text": "<11 lines>"
+  }
+ },
+ {
+  "note": "the window's copy",
+  "call": "get_design_content",
+  "arguments": {
+   "path": "C:\\recording\\wires.asc"
+  },
+  "reply": {
+   "path": "C:\\recording\\wires.asc",
+   "text": "<35 lines>"
+  }
+ },
+ {
+  "note": "the window's copy",
+  "call": "get_design_content",
+  "arguments": {
+   "path": "C:\\recording\\wires_and_pins.asc"
+  },
+  "reply": {
+   "path": "C:\\recording\\wires_and_pins.asc",
+   "text": "<45 lines>"
+  }
+ },
+ {
+  "note": "the window's copy",
+  "call": "get_design_content",
+  "arguments": {
+   "path": "C:\\recording\\written_by_the_tools.asc"
+  },
+  "reply": {
+   "path": "C:\\recording\\written_by_the_tools.asc",
+   "text": "<29 lines>"
+  }
+ },
+ {
+  "note": "hand the window a sheet as edit_schematic writes it",
+  "call": "set_design_content",
+  "arguments": {
+   "path": "C:\\recording\\written_by_the_tools.asc",
+   "text": "Version 4\nSHEET 1 880 680\nWIRE 96 192 96 288\nWIRE 352 288 352 240\nWIRE 352 240 96 240\nWIRE 528 240 352 240\nFLAG 96 96 in\nFLAG 224 240 out\nFLAG 96 384 0\nFLAG 352 384 0\nFLAG 624 240 0\nSYMBOL leg 96 144 R0\nSYMATTR InstName R1\nSYMATTR Value 10k\nSYMBOL leg 96 336 R0\nSYMATTR InstName R2\nSYMATTR Value 4.7k\nSYMATTR SpiceLine tol=1 pwr=0.1\nSYMATTR Value2 temp=27\nSYMBOL leg 352 336 R0\nSYMATTR InstName R3\nSYMATTR Value 1u\nSYMBOL leg 576 240 R90\nSYMATTR InstName R4\nSYMATTR Value 2k\nTEXT 96 480 Left 2 !.tran 1m\nTEXT 96 512 Left 2 ;a divider with a load\n"
+  },
+  "reply": {
+   "message": "",
+   "status": "ok",
+   "unchanged": "false"
+  }
+ },
+ {
+  "note": "the window then holds each wire of it as it was handed",
+  "observed": true
+ },
+ {
+  "note": "hand the window a sheet with wires LTspice leaves out of a file it opens",
+  "call": "set_design_content",
+  "arguments": {
+   "path": "C:\\recording\\written_by_the_tools.asc",
+   "text": "Version 4\nSHEET 1 880 680\nWIRE 96 192 96 288\nWIRE 352 288 352 240\nWIRE 352 240 96 240\nWIRE 528 240 352 240\nFLAG 96 96 in\nFLAG 224 240 out\nFLAG 96 384 0\nFLAG 352 384 0\nFLAG 624 240 0\nSYMBOL leg 96 144 R0\nSYMATTR InstName R1\nSYMATTR Value 10k\nSYMBOL leg 96 336 R0\nSYMATTR InstName R2\nSYMATTR Value 4.7k\nSYMATTR SpiceLine tol=1 pwr=0.1\nSYMATTR Value2 temp=27\nSYMBOL leg 352 336 R0\nSYMATTR InstName R3\nSYMATTR Value 1u\nSYMBOL leg 576 240 R90\nSYMATTR InstName R4\nSYMATTR Value 2k\nTEXT 96 480 Left 2 !.tran 1m\nTEXT 96 512 Left 2 ;a divider with a load\nWIRE 96 96 96 192\nWIRE 640 640 640 640\n"
+  },
+  "reply": {
+   "message": "",
+   "status": "ok",
+   "unchanged": "false"
+  }
+ },
+ {
+  "note": "of a wire straight between two pins of one part and one of no length, the window then holds these",
+  "observed": [
+   "WIRE 96 96 96 192",
+   "WIRE 640 640 640 640"
+  ]
  },
  {
   "note": "replace a sheet with the text it already holds",

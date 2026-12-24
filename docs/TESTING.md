@@ -731,16 +731,23 @@ uv run python scripts/record_ltspice_bridge.py
 It starts LTspice with its window on a separate desktop and connects with the
 server's client, whose bridge runs on another desktop, so every recording also
 tests a bridge reaching a window on a different desktop. It opens each sheet in
-`tests/fixtures/ltspice_bridge_recorded/inputs/` and writes under `ltspice26/`
-the window's copy of each sheet (`sheets/`), every call and its reply
-(`conversation.json`), and a manifest of digests. `cases.toml` lists these
-behaviours with that tree as their `evidence`. LTspice XVII has no bridge, so
-only LTspice 26 is recorded here.
+`tests/fixtures/ltspice_bridge_recorded/inputs/`, with the symbols that folder
+holds beside it, and writes under `ltspice26/` the window's copy of each sheet
+(`sheets/`), every call and its reply (`conversation.json`), and a manifest of
+digests. `cases.toml` lists these behaviours with that tree as their
+`evidence`. LTspice XVII has no bridge, so only LTspice 26 is recorded here.
+With `--keep-reader` the recorder does not ask LTspice's results reader
+anything and keeps its recorded replies, which is enough after a change to the
+sheets and takes under a minute.
 
 `edit_schematic` decides whether a window's copy differs from the file by
 passing both through `sheet_content` (`lib/ltspice_window.py`), which ignores
-the changes LTspice makes when it loads a sheet (the first line, the order of
-wires and attributes, the micro sign, text off the grid).
+what LTspice writes another way when it loads a sheet. The module's docstring
+lists each of these rewrites: among them, LTspice turns every wire to one
+direction, joins wires on one line, cuts a wire where another wire's end, a pin
+or a label is on it, and leaves out an attribute that repeats its symbol's own.
+Which wires a sheet then holds is read from `lib/connectivity.py`, which merges
+and cuts wires for the netlist by the same rules.
 `test_ltspice_bridge.py` checks `sheet_content` against the recorded pairs of
 file and window copy. A sheet that LTspice only opened must compare equal to
 its file even when the text differs (when 700 of the example sheets LTspice
@@ -749,6 +756,22 @@ the recorded conversation against `tests/fake_ltspice_bridge.py`, the fake
 bridge the rest of the suite uses.
 When LTspice is found to rewrite a sheet in a new way on opening it, add an
 input here; do not write the rule by hand.
+
+LTspice loses part of two of the inputs when it opens them (`LOSES` in the
+recorder): of two different labels on one point it keeps the last, and it
+leaves out a part whose symbol it cannot find. The window then holds another
+sheet than the file, so the two compare as different.
+
+LTspice 26.1.1 leaves out a wire straight between two pins of one part, and a
+wire of no length, when it opens a file, and keeps both in a sheet it is handed
+through the bridge. The recording has both cases. A window without such a wire
+may therefore have never held it, or the user may have deleted it there.
+`OpenWindows` remembers which of these wires it has seen in a sheet's pane,
+until the pane closes or a second sheet of the same file name is open beside
+it. The fake window has a pane of its own for each opening of a sheet, so
+`test_edit_open_window.py` covers both.
+`LEFT_OUT` in `tests/_ltspice_window.py` lists every such wire of the recorded
+sheets, and a test deletes each as the reply says.
 
 The manifest also lists the reference documents LTspice installs for an
 assistant to read, by file name and front matter key, the fields

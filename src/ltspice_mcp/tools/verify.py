@@ -141,6 +141,7 @@ from ltspice_mcp.lib.lint_rules import (
     value_suffix_evidence,
 )
 from ltspice_mcp.lib.ltspice_bridge import BridgeError
+from ltspice_mcp.lib.ltspice_window import LackedWire, compare_with_file
 from ltspice_mcp.lib.netlist_diff import (
     CONNECTIONS_NOT_COMPARED,
     Deck,
@@ -222,6 +223,7 @@ from ltspice_mcp.tools._base import (
     FINDING_SCHEMA,
     HINT_SCHEMA,
     LTSPICE_SHOWN_PROPERTIES,
+    NOT_IN_WINDOW_SCHEMA,
     PAGE_OF_SCHEMA,
     REPEATABLE_CHANGE_ANNOTATIONS,
     REPEATED_REFERENCE_SCHEMA,
@@ -243,6 +245,7 @@ from ltspice_mcp.tools._base import (
     format_response,
     image_content,
     make_include_resolver,
+    not_in_window_note,
     not_sent,
     open_window_call,
     outcome_of,
@@ -1060,6 +1063,7 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                     "description": "That copy is not the file's. A sheet already open only.",
                 },
                 "difference": {"type": "string"},
+                "not_in_window": NOT_IN_WINDOW_SCHEMA,
                 "reason": {"type": "string", "description": "Why it was not shown."},
             },
             "required": ["shown", "path"],
@@ -1555,9 +1559,7 @@ def _value_suffix_findings(
         evidence["encoding"] = encoding
         if misread:
             evidence["reader"] = cp1252_reader
-            evidence["read_otherwise"] = value_readings(
-                readings, {CP1252_BUILD: None, **session}
-            )
+            evidence["read_otherwise"] = value_readings(readings, {CP1252_BUILD: None, **session})
             rule_id, severity = "value_suffix_micro_sign", "warning"
         elif site.mojibake:
             rule_id, severity = "value_suffix_mojibake", rule_severity("value-suffix-mojibake")
@@ -2387,9 +2389,7 @@ def compare_netlists(
         stated, unchecked = _sheet_readings(
             readings, reference, candidate, ref_source, cand_source
         )
-        comparison["values_read_otherwise"] = summaries(
-            stated, session_ltspice_builds(state)
-        )
+        comparison["values_read_otherwise"] = summaries(stated, session_ltspice_builds(state))
         comparison["values_read_otherwise_not_checked"] = unchecked
     return compared
 
@@ -2613,9 +2613,7 @@ def _run_simulator(state: SessionState) -> tuple[type | None, str | None]:
         return None, f"a run is refused here: {exc}"
 
 
-def _coverage(
-    state: SessionState, simulator: type, reader: Producer, mode: str | None
-) -> str:
+def _coverage(state: SessionState, simulator: type, reader: Producer, mode: str | None) -> str:
     """The session pointer that says what a preflight read a deck as: the
     simulator by the selector a run names it by (``simulator_selector``), with
     the build the reader identified when the selector does not name one."""
@@ -2638,9 +2636,13 @@ def _refusal_finding(preflight: Preflight, refusal: Refusal) -> dict[str, Any]:
     else:
         file, line = refusal.file, refusal.line
         subject = refusal.reference or str(preflight.origin)
-    at, extra = preflight.place(file, line) if file is not None else (
-        {"file": str(preflight.origin)},
-        {},
+    at, extra = (
+        preflight.place(file, line)
+        if file is not None
+        else (
+            {"file": str(preflight.origin)},
+            {},
+        )
     )
     return _finding(
         rule_id=refusal.code,
@@ -2714,9 +2716,7 @@ async def _preflight(
     neither, ``no_export`` says why. Every answer the check gives names the
     simulator and mode it read the deck as (the ``preflight_coverage``
     pointer)."""
-    reader = await asyncio.to_thread(
-        deck_producer, state, simulator_dialect(simulator), simulator
-    )
+    reader = await asyncio.to_thread(deck_producer, state, simulator_dialect(simulator), simulator)
     mode = run_ngbehavior(simulator) or None
     coverage = _coverage(state, simulator, reader, mode)
     if kind == "asc":
@@ -2852,8 +2852,11 @@ def _outcome(data: Mapping[str, Any], asked: Collection[str]) -> CallOutcome:
     )
 
 
-def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
-    """Open ``path`` in an LTspice window, in front, and say what happened. Blocking.
+def _open_in_ltspice(
+    state: SessionState, path: Path
+) -> tuple[dict[str, Any], tuple[LackedWire, ...]]:
+    """Open ``path`` in an LTspice window, in front, and say what happened, with
+    the wires the reply's ``not_in_window`` lists, for the hint. Blocking.
 
     Nothing here fails the checks: they are made, and what happened in LTspice
     is a fact beside them. A sheet the window already had open is shown as the
@@ -2861,15 +2864,18 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
     when the person is looking at something else than was checked.
     """
     report: dict[str, Any] = {"shown": False, "path": str(path)}
+    symbols = state.symbols.for_sheet(path) if is_asc(path) else None
     try:
-        shown = state.open_windows.open_sheet(path)
+        shown = state.open_windows.open_sheet(path, symbols)
     except BridgeError as error:
         report["reason"] = str(error)
-        return report
+        return report, ()
     report.update(shown_in_window(shown), already_open=shown.held is not None)
-    if shown.held is not None and is_asc(path):
-        report.update(window_difference(path.read_bytes(), shown.held))
-    return report
+    if shown.held is None or symbols is None:
+        return report, ()
+    compared = compare_with_file(path.read_bytes(), shown.held, symbols, shown.earlier)
+    report.update(window_difference(compared))
+    return report, compared.undecided
 
 
 #: The call that settles the window's copy of the checked sheet, once the
@@ -2878,8 +2884,11 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
 _SETTLE_THIS_PATH = open_window_call("this path", sha256_from_open_in_ltspice("this path"), None)
 
 
-def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:
-    """What the caller should know about the LTspice window, if it was asked for."""
+def _ltspice_hint(
+    shown: Mapping[str, Any] | None, lacked: Sequence[LackedWire] = ()
+) -> str | None:
+    """What the caller should know about the LTspice window, if it was asked for.
+    ``lacked`` are the wires ``shown`` lists under ``not_in_window``."""
     if shown is None:
         return None
     if not shown["shown"]:
@@ -2894,23 +2903,33 @@ def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:
         )
     if shown.get("started"):
         return "LTspice was started, with it in front."
+    if lacked:
+        return f"In front in LTspice. {not_in_window_note(lacked, listed=True)}"
     return "In front in LTspice."
 
 
-def _hint(data: dict[str, Any], asked: Collection[str], *, coverage: str | None = None) -> str:
+def _hint(
+    data: dict[str, Any],
+    asked: Collection[str],
+    *,
+    coverage: str | None = None,
+    lacked: Sequence[LackedWire] = (),
+) -> str:
     """The headline (:func:`_headline`), then the remedy of each rule the
     findings name (:func:`pointers.remedies`), then what the preflight read
     the deck as (``coverage``, the ``preflight_coverage`` pointer) when it
     answered."""
-    parts = [_headline(data, asked), *remedies(data["findings"])]
+    parts = [_headline(data, asked, lacked), *remedies(data["findings"])]
     if coverage:
         parts.append(coverage)
     return " ".join(parts)
 
 
-def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
+def _headline(
+    data: dict[str, Any], asked: Collection[str], lacked: Sequence[LackedWire] = ()
+) -> str:
     """One concrete thing the caller most needs to know, about every finding
-    the checks found."""
+    the checks found. ``lacked`` is as ``_ltspice_hint`` takes it."""
     # A check the caller asked for that did not run is why the outcome is not
     # complete, so the headline names it beside a failure or the findings.
     not_run = set(_asked_for_not_run(data, asked))
@@ -2971,7 +2990,7 @@ def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
     headline = "; ".join(parts) + "." if parts else "No finding in the checks that ran."
     if delivery_note:
         headline = f"{headline.rstrip('.')}. {delivery_note}"
-    in_ltspice = _ltspice_hint(data.get("ltspice"))
+    in_ltspice = _ltspice_hint(data.get("ltspice"), lacked)
     if in_ltspice:
         headline = f"{headline.rstrip('.')}. {in_ltspice}"
     return headline
@@ -3433,8 +3452,9 @@ async def evaluate_verify_circuit(
         observations.extend(render_obs)
 
     # --- shown in LTspice ---------------------------------------------------
+    lacked: tuple[LackedWire, ...] = ()
     if args.in_ltspice:
-        data["ltspice"] = await asyncio.to_thread(_open_in_ltspice, state, path)
+        data["ltspice"], lacked = await asyncio.to_thread(_open_in_ltspice, state, path)
 
     data.update(
         {
@@ -3448,7 +3468,7 @@ async def evaluate_verify_circuit(
         }
     )
     data["outcome"] = _outcome(data, asked)
-    data["hint"] = _hint(data, asked, coverage=coverage)
+    data["hint"] = _hint(data, asked, coverage=coverage, lacked=lacked)
     return VerifyCircuitEvaluation(
         data=data,
         inline_image=inline_image,
@@ -3503,8 +3523,7 @@ def _say_how_to_read_the_rest(
             for f in stored.answer.get("findings", ())[findings.offset + findings.returned :]
         )
         reply["findings_omitted"] = {
-            rule: {"omitted": count, "total": every[rule]}
-            for rule, count in sorted(after.items())
+            rule: {"omitted": count, "total": every[rule]} for rule, count in sorted(after.items())
         }
     said: list[str] = []
     if paged is not None:

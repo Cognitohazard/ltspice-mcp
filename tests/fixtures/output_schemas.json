@@ -179,6 +179,13 @@
       "type": "array",
       "x-cut": "never"
      },
+     "not_in_window": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "x-cut": "items"
+     },
      "not_placed": {
       "properties": {
        "code": {
@@ -4972,6 +4979,13 @@
                "other"
               ]
              },
+             "not_in_window": {
+              "items": {
+               "type": "string"
+              },
+              "type": "array",
+              "x-cut": "items"
+             },
              "only_in_file": {
               "items": {
                "type": "string"
@@ -5324,6 +5338,13 @@
           "native_tables": {
            "items": {
             "type": "object"
+           },
+           "type": "array",
+           "x-cut": "items"
+          },
+          "not_in_window": {
+           "items": {
+            "type": "string"
            },
            "type": "array",
            "x-cut": "items"
@@ -16028,6 +16049,99 @@
        },
        "type": "object"
       },
+      "cut_wires": {
+       "items": {
+        "properties": {
+         "left": {
+          "items": {
+           "properties": {
+            "from": {
+             "properties": {
+              "x": {
+               "type": "integer"
+              },
+              "y": {
+               "type": "integer"
+              }
+             },
+             "required": [
+              "x",
+              "y"
+             ],
+             "type": "object"
+            },
+            "to": {
+             "properties": {
+              "x": {
+               "type": "integer"
+              },
+              "y": {
+               "type": "integer"
+              }
+             },
+             "required": [
+              "x",
+              "y"
+             ],
+             "type": "object"
+            }
+           },
+           "required": [
+            "from",
+            "to"
+           ],
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "wire": {
+          "properties": {
+           "from": {
+            "properties": {
+             "x": {
+              "type": "integer"
+             },
+             "y": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "x",
+             "y"
+            ],
+            "type": "object"
+           },
+           "to": {
+            "properties": {
+             "x": {
+              "type": "integer"
+             },
+             "y": {
+              "type": "integer"
+             }
+            },
+            "required": [
+             "x",
+             "y"
+            ],
+            "type": "object"
+           }
+          },
+          "required": [
+           "from",
+           "to"
+          ],
+          "type": "object"
+         }
+        },
+        "required": [
+         "wire"
+        ],
+        "type": "object"
+       },
+       "type": "array",
+       "x-cut": "never"
+      },
       "index": {
        "type": "integer"
       },
@@ -18744,6 +18858,13 @@
      },
      "differs_from_file": {
       "type": "boolean"
+     },
+     "not_in_window": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "x-cut": "items"
      },
      "path": {
       "type": "string"
