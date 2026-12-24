@@ -242,6 +242,8 @@ async def test_every_reader_reads_the_jobs_of_0_8_and_writes_back_their_keys(
     state = _state(work_dir)
 
     _check_reads(await _read_each_way_in(state, route), route)
+    # A read of a job whose owner is gone writes the job back.
+    await state.settled()
     assert _stored_keys(work_dir) == stored
 
 

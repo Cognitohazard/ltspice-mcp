@@ -48,9 +48,10 @@ appears in both, once with each value. They hold 25 entries a side; past that,
 `difference_omitted` counts the rest, and the same query with that `path` and
 `pid` pages through every entry. Use them to tell the user what is unsaved,
 and do not treat them as the circuit to work on.
-A wire under `not_in_window` is in the file only: LTspice left it out when it
-opened the sheet, or the user deleted it in the window. If they deleted it,
-remove it from the file too.
+`not_in_window` lists `.asc` lines of the file that the window lacks, all or
+part of each: LTspice left them out when it opened the sheet, or the user
+deleted them in the window. If the user deleted one, delete it from the file too, as
+the reply's `hint` or `note` says.
 
 ### Showing a sheet in the user's LTspice
 
@@ -108,9 +109,9 @@ sheet's run leaves nothing beside the sheet; its receipt says so
 results, to open it in LTspice themselves, `jobs(action="place_beside_sheet",
 job_id=..., case_id=...)` copies that case's results beside the sheet under
 its name, replacing any there, without opening anything. It does the same for
-a netlist, beside which LTspice also writes a netlist's results; what
-LTspice's window does with results put there has not been checked, and the
-reply's `not_checked` says so, so tell the user. It refuses a case whose
+a netlist, beside which LTspice also writes a netlist's results; the
+reply's `not_checked` says when LTspice's window opens results put there, so
+tell the user. It refuses a case whose
 circuit has changed since the run, since the results would not match it; a
 netlist with a sheet of its name beside it (`results_belong_to_sheet`),
 since LTspice shows that file as the sheet's run: run the sheet, or copy the
@@ -373,7 +374,9 @@ pins left unconnected (`unpaired_pins`).
 
 Only `remove_component` cleans up after itself, and only with
 `cleanup_wires: true`; `remove_wire` and `remove_net_label` take exactly what
-they name. The cleanup starts at the part's pins that no other part's pin is
+they name. `remove_wire` takes whole wires, with one exception: given the ends of a
+`dropped_wire` finding, it cuts that stretch out of a longer wire and lists
+what is left under `cut_wires`. The cleanup starts at the part's pins that no other part's pin is
 on and follows the wiring out from there: it takes a wire with an end on such
 a point unless taking it would split a net between pins and labels, then
 carries on from the wire's far end when nothing else is there. A label or

@@ -90812,6 +90812,382 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/connectivity/nmos4_bulk_to_source_straight.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 160,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 208,
+       "y": 128
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 160,
+       "y": 208
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 208,
+       "y": 224
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 208,
+       "y": 176
+      }
+     ],
+     "position": {
+      "x": 160,
+      "y": 128
+     },
+     "reference": "M1",
+     "rotation": "R0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    }
+   ],
+   "total": 1
+  },
+  "nets": [
+   {
+    "at": "M1.D",
+    "coordinates_sha256": "4b43ac845b44bb7f",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.G",
+    "coordinates_sha256": "9422e4ac2135fded",
+    "labels": [
+     "g"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.S",
+    "coordinates_sha256": "902a5f8c2dfe9c65",
+    "labels": [
+     "s"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.B and M1.S are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "M1.B",
+    "coordinates_sha256": "a90cb48698db92ee",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "M1",
+      "x": 208,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.B and M1.S are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "net:d",
+    "coordinates_sha256": "4b43ac845b44bb7f",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:g",
+    "coordinates_sha256": "9422e4ac2135fded",
+    "labels": [
+     "g"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:s",
+    "coordinates_sha256": "902a5f8c2dfe9c65",
+    "labels": [
+     "s"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.B and M1.S are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": [
+     208,
+     200
+    ],
+    "error": "netlist_invalid"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/nmos4_drain_to_source_over_bulk.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 160,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 208,
+       "y": 128
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 160,
+       "y": 208
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 208,
+       "y": 224
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 208,
+       "y": 176
+      }
+     ],
+     "position": {
+      "x": 160,
+      "y": 128
+     },
+     "reference": "M1",
+     "rotation": "R0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    }
+   ],
+   "total": 1
+  },
+  "nets": [
+   {
+    "at": "M1.D",
+    "coordinates_sha256": "4b43ac845b44bb7f",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.D and M1.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "M1.G",
+    "coordinates_sha256": "9422e4ac2135fded",
+    "labels": [
+     "g"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.S",
+    "coordinates_sha256": "902a5f8c2dfe9c65",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.B and M1.S are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "M1.B",
+    "coordinates_sha256": "a90cb48698db92ee",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "M1",
+      "x": 208,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.D and M1.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name.",
+     "M1.B and M1.S are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "net:d",
+    "coordinates_sha256": "4b43ac845b44bb7f",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.D and M1.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "net:g",
+    "coordinates_sha256": "9422e4ac2135fded",
+    "labels": [
+     "g"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     208,
+     176
+    ],
+    "coordinates_sha256": "a90cb48698db92ee",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "M1",
+      "x": 208,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.D and M1.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name.",
+     "M1.B and M1.S are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/connectivity/pin_at_crossing.asc": {
   "components": {
    "rows": [
@@ -92681,6 +93057,194 @@
     },
     "total_coordinates": 2,
     "total_pins": 2
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/pmos4_bulk_to_source_straight.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 160,
+      "y": 224
+     },
+     "pins": [
+      {
+       "dir": "down",
+       "name": "D",
+       "order": 1,
+       "x": 208,
+       "y": 320
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 160,
+       "y": 240
+      },
+      {
+       "dir": "up",
+       "name": "S",
+       "order": 3,
+       "x": 208,
+       "y": 224
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 208,
+       "y": 272
+      }
+     ],
+     "position": {
+      "x": 160,
+      "y": 320
+     },
+     "reference": "M1",
+     "rotation": "M180",
+     "symbol": "pmos4",
+     "value": "PMOS"
+    }
+   ],
+   "total": 1
+  },
+  "nets": [
+   {
+    "at": "M1.D",
+    "coordinates_sha256": "05c3e85e4e0be686",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 320
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.G",
+    "coordinates_sha256": "293eca88f451684f",
+    "labels": [
+     "g"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.S",
+    "coordinates_sha256": "902a5f8c2dfe9c65",
+    "labels": [
+     "s"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.S and M1.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "M1.B",
+    "coordinates_sha256": "f3a5d02f339c4d16",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "B",
+      "reference": "M1",
+      "x": 208,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.S and M1.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": "net:d",
+    "coordinates_sha256": "05c3e85e4e0be686",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 320
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:g",
+    "coordinates_sha256": "293eca88f451684f",
+    "labels": [
+     "g"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 240
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:s",
+    "coordinates_sha256": "902a5f8c2dfe9c65",
+    "labels": [
+     "s"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1,
+    "warnings": [
+     "M1.S and M1.B are joined by a wire straight between two pins of the same component; LTspice drops that wire from the netlist, so it joins nothing. Reroute the wire to bend out of line with the two pins, or label both pins with the same net name."
+    ]
+   },
+   {
+    "at": [
+     208,
+     248
+    ],
+    "error": "netlist_invalid"
    }
   ]
  },
@@ -97302,6 +97866,4230 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/inputs/connectivity/two_stage_cascode_ota_drawn.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 64,
+      "width": 32,
+      "x": 1824,
+      "y": 512
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "1",
+       "order": 1,
+       "x": 1840,
+       "y": 512
+      },
+      {
+       "dir": "down",
+       "name": "2",
+       "order": 2,
+       "x": 1840,
+       "y": 576
+      }
+     ],
+     "position": {
+      "x": 1840,
+      "y": 544
+     },
+     "reference": "CL",
+     "rotation": "R0",
+     "symbol": "cap",
+     "value": "1p"
+    },
+    {
+     "bounding_box": {
+      "height": 32,
+      "width": 64,
+      "x": 1376,
+      "y": 480
+     },
+     "pins": [
+      {
+       "dir": "left",
+       "name": "1",
+       "order": 1,
+       "x": 1376,
+       "y": 496
+      },
+      {
+       "dir": "right",
+       "name": "2",
+       "order": 2,
+       "x": 1440,
+       "y": 496
+      }
+     ],
+     "position": {
+      "x": 1408,
+      "y": 496
+     },
+     "reference": "Cc",
+     "rotation": "R270",
+     "symbol": "cap",
+     "value": "1p"
+    },
+    {
+     "bounding_box": {
+      "height": 128,
+      "width": 32,
+      "x": 368,
+      "y": 240
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "In",
+       "order": 1,
+       "x": 384,
+       "y": 240
+      },
+      {
+       "dir": "down",
+       "name": "Out",
+       "order": 2,
+       "x": 384,
+       "y": 368
+      }
+     ],
+     "position": {
+      "x": 384,
+      "y": 288
+     },
+     "reference": "Iref",
+     "rotation": "R0",
+     "symbol": "current",
+     "value": "20u"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 384,
+      "y": 1040
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 384,
+       "y": 1040
+      },
+      {
+       "dir": "right",
+       "name": "G",
+       "order": 2,
+       "x": 432,
+       "y": 1120
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 384,
+       "y": 1136
+      },
+      {
+       "dir": "left",
+       "name": "B",
+       "order": 4,
+       "x": 384,
+       "y": 1088
+      }
+     ],
+     "position": {
+      "x": 432,
+      "y": 1040
+     },
+     "reference": "Mbias",
+     "rotation": "M0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 896,
+      "y": 528
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 896,
+       "y": 528
+      },
+      {
+       "dir": "right",
+       "name": "G",
+       "order": 2,
+       "x": 944,
+       "y": 608
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 896,
+       "y": 624
+      },
+      {
+       "dir": "left",
+       "name": "B",
+       "order": 4,
+       "x": 896,
+       "y": 576
+      }
+     ],
+     "position": {
+      "x": 944,
+      "y": 528
+     },
+     "reference": "Mcasc",
+     "rotation": "M0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 1104,
+      "y": 528
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 1152,
+       "y": 528
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 1104,
+       "y": 608
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 1152,
+       "y": 624
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 1152,
+       "y": 576
+      }
+     ],
+     "position": {
+      "x": 1104,
+      "y": 528
+     },
+     "reference": "Mcasco",
+     "rotation": "R0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 848,
+      "y": 784
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 896,
+       "y": 784
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 848,
+       "y": 864
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 896,
+       "y": 880
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 896,
+       "y": 832
+      }
+     ],
+     "position": {
+      "x": 848,
+      "y": 784
+     },
+     "reference": "Min",
+     "rotation": "R0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 1152,
+      "y": 784
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 1152,
+       "y": 784
+      },
+      {
+       "dir": "right",
+       "name": "G",
+       "order": 2,
+       "x": 1200,
+       "y": 864
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 1152,
+       "y": 880
+      },
+      {
+       "dir": "left",
+       "name": "B",
+       "order": 4,
+       "x": 1152,
+       "y": 832
+      }
+     ],
+     "position": {
+      "x": 1200,
+      "y": 784
+     },
+     "reference": "Mino",
+     "rotation": "M0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 896,
+      "y": 272
+     },
+     "pins": [
+      {
+       "dir": "down",
+       "name": "D",
+       "order": 1,
+       "x": 896,
+       "y": 368
+      },
+      {
+       "dir": "right",
+       "name": "G",
+       "order": 2,
+       "x": 944,
+       "y": 288
+      },
+      {
+       "dir": "up",
+       "name": "S",
+       "order": 3,
+       "x": 896,
+       "y": 272
+      },
+      {
+       "dir": "left",
+       "name": "B",
+       "order": 4,
+       "x": 896,
+       "y": 320
+      }
+     ],
+     "position": {
+      "x": 944,
+      "y": 368
+     },
+     "reference": "Mld1",
+     "rotation": "R180",
+     "symbol": "pmos4",
+     "value": "PMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 1104,
+      "y": 272
+     },
+     "pins": [
+      {
+       "dir": "down",
+       "name": "D",
+       "order": 1,
+       "x": 1152,
+       "y": 368
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 1104,
+       "y": 288
+      },
+      {
+       "dir": "up",
+       "name": "S",
+       "order": 3,
+       "x": 1152,
+       "y": 272
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 1152,
+       "y": 320
+      }
+     ],
+     "position": {
+      "x": 1104,
+      "y": 368
+     },
+     "reference": "Mld1o",
+     "rotation": "M180",
+     "symbol": "pmos4",
+     "value": "PMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 1552,
+      "y": 1040
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 1600,
+       "y": 1040
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 1552,
+       "y": 1120
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 1600,
+       "y": 1136
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 1600,
+       "y": 1088
+      }
+     ],
+     "position": {
+      "x": 1552,
+      "y": 1040
+     },
+     "reference": "Mld2",
+     "rotation": "R0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 1552,
+      "y": 272
+     },
+     "pins": [
+      {
+       "dir": "down",
+       "name": "D",
+       "order": 1,
+       "x": 1600,
+       "y": 368
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 1552,
+       "y": 288
+      },
+      {
+       "dir": "up",
+       "name": "S",
+       "order": 3,
+       "x": 1600,
+       "y": 272
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 1600,
+       "y": 320
+      }
+     ],
+     "position": {
+      "x": 1552,
+      "y": 368
+     },
+     "reference": "Ms2",
+     "rotation": "M180",
+     "symbol": "pmos4",
+     "value": "PMOS"
+    },
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 1024,
+      "y": 1040
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 1024,
+       "y": 1040
+      },
+      {
+       "dir": "right",
+       "name": "G",
+       "order": 2,
+       "x": 1072,
+       "y": 1120
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 1024,
+       "y": 1136
+      },
+      {
+       "dir": "left",
+       "name": "B",
+       "order": 4,
+       "x": 1024,
+       "y": 1088
+      }
+     ],
+     "position": {
+      "x": 1072,
+      "y": 1040
+     },
+     "reference": "Mtail",
+     "rotation": "M0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    }
+   ],
+   "total": 13
+  },
+  "nets": [
+   {
+    "at": "Iref.In",
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": "Mbias.D",
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": "Mbias.S",
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": "Mld1.D",
+    "coordinates_sha256": "5eb08cdec140b8d4",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1",
+      "x": 944,
+      "y": 288
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1o",
+      "x": 1104,
+      "y": 288
+     }
+    ],
+    "total_coordinates": 12,
+    "total_pins": 4
+   },
+   {
+    "at": "Mld1.S",
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": "Mcasc.D",
+    "coordinates_sha256": "5eb08cdec140b8d4",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1",
+      "x": 944,
+      "y": 288
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1o",
+      "x": 1104,
+      "y": 288
+     }
+    ],
+    "total_coordinates": 12,
+    "total_pins": 4
+   },
+   {
+    "at": "Mcasc.S",
+    "coordinates_sha256": "510e026a1ef20087",
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Min",
+      "x": 896,
+      "y": 784
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": "Min.D",
+    "coordinates_sha256": "510e026a1ef20087",
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Min",
+      "x": 896,
+      "y": 784
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 2
+   },
+   {
+    "at": "Min.S",
+    "coordinates_sha256": "8dfa2cc321d7d465",
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "Min",
+      "x": 896,
+      "y": 880
+     },
+     {
+      "pin": "S",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 880
+     },
+     {
+      "pin": "D",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1040
+     }
+    ],
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": "Mld1o.D",
+    "coordinates_sha256": "bac3a8098ae65a01",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Ms2",
+      "x": 1552,
+      "y": 288
+     }
+    ],
+    "total_coordinates": 10,
+    "total_pins": 3
+   },
+   {
+    "at": "Mld1o.S",
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": "Mcasco.D",
+    "coordinates_sha256": "bac3a8098ae65a01",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Ms2",
+      "x": 1552,
+      "y": 288
+     }
+    ],
+    "total_coordinates": 10,
+    "total_pins": 3
+   },
+   {
+    "at": "Mcasco.S",
+    "coordinates_sha256": "46e11201986fc30e",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cc",
+      "x": 1376,
+      "y": 496
+     },
+     {
+      "pin": "S",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 784
+     }
+    ],
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": "Mino.D",
+    "coordinates_sha256": "46e11201986fc30e",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cc",
+      "x": 1376,
+      "y": 496
+     },
+     {
+      "pin": "S",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 784
+     }
+    ],
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": "Mino.S",
+    "coordinates_sha256": "8dfa2cc321d7d465",
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "Min",
+      "x": 896,
+      "y": 880
+     },
+     {
+      "pin": "S",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 880
+     },
+     {
+      "pin": "D",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1040
+     }
+    ],
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": "Ms2.D",
+    "coordinates_sha256": "736a546790771c79",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1040
+     },
+     {
+      "pin": "D",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 368
+     }
+    ],
+    "total_coordinates": 11,
+    "total_pins": 2
+   },
+   {
+    "at": "Ms2.S",
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": "Mld2.D",
+    "coordinates_sha256": "736a546790771c79",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1040
+     },
+     {
+      "pin": "D",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 368
+     }
+    ],
+    "total_coordinates": 11,
+    "total_pins": 2
+   },
+   {
+    "at": "Mld2.S",
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": "CL.1",
+    "coordinates_sha256": "bc786006e26b1cb3",
+    "pins": [
+     {
+      "open_node": "NC_nn",
+      "pin": "1",
+      "reference": "CL",
+      "x": 1840,
+      "y": 512
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "Mtail.D",
+    "coordinates_sha256": "8dfa2cc321d7d465",
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "Min",
+      "x": 896,
+      "y": 880
+     },
+     {
+      "pin": "S",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 880
+     },
+     {
+      "pin": "D",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1040
+     }
+    ],
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": "Mtail.S",
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": "Cc.1",
+    "coordinates_sha256": "46e11201986fc30e",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cc",
+      "x": 1376,
+      "y": 496
+     },
+     {
+      "pin": "S",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 784
+     }
+    ],
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": "net:vcas",
+    "coordinates_sha256": "c1ccaed1d48da930",
+    "labels": [
+     "vcas"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Mcasc",
+      "x": 944,
+      "y": 608
+     },
+     {
+      "pin": "G",
+      "reference": "Mcasco",
+      "x": 1104,
+      "y": 608
+     }
+    ],
+    "total_coordinates": 9,
+    "total_pins": 2
+   },
+   {
+    "at": "net:vinn",
+    "coordinates_sha256": "eaa387818e9d5cea",
+    "labels": [
+     "vinn"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Min",
+      "x": 848,
+      "y": 864
+     }
+    ],
+    "total_coordinates": 4,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     384,
+     1216
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 1152
+     },
+     "to": {
+      "x": 384,
+      "y": 1280
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     1856,
+     960
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1856,
+      "y": 640
+     },
+     "to": {
+      "x": 1856,
+      "y": 1280
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     1120,
+     1280
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 320,
+      "y": 1280
+     },
+     "to": {
+      "x": 1920,
+      "y": 1280
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     896,
+     464
+    ],
+    "coordinates_sha256": "5eb08cdec140b8d4",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1",
+      "x": 944,
+      "y": 288
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1o",
+      "x": 1104,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 896,
+      "y": 416
+     },
+     "to": {
+      "x": 896,
+      "y": 512
+     }
+    },
+    "total_coordinates": 12,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     1024,
+     320
+    ],
+    "coordinates_sha256": "5eb08cdec140b8d4",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1",
+      "x": 944,
+      "y": 288
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1o",
+      "x": 1104,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 960,
+      "y": 320
+     },
+     "to": {
+      "x": 1088,
+      "y": 320
+     }
+    },
+    "total_coordinates": 12,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     1152,
+     400
+    ],
+    "coordinates_sha256": "bac3a8098ae65a01",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Ms2",
+      "x": 1552,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 384
+     },
+     "to": {
+      "x": 1152,
+      "y": 416
+     }
+    },
+    "total_coordinates": 10,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     1264,
+     416
+    ],
+    "coordinates_sha256": "bac3a8098ae65a01",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Ms2",
+      "x": 1552,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 416
+     },
+     "to": {
+      "x": 1376,
+      "y": 416
+     }
+    },
+    "total_coordinates": 10,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     1376,
+     368
+    ],
+    "coordinates_sha256": "bac3a8098ae65a01",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Ms2",
+      "x": 1552,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1376,
+      "y": 320
+     },
+     "to": {
+      "x": 1376,
+      "y": 416
+     }
+    },
+    "total_coordinates": 10,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     1728,
+     480
+    ],
+    "coordinates_sha256": "736a546790771c79",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1040
+     },
+     {
+      "pin": "D",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 368
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1600,
+      "y": 480
+     },
+     "to": {
+      "x": 1856,
+      "y": 480
+     }
+    },
+    "total_coordinates": 11,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     1600,
+     432
+    ],
+    "coordinates_sha256": "736a546790771c79",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1040
+     },
+     {
+      "pin": "D",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 368
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1600,
+      "y": 384
+     },
+     "to": {
+      "x": 1600,
+      "y": 480
+     }
+    },
+    "total_coordinates": 11,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     1856,
+     496
+    ],
+    "coordinates_sha256": "736a546790771c79",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1040
+     },
+     {
+      "pin": "D",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 368
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1856,
+      "y": 480
+     },
+     "to": {
+      "x": 1856,
+      "y": 512
+     }
+    },
+    "total_coordinates": 11,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     960,
+     960
+    ],
+    "coordinates_sha256": "8dfa2cc321d7d465",
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "Min",
+      "x": 896,
+      "y": 880
+     },
+     {
+      "pin": "S",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 880
+     },
+     {
+      "pin": "D",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1040
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 896,
+      "y": 960
+     },
+     "to": {
+      "x": 1024,
+      "y": 960
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     1024,
+     992
+    ],
+    "coordinates_sha256": "8dfa2cc321d7d465",
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "Min",
+      "x": 896,
+      "y": 880
+     },
+     {
+      "pin": "S",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 880
+     },
+     {
+      "pin": "D",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1040
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1024,
+      "y": 960
+     },
+     "to": {
+      "x": 1024,
+      "y": 1024
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     384,
+     688
+    ],
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 384
+     },
+     "to": {
+      "x": 384,
+      "y": 992
+     }
+    },
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": [
+     416,
+     992
+    ],
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 992
+     },
+     "to": {
+      "x": 448,
+      "y": 992
+     }
+    },
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": [
+     448,
+     1136
+    ],
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 1088
+     },
+     "to": {
+      "x": 448,
+      "y": 1184
+     }
+    },
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": [
+     1312,
+     1088
+    ],
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1088,
+      "y": 1088
+     },
+     "to": {
+      "x": 1536,
+      "y": 1088
+     }
+    },
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": [
+     976,
+     576
+    ],
+    "coordinates_sha256": "c1ccaed1d48da930",
+    "labels": [
+     "vcas"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Mcasc",
+      "x": 944,
+      "y": 608
+     },
+     {
+      "pin": "G",
+      "reference": "Mcasco",
+      "x": 1104,
+      "y": 608
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 960,
+      "y": 576
+     },
+     "to": {
+      "x": 992,
+      "y": 576
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     992,
+     640
+    ],
+    "coordinates_sha256": "c1ccaed1d48da930",
+    "labels": [
+     "vcas"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Mcasc",
+      "x": 944,
+      "y": 608
+     },
+     {
+      "pin": "G",
+      "reference": "Mcasco",
+      "x": 1104,
+      "y": 608
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 992,
+      "y": 576
+     },
+     "to": {
+      "x": 992,
+      "y": 704
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     384,
+     192
+    ],
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 128
+     },
+     "to": {
+      "x": 384,
+      "y": 256
+     }
+    },
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": [
+     1152,
+     192
+    ],
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 128
+     },
+     "to": {
+      "x": 1152,
+      "y": 256
+     }
+    },
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": [
+     992,
+     128
+    ],
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 320,
+      "y": 128
+     },
+     "to": {
+      "x": 1664,
+      "y": 128
+     }
+    },
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": [
+     1664,
+     832
+    ],
+    "coordinates_sha256": "25a0d75f18daabef",
+    "labels": [
+     "vinp"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Mino",
+      "x": 1200,
+      "y": 864
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1216,
+      "y": 832
+     },
+     "to": {
+      "x": 2112,
+      "y": 832
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     1152,
+     656
+    ],
+    "coordinates_sha256": "46e11201986fc30e",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cc",
+      "x": 1376,
+      "y": 496
+     },
+     {
+      "pin": "S",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 784
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 640
+     },
+     "to": {
+      "x": 1152,
+      "y": 672
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     1264,
+     672
+    ],
+    "coordinates_sha256": "46e11201986fc30e",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cc",
+      "x": 1376,
+      "y": 496
+     },
+     {
+      "pin": "S",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 784
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 672
+     },
+     "to": {
+      "x": 1376,
+      "y": 672
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     384,
+     272
+    ],
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 256
+     },
+     "to": {
+      "x": 384,
+      "y": 288
+     }
+    },
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": [
+     384,
+     1032
+    ],
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 1040
+     },
+     "to": {
+      "x": 384,
+      "y": 1024
+     }
+    },
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": [
+     440,
+     1088
+    ],
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 448,
+      "y": 1088
+     },
+     "to": {
+      "x": 432,
+      "y": 1088
+     }
+    },
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": [
+     368,
+     1088
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 384,
+      "y": 1088
+     },
+     "to": {
+      "x": 352,
+      "y": 1088
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     896,
+     376
+    ],
+    "coordinates_sha256": "5eb08cdec140b8d4",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1",
+      "x": 944,
+      "y": 288
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1o",
+      "x": 1104,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 896,
+      "y": 368
+     },
+     "to": {
+      "x": 896,
+      "y": 384
+     }
+    },
+    "total_coordinates": 12,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     944,
+     304
+    ],
+    "coordinates_sha256": "5eb08cdec140b8d4",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1",
+      "x": 944,
+      "y": 288
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1o",
+      "x": 1104,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 944,
+      "y": 320
+     },
+     "to": {
+      "x": 944,
+      "y": 288
+     }
+    },
+    "total_coordinates": 12,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     896,
+     520
+    ],
+    "coordinates_sha256": "5eb08cdec140b8d4",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1",
+      "x": 944,
+      "y": 288
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1o",
+      "x": 1104,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 896,
+      "y": 528
+     },
+     "to": {
+      "x": 896,
+      "y": 512
+     }
+    },
+    "total_coordinates": 12,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     952,
+     576
+    ],
+    "coordinates_sha256": "c1ccaed1d48da930",
+    "labels": [
+     "vcas"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Mcasc",
+      "x": 944,
+      "y": 608
+     },
+     {
+      "pin": "G",
+      "reference": "Mcasco",
+      "x": 1104,
+      "y": 608
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 960,
+      "y": 576
+     },
+     "to": {
+      "x": 944,
+      "y": 576
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     880,
+     576
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 896,
+      "y": 576
+     },
+     "to": {
+      "x": 864,
+      "y": 576
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     896,
+     888
+    ],
+    "coordinates_sha256": "8dfa2cc321d7d465",
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "Min",
+      "x": 896,
+      "y": 880
+     },
+     {
+      "pin": "S",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 880
+     },
+     {
+      "pin": "D",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1040
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 896,
+      "y": 880
+     },
+     "to": {
+      "x": 896,
+      "y": 896
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     848,
+     848
+    ],
+    "coordinates_sha256": "eaa387818e9d5cea",
+    "labels": [
+     "vinn"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Min",
+      "x": 848,
+      "y": 864
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 848,
+      "y": 832
+     },
+     "to": {
+      "x": 848,
+      "y": 864
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     1152,
+     264
+    ],
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 272
+     },
+     "to": {
+      "x": 1152,
+      "y": 256
+     }
+    },
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": [
+     1096,
+     320
+    ],
+    "coordinates_sha256": "5eb08cdec140b8d4",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1",
+      "x": 944,
+      "y": 288
+     },
+     {
+      "pin": "G",
+      "reference": "Mld1o",
+      "x": 1104,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1088,
+      "y": 320
+     },
+     "to": {
+      "x": 1104,
+      "y": 320
+     }
+    },
+    "total_coordinates": 12,
+    "total_pins": 4
+   },
+   {
+    "at": [
+     1168,
+     320
+    ],
+    "coordinates_sha256": "b4a5181e8656c46a",
+    "labels": [
+     "vdd"
+    ],
+    "pins": [
+     {
+      "pin": "In",
+      "reference": "Iref",
+      "x": 384,
+      "y": 240
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1",
+      "x": 896,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 272
+     },
+     {
+      "pin": "B",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 320
+     },
+     {
+      "pin": "S",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 272
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 320
+     },
+     "to": {
+      "x": 1184,
+      "y": 320
+     }
+    },
+    "total_coordinates": 21,
+    "total_pins": 7
+   },
+   {
+    "at": [
+     1152,
+     632
+    ],
+    "coordinates_sha256": "46e11201986fc30e",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cc",
+      "x": 1376,
+      "y": 496
+     },
+     {
+      "pin": "S",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 784
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 624
+     },
+     "to": {
+      "x": 1152,
+      "y": 640
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     1104,
+     592
+    ],
+    "coordinates_sha256": "c1ccaed1d48da930",
+    "labels": [
+     "vcas"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Mcasc",
+      "x": 944,
+      "y": 608
+     },
+     {
+      "pin": "G",
+      "reference": "Mcasco",
+      "x": 1104,
+      "y": 608
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1104,
+      "y": 576
+     },
+     "to": {
+      "x": 1104,
+      "y": 608
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     1152,
+     776
+    ],
+    "coordinates_sha256": "46e11201986fc30e",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cc",
+      "x": 1376,
+      "y": 496
+     },
+     {
+      "pin": "S",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 784
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 784
+     },
+     "to": {
+      "x": 1152,
+      "y": 768
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     1208,
+     832
+    ],
+    "coordinates_sha256": "25a0d75f18daabef",
+    "labels": [
+     "vinp"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "Mino",
+      "x": 1200,
+      "y": 864
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1216,
+      "y": 832
+     },
+     "to": {
+      "x": 1200,
+      "y": 832
+     }
+    },
+    "total_coordinates": 4,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     1136,
+     832
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1152,
+      "y": 832
+     },
+     "to": {
+      "x": 1120,
+      "y": 832
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     1600,
+     376
+    ],
+    "coordinates_sha256": "736a546790771c79",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1040
+     },
+     {
+      "pin": "D",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 368
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1600,
+      "y": 368
+     },
+     "to": {
+      "x": 1600,
+      "y": 384
+     }
+    },
+    "total_coordinates": 11,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     1552,
+     304
+    ],
+    "coordinates_sha256": "bac3a8098ae65a01",
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 528
+     },
+     {
+      "pin": "D",
+      "reference": "Mld1o",
+      "x": 1152,
+      "y": 368
+     },
+     {
+      "pin": "G",
+      "reference": "Ms2",
+      "x": 1552,
+      "y": 288
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1552,
+      "y": 320
+     },
+     "to": {
+      "x": 1552,
+      "y": 288
+     }
+    },
+    "total_coordinates": 10,
+    "total_pins": 3
+   },
+   {
+    "at": [
+     1600,
+     1032
+    ],
+    "coordinates_sha256": "736a546790771c79",
+    "labels": [
+     "out"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1040
+     },
+     {
+      "pin": "D",
+      "reference": "Ms2",
+      "x": 1600,
+      "y": 368
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1600,
+      "y": 1040
+     },
+     "to": {
+      "x": 1600,
+      "y": 1024
+     }
+    },
+    "total_coordinates": 11,
+    "total_pins": 2
+   },
+   {
+    "at": [
+     1544,
+     1088
+    ],
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1536,
+      "y": 1088
+     },
+     "to": {
+      "x": 1552,
+      "y": 1088
+     }
+    },
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": [
+     1616,
+     1088
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1600,
+      "y": 1088
+     },
+     "to": {
+      "x": 1632,
+      "y": 1088
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     1856,
+     624
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1856,
+      "y": 608
+     },
+     "to": {
+      "x": 1856,
+      "y": 640
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     1024,
+     1144
+    ],
+    "coordinates_sha256": "a047c4bbf061f630",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasc",
+      "x": 896,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 576
+     },
+     {
+      "pin": "B",
+      "reference": "Min",
+      "x": 896,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 832
+     },
+     {
+      "pin": "B",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mld2",
+      "x": 1600,
+      "y": 1136
+     },
+     {
+      "pin": "B",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1088
+     },
+     {
+      "pin": "S",
+      "reference": "Mtail",
+      "x": 1024,
+      "y": 1136
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1024,
+      "y": 1136
+     },
+     "to": {
+      "x": 1024,
+      "y": 1152
+     }
+    },
+    "total_coordinates": 28,
+    "total_pins": 10
+   },
+   {
+    "at": [
+     1072,
+     1104
+    ],
+    "coordinates_sha256": "ed9fee03e1852c54",
+    "pins": [
+     {
+      "pin": "Out",
+      "reference": "Iref",
+      "x": 384,
+      "y": 368
+     },
+     {
+      "pin": "D",
+      "reference": "Mbias",
+      "x": 384,
+      "y": 1040
+     },
+     {
+      "pin": "G",
+      "reference": "Mbias",
+      "x": 432,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mld2",
+      "x": 1552,
+      "y": 1120
+     },
+     {
+      "pin": "G",
+      "reference": "Mtail",
+      "x": 1072,
+      "y": 1120
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1072,
+      "y": 1088
+     },
+     "to": {
+      "x": 1072,
+      "y": 1120
+     }
+    },
+    "total_coordinates": 17,
+    "total_pins": 5
+   },
+   {
+    "at": [
+     1392,
+     480
+    ],
+    "coordinates_sha256": "46e11201986fc30e",
+    "pins": [
+     {
+      "pin": "1",
+      "reference": "Cc",
+      "x": 1376,
+      "y": 496
+     },
+     {
+      "pin": "S",
+      "reference": "Mcasco",
+      "x": 1152,
+      "y": 624
+     },
+     {
+      "pin": "D",
+      "reference": "Mino",
+      "x": 1152,
+      "y": 784
+     }
+    ],
+    "snapped_to_wire": {
+     "from": {
+      "x": 1376,
+      "y": 480
+     },
+     "to": {
+      "x": 1408,
+      "y": 480
+     }
+    },
+    "total_coordinates": 9,
+    "total_pins": 3
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/connectivity/unconnected_pins.asc": {
   "components": {
    "rows": [
@@ -99586,6 +104374,428 @@
     },
     "total_coordinates": 5,
     "total_pins": 3
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/wire_over_gate_pin.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 160,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 208,
+       "y": 128
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 160,
+       "y": 208
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 208,
+       "y": 224
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 208,
+       "y": 176
+      }
+     ],
+     "position": {
+      "x": 160,
+      "y": 128
+     },
+     "reference": "M1",
+     "rotation": "R0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    }
+   ],
+   "total": 1
+  },
+  "nets": [
+   {
+    "at": "M1.D",
+    "coordinates_sha256": "4b43ac845b44bb7f",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.G",
+    "coordinates_sha256": "f35c127364df00dd",
+    "labels": [
+     "w"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.S",
+    "coordinates_sha256": "902a5f8c2dfe9c65",
+    "labels": [
+     "s"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.B",
+    "coordinates_sha256": "a90cb48698db92ee",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 208,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:d",
+    "coordinates_sha256": "4b43ac845b44bb7f",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:s",
+    "coordinates_sha256": "902a5f8c2dfe9c65",
+    "labels": [
+     "s"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "a90cb48698db92ee",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 208,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:w",
+    "coordinates_sha256": "f35c127364df00dd",
+    "labels": [
+     "w"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     160,
+     208
+    ],
+    "coordinates_sha256": "f35c127364df00dd",
+    "labels": [
+     "w"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/wire_over_source_pin.asc": {
+  "components": {
+   "rows": [
+    {
+     "bounding_box": {
+      "height": 96,
+      "width": 48,
+      "x": 160,
+      "y": 128
+     },
+     "pins": [
+      {
+       "dir": "up",
+       "name": "D",
+       "order": 1,
+       "x": 208,
+       "y": 128
+      },
+      {
+       "dir": "left",
+       "name": "G",
+       "order": 2,
+       "x": 160,
+       "y": 208
+      },
+      {
+       "dir": "down",
+       "name": "S",
+       "order": 3,
+       "x": 208,
+       "y": 224
+      },
+      {
+       "dir": "right",
+       "name": "B",
+       "order": 4,
+       "x": 208,
+       "y": 176
+      }
+     ],
+     "position": {
+      "x": 160,
+      "y": 128
+     },
+     "reference": "M1",
+     "rotation": "R0",
+     "symbol": "nmos4",
+     "value": "NMOS"
+    }
+   ],
+   "total": 1
+  },
+  "nets": [
+   {
+    "at": "M1.D",
+    "coordinates_sha256": "4b43ac845b44bb7f",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.G",
+    "coordinates_sha256": "9422e4ac2135fded",
+    "labels": [
+     "g"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.S",
+    "coordinates_sha256": "8b5788d76fc591b2",
+    "labels": [
+     "w"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
+   },
+   {
+    "at": "M1.B",
+    "coordinates_sha256": "a90cb48698db92ee",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 208,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:d",
+    "coordinates_sha256": "4b43ac845b44bb7f",
+    "labels": [
+     "d"
+    ],
+    "pins": [
+     {
+      "pin": "D",
+      "reference": "M1",
+      "x": 208,
+      "y": 128
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:g",
+    "coordinates_sha256": "9422e4ac2135fded",
+    "labels": [
+     "g"
+    ],
+    "pins": [
+     {
+      "pin": "G",
+      "reference": "M1",
+      "x": 160,
+      "y": 208
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:0",
+    "coordinates_sha256": "a90cb48698db92ee",
+    "labels": [
+     "0"
+    ],
+    "pins": [
+     {
+      "pin": "B",
+      "reference": "M1",
+      "x": 208,
+      "y": 176
+     }
+    ],
+    "total_coordinates": 1,
+    "total_pins": 1
+   },
+   {
+    "at": "net:w",
+    "coordinates_sha256": "8b5788d76fc591b2",
+    "labels": [
+     "w"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
+   },
+   {
+    "at": [
+     208,
+     224
+    ],
+    "coordinates_sha256": "8b5788d76fc591b2",
+    "labels": [
+     "w"
+    ],
+    "pins": [
+     {
+      "pin": "S",
+      "reference": "M1",
+      "x": 208,
+      "y": 224
+     }
+    ],
+    "total_coordinates": 3,
+    "total_pins": 1
    }
   ]
  },

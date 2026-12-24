@@ -281,6 +281,13 @@ _READ_OTHERWISE_EVIDENCE = "the recordings that show the readings: at most five"
 
 _SOURCES_STAMPED = "one per source file the answer was computed from and stamped"
 
+_LIBRARY_FOLDERS = (
+    "one per folder a bare name is looked for in: the card's, the deck's, the build's own "
+    "(deck_staging.BARE_NAME_SEARCH) and those of the Library Search Path setting"
+)
+
+#: Beside a list of the same length in the entry or the reply it is in.
+_ANGLES = "one per step of a run, and only where a .meas result was complex"
 NEVER_BOUNDS: dict[tuple[str, str], str] = {
     **{
         (handler, at): _SOURCES_STAMPED
@@ -353,6 +360,9 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         )
         for key in ("removed_wires", "removed_labels", "kept_wires")
     },
+    ("schematic_edit.handle_edit_schematic", "results[].cut_wires"): (
+        "the wires that draw one stretch between two pins of one part"
+    ),
     **{
         ("schematic_edit.handle_edit_schematic", f"views.{view}.items[].pins"): (
             "the pins of one part's symbol"
@@ -487,8 +497,7 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
         "one per file the deck reads: itself, its includes and its libraries"
     ),
     ("inspect_tools.handle_inspect", "results[].data.precedence"): (
-        "one per symbol folder searched: the sheet's, each configured one, and the "
-        "LTspice build's"
+        "one per symbol folder searched: the sheet's, each configured one, and the LTspice build's"
     ),
     ("inspect_tools.handle_inspect", "results[].data.pins_by_rotation.*"): (
         "the pins of one symbol at one of its eight rotations"
@@ -512,6 +521,12 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ("verify.handle_verify_circuit", "checks_run"): "one per check verify_circuit has",
     ("verify.handle_verify_circuit", "checks_skipped"): "one per check verify_circuit has",
     ("verify.handle_verify_circuit", "scene.bbox"): "four numbers",
+    # One card's lookup of a library file, the same record as a run's.
+    ("verify.handle_verify_circuit", "library_files_read.read[].looked"): _LIBRARY_FOLDERS,
+    ("verify.handle_verify_circuit", "library_files_read.read[].others"): _LIBRARY_FOLDERS,
+    ("verify.handle_verify_circuit", "library_files_read.not_searched"): (
+        "one sentence per place of LTspice's library that was not searched"
+    ),
     ("analysis.handle_plot_waveform", "window_used"): "two numbers",
     ("analysis.handle_plot_waveform", "ltspice.panes"): (
         "one per panel the call asks for, at most analysis._MAX_PANELS (8)"
@@ -652,6 +667,23 @@ NEVER_BOUNDS: dict[tuple[str, str], str] = {
     ),
 }
 
+
+NEVER_BOUNDS.update(
+    {
+        ("analyze.handle_analyze_results", f"results.*.{path}"): bound
+        for path, bound in (
+            *(
+                (f"{rows}[].{key}", bound)
+                for rows in ("values", "per_run.items")
+                for key, bound in (
+                    ("blocks_left_out", "the blocks one recipe's value has"),
+                    ("value.stats.*.angle_deg", _ANGLES),
+                )
+            ),
+            ("reduced[].angle_deg", _ANGLES),
+        )
+    }
+)
 
 #: The analysis attached to a run is an answer of analyze_results, declared
 #: by that tool's schema: each list in it is bounded as that tool's is.

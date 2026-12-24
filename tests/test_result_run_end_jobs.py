@@ -165,7 +165,8 @@ async def test_a_run_ltspice_stopped_on_a_failure_at_its_cases_path_quotes_its_l
     the runner fails the case (convergence_failed), leaving the raw. Read by
     its path, the raw is quoted with the line of the case's own log, the
     job's refusal as a fact and its status call; analyze_results relays the
-    line once."""
+    line once. A stepped raw takes where each step starts from its log, which
+    the failed run left under that other name."""
     state, job = await _run(config, work_dir, build, case)
     (run,) = job.cases
     assert (run.status, run.failure_code) == ("failed", "convergence_failed")
@@ -175,12 +176,6 @@ async def test_a_run_ltspice_stopped_on_a_failure_at_its_cases_path_quotes_its_l
     log_text = rec.recorded(build, f"{case}.log").read_bytes()
 
     found = await _routes(state, "V(a)", path=raw)
-    if case == "log/cond_grid_step_timestep_collapse":
-        # A stepped raw takes where each step starts from its log, which the
-        # failed run left under another name: the chart refuses it, as it
-        # refuses a stepped raw read by its path with no log beside it.
-        refusal = found.pop("plot_waveform")
-        assert isinstance(refusal, str) and "Step boundaries are unresolved" in refusal
     for route, entry in _each_says(found, "run_stopped_on_failure").items():
         assert _job_facts(entry) == {
             "job_id": job.job_id,

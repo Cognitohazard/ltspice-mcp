@@ -838,22 +838,22 @@ class TestSheetOpenInAWindow:
         assert data["commit_state"] == "committed"
         assert "observations" not in data
         assert [(row["pid"], row["shown"]) for row in data["open_in_ltspice"]] == [(pid, True)]
-        (held,) = await asyncio.to_thread(windows.holding, sheet)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         assert "SYMATTR Value 2.2k" in held.text
         committed = await asyncio.to_thread(sheet.read_bytes)
-        symbols = ltspice_state.symbols.for_sheet(sheet)
         assert content_difference(committed.decode("cp1252"), held.text, symbols) is None
 
         # Someone changes the sheet in the window and does not save it.
         changed = held.text.replace("SYMATTR Value 2.2k", "SYMATTR Value 9k")
-        await asyncio.to_thread(windows.show, held, changed)
+        await asyncio.to_thread(windows.show, held, changed, symbols)
 
         refused = await self._edit(ltspice_state, sheet, "4.7k")
 
         assert refused["commit_state"] == "not_committed"
         assert refused["error"]["code"] == "open_window_differs"
         assert await asyncio.to_thread(sheet.read_bytes) == committed
-        (still,) = await asyncio.to_thread(windows.holding, sheet)
+        (still,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         assert "SYMATTR Value 9k" in still.text
 
     async def test_a_window_the_user_agreed_to_keep_is_saved_and_the_edit_then_commits(
@@ -867,17 +867,18 @@ class TestSheetOpenInAWindow:
 
         sheet, pid = open_sheet
         windows = ltspice_state.open_windows
-        (held,) = await asyncio.to_thread(windows.holding, sheet)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         # Someone changes the sheet in the window and does not save it.
         changed = held.text.replace("SYMATTR Value 1k", "SYMATTR Value 9k")
-        await asyncio.to_thread(windows.show, held, changed)
+        await asyncio.to_thread(windows.show, held, changed, symbols)
 
         saved = await self._edit(ltspice_state, sheet, ops=[], open_window="save")
 
         assert saved["commit_state"] == "committed", saved
         assert [(row["pid"], row["saved"]) for row in saved["open_in_ltspice"]] == [(pid, True)]
         on_disk = await asyncio.to_thread(sheet.read_bytes)
-        assert file_difference(on_disk, changed, ltspice_state.symbols.for_sheet(sheet)) is None
+        assert file_difference(on_disk, changed, symbols) is None
         assert saved["sha256"] == hashlib.sha256(on_disk).hexdigest()
         await self._window_settled(ltspice_state, pid)
 
@@ -893,11 +894,14 @@ class TestSheetOpenInAWindow:
 
         sheet, (first, second) = open_twice
         windows = ltspice_state.open_windows
-        held = {each.pid: each for each in await asyncio.to_thread(windows.holding, sheet)}
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        held = {
+            each.pid: each for each in await asyncio.to_thread(windows.holding, sheet, symbols)
+        }
         assert sorted(held) == sorted([first, second])
         for pid, value in ((first, "9k"), (second, "7k")):
             changed = held[pid].text.replace("SYMATTR Value 1k", f"SYMATTR Value {value}")
-            await asyncio.to_thread(windows.show, held[pid], changed)
+            await asyncio.to_thread(windows.show, held[pid], changed, symbols)
 
         unchosen = await self._edit(ltspice_state, sheet, ops=[], open_window="save")
         assert unchosen["error"]["code"] == "window_not_chosen", unchosen
@@ -915,8 +919,7 @@ class TestSheetOpenInAWindow:
         ]
         on_disk = await asyncio.to_thread(sheet.read_bytes)
         assert "SYMATTR Value 7k" in on_disk.decode("cp1252")
-        now = await asyncio.to_thread(windows.holding, sheet)
-        symbols = ltspice_state.symbols.for_sheet(sheet)
+        now = await asyncio.to_thread(windows.holding, sheet, symbols)
         assert [file_difference(on_disk, each.text, symbols) for each in now] == [None, None]
         for pid in (first, second):
             await self._window_settled(ltspice_state, pid)
@@ -934,10 +937,11 @@ class TestSheetOpenInAWindow:
         sheet, pid = open_sheet
         windows = ltspice_state.open_windows
         on_disk = await asyncio.to_thread(sheet.read_bytes)
-        (held,) = await asyncio.to_thread(windows.holding, sheet)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         # Someone changes the sheet in the window and does not save it.
         changed = held.text.replace("SYMATTR Value 1k", "SYMATTR Value 9k")
-        await asyncio.to_thread(windows.show, held, changed)
+        await asyncio.to_thread(windows.show, held, changed, symbols)
 
         dropped = await self._edit(ltspice_state, sheet, ops=[], open_window="discard")
 
@@ -946,8 +950,8 @@ class TestSheetOpenInAWindow:
             (pid, True)
         ]
         assert await asyncio.to_thread(sheet.read_bytes) == on_disk
-        (now,) = await asyncio.to_thread(windows.holding, sheet)
-        assert file_difference(on_disk, now.text, ltspice_state.symbols.for_sheet(sheet)) is None
+        (now,) = await asyncio.to_thread(windows.holding, sheet, symbols)
+        assert file_difference(on_disk, now.text, symbols) is None
         await self._window_settled(ltspice_state, pid)
 
         data = await self._edit(ltspice_state, sheet, "2.2k")
@@ -973,7 +977,8 @@ class TestSheetOpenInAWindow:
         assert [
             (row["pid"], row["shown"], row.get("reopened")) for row in data["open_in_ltspice"]
         ] == [(pid, True, True)]
-        (held,) = await asyncio.to_thread(windows.holding, sheet)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         assert "SYMATTR Value 2.2k" in held.text
         await self._window_settled(ltspice_state, pid)
 
@@ -1010,9 +1015,13 @@ class TestSheetOpenInAWindow:
 
         # Someone changes the sheet in the window and does not save it.
         windows = ltspice_state.open_windows
-        (held,) = await asyncio.to_thread(windows.holding, sheet)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         await asyncio.to_thread(
-            windows.show, held, held.text.replace("SYMATTR Value 1k", "SYMATTR Value 9k")
+            windows.show,
+            held,
+            held.text.replace("SYMATTR Value 1k", "SYMATTR Value 9k"),
+            symbols,
         )
 
         design = await ask()
@@ -1252,7 +1261,9 @@ class TestSheetOpenInAWindow:
         """A sheet the window opened with no results beside it, and the job of
         a run of it made afterwards."""
         sheet = await self._a_sheet_with_a_run(work_dir, name)
-        await asyncio.to_thread(state.open_windows.open_sheet, sheet)
+        await asyncio.to_thread(
+            state.open_windows.open_sheet, sheet, state.symbols.for_sheet(sheet)
+        )
         receipt = await _run_deck(state, f"{name}-run", str(sheet))
         return sheet, receipt["job_id"]
 
@@ -1292,7 +1303,9 @@ class TestSheetOpenInAWindow:
 
         _sheet, pid = open_sheet
         sheet = await self._a_sheet_with_a_run(work_dir, "edited")
-        await asyncio.to_thread(ltspice_state.open_windows.open_sheet, sheet)
+        await asyncio.to_thread(
+            ltspice_state.open_windows.open_sheet, sheet, ltspice_state.symbols.for_sheet(sheet)
+        )
         edited = await self._edit(ltspice_state, sheet, "2.2k")
         assert edited["commit_state"] == "committed"
         receipt = await _run_deck(ltspice_state, "edited-run", str(sheet))
@@ -1306,10 +1319,9 @@ class TestSheetOpenInAWindow:
             True,
         ), shown
         assert await asyncio.to_thread(sheet.read_bytes) == committed
-        (held,) = await asyncio.to_thread(ltspice_state.open_windows.holding, sheet)
-        assert (
-            file_difference(committed, held.text, ltspice_state.symbols.for_sheet(sheet)) is None
-        )
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(ltspice_state.open_windows.holding, sheet, symbols)
+        assert file_difference(committed, held.text, symbols) is None
         assert "SYMATTR Value 2.2k" in held.text
         await self._window_settled(ltspice_state, pid)
 
@@ -1319,16 +1331,17 @@ class TestSheetOpenInAWindow:
         _sheet, pid = open_sheet
         sheet, job_id = await self._opened_before_it_ran(ltspice_state, work_dir, "unsaved")
         windows = ltspice_state.open_windows
-        (held,) = await asyncio.to_thread(windows.holding, sheet)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         changed = held.text.replace("SYMATTR Value 1k", "SYMATTR Value 9k")
-        await asyncio.to_thread(windows.show, held, changed)
+        await asyncio.to_thread(windows.show, held, changed, symbols)
 
         shown = await self._plot(ltspice_state, job_id, "V(filtered)")
 
         assert (shown["shown"], shown["tied"]) == (True, False), shown
         assert shown["differs_from_file"] is True
         assert "sheet_reopened" not in shown
-        (still,) = await asyncio.to_thread(windows.holding, sheet)
+        (still,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         assert still.text == changed
         assert await self._drawn(ltspice_state, pid, sheet.with_suffix(".raw")) == [
             ["V(filtered)"]
@@ -1342,9 +1355,10 @@ class TestSheetOpenInAWindow:
         _sheet, pid = open_sheet
         sheet, job_id = await self._opened_before_it_ran(ltspice_state, work_dir, "dropped")
         windows = ltspice_state.open_windows
-        (held,) = await asyncio.to_thread(windows.holding, sheet)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         changed = held.text.replace("SYMATTR Value 1k", "SYMATTR Value 9k")
-        await asyncio.to_thread(windows.show, held, changed)
+        await asyncio.to_thread(windows.show, held, changed, symbols)
         alone = await self._plot(ltspice_state, job_id, "V(filtered)")
         assert (alone["shown"], alone["tied"]) == (True, False), alone
 

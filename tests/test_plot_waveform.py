@@ -68,14 +68,14 @@ class TestDownsampleMinmax:
         x = np.arange(10_000, dtype=float)
         y = np.zeros(10_000)
         y[4321] = 999.0  # a one-sample spike
-        _, ys = downsample_minmax(x, y, 200)
+        _, ys = downsample_minmax(x, y, 200, "linear")
         assert len(ys) <= 220
         assert max(ys) == pytest.approx(999.0)  # spike amplitude survives
 
     def test_roughly_target_size(self):
         x = np.arange(100_000, dtype=float)
         y = np.sin(x / 100.0)
-        _, ys = downsample_minmax(x, y, 1000)
+        _, ys = downsample_minmax(x, y, 1000, "linear")
         assert 900 <= len(ys) <= 1100
 
     def test_descending_axis_not_collapsed(self):
@@ -85,7 +85,7 @@ class TestDownsampleMinmax:
         # descending (caller) order.
         x = np.linspace(5.0, 0.0, 10_000)  # descending
         y = np.sin(x) * x
-        xs, ys = downsample_minmax(x, y, 1000)
+        xs, ys = downsample_minmax(x, y, 1000, "linear")
         assert 900 <= len(ys) <= 1100  # not collapsed to 2
         assert xs[0] > xs[-1]  # preserved descending order
         # The spike-preservation property still holds (global extremes survive).

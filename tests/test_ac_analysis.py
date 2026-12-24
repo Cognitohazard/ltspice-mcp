@@ -592,7 +592,7 @@ class TestStabilityMetrics:
         f = _log_freqs(0, 8, 500)
         H = _two_pole_loop(f, 1000.0, 1000.0, 100000.0)
         r = compute_stability_metrics(f, H)
-        assert r["stability"] == "unconditional"
+        assert r["stability"] == "margins_positive"
         assert r["gain_margin_worst_db"] is None
         assert r["phase_margin_worst_deg"] is not None
 
@@ -607,7 +607,7 @@ class TestStabilityMetrics:
         f = _log_freqs(0, 6, 200)
         H = 0.1 * _lpf_1pole(f, 1000.0)  # max gain = -20 dB
         r = compute_stability_metrics(f, H)
-        assert r["stability"] == "always_below_unity"
+        assert r["stability"] == "no_unity_crossing"
         assert r["phase_margin_worst_deg"] is None
         assert not r["unity_gain_crossovers"]
 
@@ -618,35 +618,36 @@ class TestStabilityMetrics:
         r = compute_stability_metrics(f, H)
         assert r["dc_gain_db"] == pytest.approx(20 * np.log10(A), abs=0.01)
 
-    def test_2pole_low_phase_margin_warns_marginal(self):
-        # Regression: two coincident poles at 100 Hz with modest
-        # DC gain push the unity crossover well above both poles → ~20° phase
-        # margin, yet the phase never crosses -180° so the loop classifies
-        # "unconditional". That label must carry a marginal-ringing advisory.
+    def test_2pole_low_phase_margin_is_stated_without_a_judgement(self):
+        # Two coincident poles at 100 Hz with modest DC gain push the unity
+        # crossover well above both poles, to 100*sqrt(31) Hz: a phase margin
+        # of 180 - 2*atan(sqrt(31)) = 20.36 degrees, yet the phase never
+        # reaches -180°. The margin is the answer; no warning restates it.
         f = _log_freqs(0, 7, 4000)
         H = _two_pole_loop(f, 32.0, 100.0, 100.0)
         r = compute_stability_metrics(f, H)
-        assert r["stability"] == "unconditional"
+        assert r["stability"] == "margins_positive"
         pm = r["phase_margin_worst_deg"]
         assert pm is not None and pm < 45.0
-        assert any("marginal" in w.lower() for w in r["warnings"])
+        assert pm == pytest.approx(20.36, abs=0.01)
+        assert r["warnings"] == []
 
-    def test_2pole_high_phase_margin_no_marginal_warning(self):
+    def test_2pole_high_phase_margin_has_no_warning(self):
         # Dominant-pole design: crossover sits just past the dominant pole, so
-        # phase margin is comfortable and no marginal advisory fires.
+        # phase margin is large, and there is nothing to warn of.
         f = _log_freqs(0, 7, 4000)
         H = _two_pole_loop(f, 10.0, 10.0, 1_000_000.0)
         r = compute_stability_metrics(f, H)
-        assert r["stability"] == "unconditional"
+        assert r["stability"] == "margins_positive"
         pm = r["phase_margin_worst_deg"]
         assert pm is not None and pm > 45.0
-        assert not any("marginal" in w.lower() for w in r["warnings"])
+        assert r["warnings"] == []
 
     def test_allpass_flat_at_unity_is_degenerate(self):
         # An allpass has |H| = 1 (0 dB) at every frequency: the magnitude only
         # grazes 0 dB with float-epsilon wobble, so it must NOT register dozens
-        # of unity-gain crossings nor classify as conditionally stable. It is a
-        # degenerate flat-at-unity response with at most one (spurious) crossing.
+        # of unity-gain crossings, each with a margin. It has at most one
+        # (spurious) crossing.
         f = _log_freqs(0, 6, 1000)
         fp = 1000.0
         s = 1j * 2 * np.pi * f
@@ -654,24 +655,24 @@ class TestStabilityMetrics:
         H = (1 - s / w) / (1 + s / w)  # first-order allpass, |H| == 1 exactly
         r = compute_stability_metrics(f, H)
         assert len(r["unity_gain_crossovers"]) <= 1
-        assert r["stability"] != "conditional"
-        assert r["stability"] == "flat_at_unity"
+        assert r["phase_margins"] == []
+        assert r["stability"] == "no_unity_crossing"
 
     def test_loop_starting_just_above_unity_keeps_its_crossover(self):
         # A loop whose magnitude starts just above unity — inside the unity-gain
         # deadband (+0.1 dB) — then rolls off well below unity genuinely crosses
         # 0 dB. The deadband must not drop that crossover and misclassify the
-        # loop as "always_below_unity" with no phase margin.
+        # loop as "no_unity_crossing" with no phase margin.
         f = _log_freqs(0, 6, 1000)
         gain = 10 ** (0.1 / 20)  # +0.1 dB DC, inside the ±0.3 dB deadband
         H = gain * _lpf_1pole(f, 1000.0)
         r = compute_stability_metrics(f, H)
-        assert r["stability"] != "always_below_unity"
+        assert r["stability"] != "no_unity_crossing"
         assert r["unity_gain_crossovers"]
         assert r["phase_margin_worst_deg"] is not None
 
     def test_worst_phase_margin_is_most_negative_not_smallest_magnitude(self):
-        # A conditionally stable loop crossing unity at 10 Hz, 1 kHz and
+        # A loop crossing unity at 10 Hz, 1 kHz and
         # 100 kHz, with the phase held flat around each crossing at -120°,
         # -200° and -175°: margins of +60°, -20° and +5°. The worst margin is
         # the most negative one, not the one smallest in magnitude.
@@ -690,7 +691,7 @@ class TestStabilityMetrics:
             [60.0, -20.0, 5.0], abs=1e-6
         )
         assert r["phase_margin_worst_deg"] == pytest.approx(-20.0, abs=1e-6)
-        assert r["stability"] == "conditional"
+        assert r["stability"] == "margin_not_positive"
 
 
 # ---------------------------------------------------------------------------
@@ -822,7 +823,7 @@ class TestStabilityPhaseWarning:
         H_lp = 1000 / (1 + 1j * omega / (2 * np.pi * 1e3))
         H = -H_lp  # inversion → phase starts at +180°
         out = compute_stability_metrics(freqs, H)
-        assert any("doesn't look like a loop-gain probe" in w for w in out["warnings"])
+        assert any("The start is not counted as a crossing" in w for w in out["warnings"])
 
     def test_silent_on_loop_probe(self):
         # Standard loop probe: phase starts at 0°.
@@ -830,7 +831,7 @@ class TestStabilityPhaseWarning:
         omega = 2 * np.pi * freqs
         H = 1000 / (1 + 1j * omega / (2 * np.pi * 1e3))
         out = compute_stability_metrics(freqs, H)
-        assert not any("doesn't look like a loop-gain probe" in w for w in out["warnings"])
+        assert not any("The start is not counted as a crossing" in w for w in out["warnings"])
 
 
 class TestPoleOrderTolerance:

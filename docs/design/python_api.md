@@ -599,7 +599,7 @@ raw.plots; raw.descriptor; raw.plot_index  # inventory and selected plot facts
 raw.table(step=0)              # native table rows; complex values use real/imag
 raw.compare(other, signals=None, step=0, other_step=None)  # per-signal differences
 raw.analysis_type; raw.dialect; raw.source          # provenance
-raw.observations               # [{code, kind, detail, evidence}]; partial_raw, coarse_compressed_waveform, compressed_transient, eight_bit_names, subcircuit_nodes_not_saved, raw_names_disagree, saves_not_stored, results_tail_not_read
+raw.observations               # [{code, kind, detail, evidence}]; partial_raw, coarse_compressed_waveform, compressed_transient, eight_bit_names, subcircuit_nodes_not_saved, raw_names_disagree, saves_not_stored, results_tail_not_read, sweep_values_missing
 api.measurements(job_id=..., run_index=0, case_id=None)
 api.measurements("result.raw")  # with its run's .log; XOR: path | job_id
 api.measurements("result.log")  # that log alone; the RAW is optional
@@ -659,7 +659,8 @@ ops.observations               # a log reader's dict (LogResult) says the same o
   `raw_names_disagree` for a job's run whose raw spells subcircuit members
   otherwise than its deck was read, and `saves_not_stored` for a job's run
   whose results hold nothing for a `.save` entry (with the entries it could
-  not check), and `job_record_unreadable` for a job another process runs
+  not check), and `sweep_values_missing` for a DC sweep that ended with no
+  point for some of its values, and `job_record_unreadable` for a job another process runs
   whose record could not be read now, so the case was read by the status last
   read. It is empty for a whole result.
   `measurements` and `device_op_points` return a
@@ -819,8 +820,11 @@ point the log printed beside a result that is its value is under
 `row["value"]["at"][name]`; a WHEN with no FIND's result is its crossing, so
 that is its `measured` value. Each entry of `measurements()` names the field
 holding its result in `answer` (`"value"` or `"at"`), or why it is not known
-in `answer_unknown`. The per-name `stats` block is left
-off the default row; `include={"fields": ["value"]}` returns it. A stepped
+in `answer_unknown`. A complex result (an AC `.meas` of a phasor) is its
+magnitude, with its angle in degrees in `row["value"]["angle_deg"][name]` and,
+one per step, in the entry's `angle_deg`; a real result has none. The per-name
+`stats` block is left off the default row, which names it in
+`blocks_left_out`; `include={"fields": ["value.stats"]}` returns it. A stepped
 run's row contains `stats`, with `failed_measurements` and `unreadable` over
 all its steps; `measurements()` gives an entry whose stepped table printed
 `failed` the steps it did, from 0, in `failed_steps`. Reductions read `stats` either way, so

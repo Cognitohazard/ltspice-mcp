@@ -27,7 +27,6 @@ import shutil
 from pathlib import Path
 
 import pytest
-from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.config import ServerConfig
 from ltspice_mcp.lib.ngspice_mode import mode_notes
@@ -61,13 +60,8 @@ KILTPSA_FLAGS = "ps lt ki a"
 """How ngspice-42 names the flags of ``kiltpsa`` in its log."""
 
 
-def _kiltpsa_session(work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> SessionState:
+def _kiltpsa_session(work_dir: Path) -> SessionState:
     """A session that runs real ngspice and models decks in ``kiltpsa``."""
-    # detect_simulators sets the mode on spicelib's class for the whole
-    # process; recording the current value first restores it afterwards.
-    monkeypatch.setattr(
-        NGspiceSimulator, "_compatibility_mode", NGspiceSimulator._compatibility_mode
-    )
     config = ServerConfig(
         simulator="ngspice",
         working_dir=work_dir,
@@ -117,7 +111,7 @@ async def test_ngspice_reads_the_deck_in_the_mode_the_server_models(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ):
-    state = _kiltpsa_session(work_dir, monkeypatch)
+    state = _kiltpsa_session(work_dir)
     _spiceinit_sets_hsa(location, tmp_path, monkeypatch)
     deck = work_dir / "multiplier.cir"
     deck.write_text(MULTIPLIER, encoding="utf-8")
@@ -158,7 +152,7 @@ async def test_a_sectioned_lib_fails_where_the_server_says_it_will(
     the lint refuses the deck and, with the lint off, the classifier names
     the mode as the cause of the failed run. Both read the configured mode;
     ngspice must read the same one."""
-    state = _kiltpsa_session(work_dir, monkeypatch)
+    state = _kiltpsa_session(work_dir)
     _spiceinit_sets_hsa(location, tmp_path, monkeypatch)
     (work_dir / "models.lib").write_text(
         ".lib tt\n.model dmod d is=1e-14\n.endl tt\n", encoding="utf-8"
@@ -205,7 +199,7 @@ async def test_admission_and_launch_read_the_mode_the_runs_own_ngspice_class_pas
     class passes. Here that class passes ``hsa``, which reads a ``.lib``
     section, while spicelib's base class still holds ``kiltpsa``, which would
     drop it."""
-    state = _kiltpsa_session(work_dir, monkeypatch)
+    state = _kiltpsa_session(work_dir)
     base = state.available_simulators["ngspice"]
     own = type(base.__name__, (base,), {"_compatibility_mode": "hsa"})
     monkeypatch.setitem(state.available_simulators, "ngspice", own)
@@ -268,7 +262,7 @@ MISMATCH_EVIDENCE = {
 async def test_a_run_ngspice_read_in_another_mode_fails(
     work_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    state = _kiltpsa_session(work_dir, monkeypatch)
+    state = _kiltpsa_session(work_dir)
     _spinit_sets("hsa", tmp_path, monkeypatch)
     deck = work_dir / "multiplier.cir"
     deck.write_text(MULTIPLIER, encoding="utf-8")
@@ -289,7 +283,7 @@ async def test_a_run_ngspice_read_in_another_mode_fails(
 async def test_a_recoverable_run_does_not_read_the_spinit_that_sets_another_mode(
     work_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    state = _kiltpsa_session(work_dir, monkeypatch)
+    state = _kiltpsa_session(work_dir)
     _spinit_sets("hsa", tmp_path, monkeypatch)
     deck = work_dir / "multiplier.cir"
     deck.write_text(MULTIPLIER, encoding="utf-8")
@@ -306,7 +300,7 @@ async def test_a_sectioned_lib_read_in_another_mode_fails_on_the_mode(
     ngspice reads it in the ``spinit``'s ``hsa`` and loads the section, and
     the run fails on the mode instead of returning results the lint said
     could not exist."""
-    state = _kiltpsa_session(work_dir, monkeypatch)
+    state = _kiltpsa_session(work_dir)
     _spinit_sets("hsa", tmp_path, monkeypatch)
     (work_dir / "models.lib").write_text(
         ".lib tt\n.model dmod d is=1e-14\n.endl tt\n", encoding="utf-8"
@@ -331,7 +325,7 @@ async def test_a_run_whose_log_names_no_mode_says_the_mode_is_unchecked(
     """ngspice's ``mc`` mode prints no compatibility note, so the log cannot
     show which mode ngspice read the deck in. The run keeps its results and
     says the check did not run."""
-    state = _kiltpsa_session(work_dir, monkeypatch)
+    state = _kiltpsa_session(work_dir)
     _spinit_sets("mc", tmp_path, monkeypatch)
     deck = work_dir / "divider.cir"
     deck.write_text("* divider\nV1 a 0 1\nR1 a b 1k\nR2 b 0 1k\n.op\n.end\n", encoding="utf-8")

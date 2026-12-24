@@ -15,7 +15,6 @@ as it is in production.
 from __future__ import annotations
 
 import asyncio
-import json
 import shutil
 import subprocess
 import sys
@@ -31,7 +30,7 @@ import ltspice_mcp.lib.wsl as wsl_mod
 from ltspice_mcp.config import ServerConfig, generate_default_config
 from ltspice_mcp.engine import bootstrap_library_engine, configure_asc_editor
 from ltspice_mcp.errors import SimulationError
-from ltspice_mcp.lib import proc_kill, store
+from ltspice_mcp.lib import proc_kill
 from ltspice_mcp.lib.ltspice_wsl import LTspiceWSL
 from ltspice_mcp.lib.proc_kill import simulator_executable_names
 from ltspice_mcp.lib.simulator import (
@@ -48,6 +47,7 @@ from tests._stand_in_pe import stand_in_windows_program
 from tests.conftest import (
     capabilities_report,
     stand_in_program,
+    stored_record,
     submit_experiment,
     terminal_experiment,
 )
@@ -202,11 +202,6 @@ def _payload(deck: Path, request_id: str, simulator: str) -> dict[str, Any]:
         "execution": {"wait_s": 30, "simulator": simulator},
         "lint": "off",
     }
-
-
-async def _record(state: SessionState, job_id: str) -> dict[str, Any]:
-    await state.job_registry.drain_pending()
-    return json.loads(store.Store(state.working_dir).job_record(job_id).read_text())
 
 
 # ---------------------------------------------------------------------------
@@ -434,7 +429,7 @@ class TestRoutedRuns:
         for simulator, receipt in receipts.items():
             assert receipt["status"] == "completed", receipt
             program, build = expected[simulator]
-            record = await _record(state, receipt["job_id"])
+            record = await stored_record(state, receipt["job_id"])
             assert record["simulator_executable"]["path"] == str(program)
             assert record["simulator_executable"]["sha256"] == _sha256(program)
             assert [case["simulator_version"] for case in record["cases"]] == [build]
@@ -501,7 +496,7 @@ class TestRoutedRuns:
         receipt = await terminal_experiment(state, _payload(sheet, "sheet", "ltspice:xvii"))
 
         assert receipt["status"] == "completed", receipt
-        record = await _record(state, receipt["job_id"])
+        record = await stored_record(state, receipt["job_id"])
         (source,) = record["sources"]
         staged = await asyncio.to_thread(Path(source["staged_deck"]).read_text)
         assert staged.startswith("* exported by XVIIx64.exe")
@@ -528,7 +523,7 @@ class TestRoutedRuns:
             receipt = await terminal_experiment(
                 state, {**_payload(deck, f"lint-{simulator}", simulator), "lint": "warn"}
             )
-            (source,) = (await _record(state, receipt["job_id"]))["sources"]
+            (source,) = (await stored_record(state, receipt["job_id"]))["sources"]
             findings[simulator] = [finding["rule_id"] for finding in source["lint_findings"]]
             dialects[simulator] = source["dialect"]
 

@@ -43,6 +43,7 @@ from ltspice_mcp.lib.continuation import (
     cancel_call,
     inspect_call,
     mcp_call,
+    python_call,
 )
 from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.sheet import SYMBOLS_CALL
@@ -223,20 +224,33 @@ def _results_log_missing(plot_chosen: bool = False, **_facts: Any) -> str:
     )
 
 
-def _run_end_call(path: str | Unfilled) -> str:
-    """The read of a result file by path that says whether its run ended,
-    from its log where its results cannot be read."""
+def _run_end_call(path: str | Unfilled, job_id: str | None = None) -> str:
+    """The read of a result file by path, or of a job's by its id, that says
+    whether its run ended, from its log where its results cannot be read, and
+    what the log says."""
+    source = {"path": path} if job_id is None else {"job_id": job_id}
     return mcp_call(
         "analyze_results",
-        {"sources": [{"path": path}], "recipes": [{"key": "summary", "metric": "summary"}]},
+        {"sources": [source], "recipes": [{"key": "summary", "metric": "summary"}]},
     )
 
 
 def _count_not_written(path: str | Unfilled = _THE_PATH, **_facts: Any) -> str:
     return (
-        "analyze_results with this path says whether its log shows the run ended: "
+        "analyze_results with this path says whether its files show the run ended: "
         f"{_run_end_call(path)}."
     )
+
+
+def _failed_run_points_call(
+    path: str | Unfilled, dialect: str | None = None, plot_index: int = 0
+) -> str:
+    """The read by its path of the points a failed run left, which also says
+    how the run ended. ``dialect`` is given because ngspice before 44 does not
+    name itself in the file."""
+    named = {"dialect": dialect} if dialect is not None else {}
+    later = {"plot_index": plot_index} if plot_index else {}
+    return inspect_call("results", path=path, **named, **later)
 
 
 def _recoverable_refused(simulator: str | None) -> bool:
@@ -491,6 +505,28 @@ def _mark_on_operand_call(
 _A_MARK: Final = {"key": "tr", "metric": "transient_response", "signal": "V(out)", "mode": "step"}
 
 
+#: The arguments of a read of a block left out where a reply has none.
+_A_BLOCKS_READ: Final = {
+    "sources": [{"path": "tran.raw"}],
+    "recipes": [{"key": "s", "metric": "summary"}],
+    "include": {"fields": ["value.fourier"]},
+}
+
+
+def _blocks_left_out(
+    arguments: Mapping[str, Any] = _A_BLOCKS_READ, first: bool = False, **_facts: Any
+) -> str:
+    """The way on from rows that name blocks they left out. ``first`` where
+    the call reads one recipe of one source, the whole being too long."""
+    named = " of the first such row (read the others the same way)" if first else ""
+    call = mcp_call("analyze_results", arguments)
+    # A true is spelled True in Python: only then is the call written twice.
+    in_python = python_call("analyze_results", arguments)
+    if in_python.endswith(f".{call}"):
+        return f"The blocks_left_out{named}: {call}, or api.analyze_results in Python."
+    return f"The blocks_left_out{named}: {call} (Python: {in_python})."
+
+
 #: The route to the measurements recipe once this session was sent it in full.
 _SHORT_MEASUREMENTS_ROUTE: Final = (
     "The measurements recipe over this job reads every .meas value (said before)."
@@ -629,6 +665,34 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             _count_not_written,
             calls=lambda path=_THE_PATH, **_: (_run_end_call(path),),
         ),
+        # What a run that failed left (``run_end.RunLeft``), said by its failure.
+        Pointer(
+            "failed_run_points",
+            "reply",
+            lambda path=_THE_PATH, dialect=None, plot_index=0, **_: (
+                "Read them, with how the run ended: "
+                f"{_failed_run_points_call(path, dialect, plot_index)}."
+            ),
+            calls=lambda path=_THE_PATH, dialect=None, plot_index=0, **_: (
+                _failed_run_points_call(path, dialect, plot_index),
+            ),
+        ),
+        Pointer(
+            "failed_run_log",
+            "reply",
+            lambda path=_THE_PATH, **_: f"Read what the log says: {_run_end_call(path)}.",
+            calls=lambda path=_THE_PATH, **_: (_run_end_call(path),),
+        ),
+        # The values of a DC sweep its results hold no point at
+        # (``result_observations.sweep_values_missing``).
+        Pointer(
+            "sweep_values_log",
+            "reply",
+            lambda path=_THE_PATH, job_id=None, **_: (
+                f"What the log says of them: {_run_end_call(path, job_id)}."
+            ),
+            calls=lambda path=_THE_PATH, job_id=None, **_: (_run_end_call(path, job_id),),
+        ),
         # A resume that ran nothing because cases were left out by default
         # (``experiment_resume.retries_left_out``).
         Pointer(
@@ -732,6 +796,14 @@ POINTERS: Final[Mapping[str, Pointer]] = {
                 _mark_on_operand_call(list(signals), list(marks), panels),
             ),
         ),
+        # Rows in their short form, some of whose value's blocks are not in
+        # them (tools/analyze._lean_row names them on each row).
+        Pointer(
+            "blocks_left_out",
+            "reply",
+            _blocks_left_out,
+            calls=lambda arguments=_A_BLOCKS_READ, **_: (mcp_call("analyze_results", arguments),),
+        ),
         # The call that reads the rest of a cut reply (lib/continuation.py).
         Pointer(
             "page_call",
@@ -774,7 +846,7 @@ def remedies(findings: Iterable[Mapping[str, Any]]) -> list[str]:
         code = finding.get("rule_id") or finding.get("kind")
         if not isinstance(code, str):
             continue
-        rule = code if code in _RULE_REMEDIES else lint_rules.lint_rule_of(code)
+        rule = code if code in _RULE_REMEDIES else lint_rules.lint_rule_of(code)  # noqa: TID251 - the one rule whose remedy it is
         if rule is None or rule not in _RULE_REMEDIES or rule in seen:
             continue
         seen.add(rule)
@@ -985,11 +1057,13 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "first_step_read": _pointer("first_step_read_route"),
     "fra_margin_differs": _ends(_DESCRIPTION),
     "fra_margin_not_checked": _ends(_COVERAGE),
+    "gain_margins_not_drawn": _own("narrow the frequency range drawn"),
     "group_by_unknown": _own("group by a field the sources hold"),
     "hierarchy_write_conflict": _own("write the ancestor or the descendant, not both"),
     "idempotency_conflict": _own("use a new request_id, or send the first request again"),
     "identical_samples": _ends(_DESCRIPTION),
     "image_unavailable": _own("install the renderer the message names"),
+    "include_mode_not_checked": _ends(_COVERAGE),
     "include_unstaged": _own("put the included file where the card names it"),
     "instance_parameter_not_taken": _own("set a parameter the device's model takes"),
     "instance_parameter_unestablished": _own("set a parameter whose reading is recorded"),
@@ -1056,6 +1130,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "multiplier_rewrite_stops": _own("vary a target the deck can be rewritten for"),
     "native_log_output": _ends(_COVERAGE),
     "netlist_invalid": _hint("NetlistError"),
+    "ngspice_lib_path_space": _own("start the server in a folder whose path has no space"),
     "ngspice_lib_section": _own('set [simulator] ngbehavior = "hsa" and restart'),
     "ngspice_mode_mismatch": _own("remove the 'set ngbehavior' from ngspice's spinit"),
     "ngspice_mode_unverified": _ends(_COVERAGE),
@@ -1067,6 +1142,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "not_found": _own("name one of the listed items"),
     "not_ltspice": _ends("Only an LTspice run's results are placed beside its sheet."),
     "not_recoverable": _pointer("not_recoverable"),
+    "off_log_axis": _own("draw it on a linear axis with the plot recipe's log_x=false"),
     "op_failed": _own("correct the op the message names"),
     "open_failed": _own("open the file the message names yourself"),
     "open_window_differs": _own("choose the window's copy or the file's with open_window"),
@@ -1109,7 +1185,9 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "raw_holds_no_point": _ends("The results file holds no point; nothing is left to read."),
     "raw_holds_no_signal": _ends("The results file holds no signal; nothing is left to read."),
     "raw_names_disagree": _ends(_PROVENANCE),
-    "raw_not_produced": _ends("The run wrote no results file; its diagnostics say why."),
+    "raw_not_produced": _ends(
+        "No read of the job takes this case's results; the detail says what its run left."
+    ),
     "read_as_windows_1252": _ends(_PROVENANCE),
     "read_error": _own("check the file the message names"),
     "receipt_failed": _ends(_SERVER_FAULT),
@@ -1133,7 +1211,10 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "recovery_external_module": _own("submit without recoverable, or drop the module"),
     "recovery_external_reader": _own("submit without recoverable, or drop the construct"),
     "recovery_input_drift": _ends(_LINEAGE),
-    "recovery_input_unavailable": _ends(_LINEAGE),
+    "recovery_input_unavailable": _own(
+        "submit the same request without recoverable to see each case's own cause, then the "
+        "repaired one under a new request_id"
+    ),
     "recovery_journal_invalid": _ends(_LINEAGE),
     "recovery_journal_missing": _ends(_LINEAGE),
     "recovery_journal_write_failed": _ends(_LINEAGE),
@@ -1226,6 +1307,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
         "The submission is recorded; the message names what failed after it."
     ),
     "submission_failed": _own("correct the submission the message names"),
+    "sweep_values_missing": _ends(_COVERAGE),
     "symbol_not_found": _own("name a symbol the library holds"),
     "symbol_unresolved": _own("put the symbol file where the sheet's search reaches it"),
     "time_steps_coverage": _ends(_COVERAGE),
@@ -1335,7 +1417,7 @@ _SHEET_RULES: Final[Mapping[str, tuple[Way, str]]] = {
 #: validated or prepared.
 _RUN_FAILURES: Final[Mapping[str, tuple[Way, str]]] = {
     "convergence_failed": _own("add a .OPTIONS that eases convergence"),
-    "missing_include": _own("give the include an absolute path, or put it beside the circuit"),
+    "missing_include": _own("correct the name on the card, or give the file's full path"),
     "missing_model": _own("search the model with inspect, or include its library"),
     "pdk_native_preparation": _own("correct the native statistics input the message names"),
     "pdk_native_validation": _own("correct the native statistics request the message names"),
@@ -1348,9 +1430,7 @@ _RUN_FAILURES: Final[Mapping[str, tuple[Way, str]]] = {
 _CIRCUIT_CHECKS: Final[Mapping[str, tuple[Way, str]]] = {
     "dangling_node": _own("wire the node to a second terminal"),
     "floating_net": _own("add a resistive or voltage path from the node to ground"),
-    "subcircuit_not_read": _ends(
-        "Says which subcircuit bodies the check did not read; a run reads them."
-    ),
+    "subcircuit_not_read": _ends("Says which subcircuit bodies the check did not read, and why."),
     "undefined_reference": _own("correct the name, or label the net"),
 }
 
@@ -1394,7 +1474,7 @@ FAMILIES: Final[Mapping[str, Mapping[str, tuple[Way, str]]]] = {
 def way_on(code: str) -> tuple[Way, str] | None:
     """How a reply carrying ``code`` goes on; None for a code the table lacks.
     A lint rule spelled as ``verify_circuit`` writes it is its rule's entry."""
-    from ltspice_mcp.lib.lint_rules import lint_rule_of
+    from ltspice_mcp.lib.lint_rules import lint_rule_of  # noqa: TID251 - the entry a code spells
 
     found = WAY_ON.get(code)
     if found is None and (rule := lint_rule_of(code)) is not None:

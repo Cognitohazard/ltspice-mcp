@@ -20,6 +20,7 @@ from ltspice_mcp.lib.deck_staging import (
     is_absolute_reference,
     library_read,
     locate_reference,
+    read_in_another_mode,
     scan_include_references,
     unreadable_references,
 )
@@ -27,7 +28,7 @@ from ltspice_mcp.lib.device_names import DeckSignal, Naming, deck_signal, fold_n
 from ltspice_mcp.lib.encoding import latin1_reading, read_circuit_text
 from ltspice_mcp.lib.families import DISPLAY
 from ltspice_mcp.lib.ngspice_compat import reads_lib_as_includes
-from ltspice_mcp.lib.redirect import same_location
+from ltspice_mcp.lib.redirect import canonical, same_location
 from ltspice_mcp.lib.simulator import (
     DEFAULT_FAMILY,
     LtspiceLibrary,
@@ -37,12 +38,12 @@ from ltspice_mcp.lib.simulator import (
 )
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.spice_lex import (
-    INCLUDE_HEADS,
     DefinitionRule,
     SpiceCard,
     SpiceLexError,
     definition_rule,
     directive_head,
+    include_head,
     lex,
     lex_deck,
     subckt_definitions,
@@ -171,10 +172,18 @@ class _LintContext:
         """The file the user wrote that ``path``, a staged file, copies,
         however either is spelled (``redirect.same_location``); ``path``
         itself for a file not staged."""
+        if (found := self._authored_by_location.get(canonical(path))) is not None:
+            return found
         for staged, file in self.authored.items():
             if same_location(path, staged):
                 return file
         return path
+
+    @functools.cached_property
+    def _authored_by_location(self) -> dict[Path, Path]:
+        """``authored`` by the one spelling of each staged file, so finding a
+        file the lint reached does not compare it with every other."""
+        return {canonical(staged): file for staged, file in self.authored.items()}
 
     @functools.cached_property
     def arity_issues(self) -> list[dict[str, object]]:
@@ -944,8 +953,7 @@ def _include_not_read(context: _LintContext, rule: LintRule) -> list[LintFinding
             context,
             rule,
             line=reference.card.line_start,
-            # The user's file, whose folder the reason names.
-            file=context.authored_file(reference.path),
+            file=reference.path,
             subject=reference.raw_path,
             evidence={
                 "directive": reference.card.body,
@@ -1098,7 +1106,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         file.path.resolve(strict=False): file.cards for file in context.files[1:]
     }
     reached: set[Path] = set()
-    visited: set[tuple[Path, str | None]] = set()
+    visited: set[tuple[Path, str | None, bool]] = set()
 
     def walk(
         cards: list[SpiceCard],
@@ -1107,11 +1115,15 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         referrer: tuple[Path, IncludeReference] | None,
         *,
         live: bool,
+        other_mode: bool = False,
     ) -> None:
+        # ``other_mode``: ngspice may read the file in another mode than the
+        # run's (``deck_staging.read_in_another_mode``), so what a library card
+        # in it brings in is not known, and no rule about the mode applies.
         nonlocal complete, staged_only
         if live:
             staged_only = False
-        if blocked := unreadable_references(cards):
+        if blocked := unreadable_references(cards, reader.family):
             # Which sections it opens is not known, so the file's models are
             # all counted, as before; what it pulls in is not.
             declared.update(_declared_models(cards))
@@ -1126,13 +1138,23 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         context_depth = min(depth, 1)
         # What the card that pulls the file in brings in: one section's cards,
         # the whole file, or nothing (``deck_staging.library_read``).
-        sections = card_sections(cards, source, context_depth)
-        read = library_read(referrer[1] if referrer else None, sections, reader)
+        sections = card_sections(cards, source, context_depth, reader=reader)
+        read = library_read(
+            referrer[1] if referrer else None,
+            sections,
+            reader,
+            file=source if live else context.authored_file(source),
+        )
         if read.unread is not None and referrer is not None:
             path, reference = referrer
-            unread_libraries.append(
-                _UnreadLibrary(path, reference.card, reference.raw_path, read, reference.section)
-            )
+            if other_mode and directive_head(reference.card).startswith(".lib"):
+                complete = False
+            else:
+                unread_libraries.append(
+                    _UnreadLibrary(
+                        path, reference.card, reference.raw_path, read, reference.section
+                    )
+                )
         cards = [card for card, owner in zip(cards, sections, strict=True) if read.reads(owner)]
         declared.update(_declared_models(cards))
         # A file at the limit is read for its own models, as staging stages it,
@@ -1142,6 +1164,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         for reference in scan_include_references(
             cards, source, family=reader.family, depth=context_depth, reader=reader
         ):
+            within = other_mode or read_in_another_mode(reference, reader) is not None
             located = locate_reference(
                 source,
                 reference.raw_path,
@@ -1156,11 +1179,18 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
             if resolved in snapshot:
                 # A staged copy is read from its snapshot, never from disk,
                 # and so is every file it reaches.
-                if (resolved, reference.section) in visited:
+                if (resolved, reference.section, within) in visited:
                     continue
-                visited.add((resolved, reference.section))
+                visited.add((resolved, reference.section, within))
                 reached.add(resolved)
-                walk(snapshot[resolved], resolved, depth + 1, (source, reference), live=False)
+                walk(
+                    snapshot[resolved],
+                    resolved,
+                    depth + 1,
+                    (source, reference),
+                    live=False,
+                    other_mode=within,
+                )
                 continue
             # Not staged, so the card is left as written and read live: the
             # file it names is looked for from the file the user wrote, never
@@ -1172,13 +1202,18 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
                 head=reference.head,
                 deck=None if source == context.path else context.authored_file(context.path),
             )
+            staged_deck = bool(context.authored)
+            if live and staged_deck and reader.family == "ngspice" and located.refused is None:
+                # Nothing rewrote the card, and the deck ngspice opens is the
+                # staged copy, so a file beside the user's deck is not read.
+                located = locate_reference(source, reference.raw_path, reader, head=reference.head)
             try:
-                resolved = (located.path or located.first).resolve(strict=False)
+                resolved = located.card_file or located.first.resolve(strict=False)
             except OSError:
                 continue
-            if (resolved, reference.section) in visited:
+            if (resolved, reference.section, within) in visited:
                 continue
-            visited.add((resolved, reference.section))
+            visited.add((resolved, reference.section, within))
             # A name the server refused to settle reads nothing, even where a
             # file of that name is beside the card (``Located.refused``).
             if located.refused is not None or not resolved.is_file():
@@ -1204,7 +1239,14 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
             except (OSError, UnicodeError, ValueError):
                 staged_only = False
                 continue
-            walk(nested, resolved, depth + 1, (source, reference), live=True)
+            walk(
+                nested,
+                resolved,
+                depth + 1,
+                (source, reference),
+                live=True,
+                other_mode=within,
+            )
 
     walk(context.cards, context.path, 0, None, live=False)
     for staged_path, cards in snapshot.items():
@@ -1213,10 +1255,16 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         # A staged file no reference here reaches is read whole, as before;
         # the only thing its scan can find beyond its own models is a live
         # reference nested inside it.
-        visited.add((staged_path, None))
+        visited.add((staged_path, None, False))
         walk(cards, staged_path, 1, None, live=False)
+    # A file walked once in the run's mode and once as one ngspice may read in
+    # another gives the same card twice.
+    once = {
+        (item.path, item.card.line_start, item.read.rule_id): item
+        for item in reversed(unread_libraries)
+    }
     return _ReachedModels(
-        declared, complete, complete and staged_only, unread, unread_libraries
+        declared, complete, complete and staged_only, unread, list(reversed(once.values()))
     )
 
 
@@ -1586,7 +1634,7 @@ def _value_suffix_findings(
     for path, text, cards, _codec in context.files:
         sites = [
             site
-            for site in value_suffix_sites(cards)
+            for site in value_suffix_sites(cards, context.reader.family)
             if not site.micro and site.mojibake == mojibake
         ]
         if not sites:
@@ -1880,20 +1928,20 @@ RULES: tuple[LintRule, ...] = (
         LintRule(check, _ARITY_DISPOSITION[severity], _arity_check)
         for check, severity in ARITY_CHECKS.items()
     ),
-    # A warning, not blocking: the run still answers a real question at the base
-    # value. What matters is that the caller learns the sweep did not happen,
-    # since ngspice itself says nothing.
+    # A warning, not blocking: the builds measured stop on the card, so the run
+    # fails with ngspice's own error (tests/test_ngspice_step.py), and what
+    # another build does is not checked.
     LintRule(
         "step-ngspice",
         "warning",
         _step_ngspice,
         family="ngspice",
         remedy=(
-            "ngspice has no .step: in batch mode it ignores the line, so "
-            "the deck runs once at the base value and reports no error — "
-            "the sweep never happens. Run the sweep as run_experiments "
-            "variations (one deck per value) instead, or set the parameter "
-            "to a fixed value."
+            "ngspice has no .step: ngspice-42, ngspice-45 and ngspice-47 stop on the card "
+            "(\"unimplemented dot command '.step'\"), so the run fails and "
+            "holds no results; other builds are not checked. Take the card out "
+            "and run the sweep as run_experiments variations (one deck per "
+            "value) instead."
         ),
     ),
     LintRule(
@@ -1923,9 +1971,11 @@ RULES: tuple[LintRule, ...] = (
             "temperature is a simulator axis, not a parameter: a .param "
             "named TEMP is never read as the simulation temperature, so "
             "every point of a temperature sweep solves at the same "
-            "temperature and the rows come back identical. Set it with "
-            "'.temp <value ...>', '.step temp <list>', or "
-            "'.options temp=<value>' instead."
+            "temperature and the rows come back identical. Set one "
+            "temperature with '.temp <value>' or '.options temp=<value>'. "
+            "To sweep it on LTspice, use '.step temp <list>'. ngspice has no "
+            ".step and reads no list on .temp: write '.temp {tc}' with "
+            "'.param tc=27' and vary tc in run_experiments' variations."
         ),
     ),
     # A warning: the deck runs, but a parameter given twice is read one way or
@@ -1985,19 +2035,12 @@ REPORTED_ELSEWHERE_AS: dict[str, str] = {
 }
 
 
-def reported_as(rule_id: str) -> str:
-    """The id a check of ``verify_circuit`` other than ``preflight`` reports
-    the fact of lint rule ``rule_id`` under, if it reports it. ``rule_id`` is
-    the rule's own spelling or the one ``verify_circuit`` writes
-    (:func:`finding_rule_id`)."""
-    rule = lint_rule_of(rule_id) or rule_id
-    return REPORTED_ELSEWHERE_AS.get(rule, finding_rule_id(rule))
-
-
 def lint_rule_of(code: str) -> str | None:
     """The lint rule a code names, in the rule's own spelling or in the one
     ``verify_circuit`` writes (:func:`finding_rule_id`); None for a code that
-    names no lint rule."""
+    names no lint rule. It is the one rule whose remedy the finding gets
+    (``pointers.remedies``), where ``rule_ids.rules_named`` gives every rule
+    an id drops."""
     if code in RULES_BY_ID:
         return code
     spelled = code.replace("_", "-")
@@ -2053,7 +2096,7 @@ def save_list(
     return SaveList(
         tuple((entry.text, entry.read) for entry in coverage.saves),
         tuple(coverage.patterns),
-        includes=any(directive_head(card) in INCLUDE_HEADS for card in cards),
+        includes=any(include_head(directive_head(card), reader.family) for card in cards),
     )
 
 
@@ -2075,6 +2118,9 @@ def lint_deck(
 ) -> list[LintFinding]:
     """Run all unsuppressed rules and return fixable findings only.
 
+    ``suppress`` holds rule ids in any spelling a reply reports them by
+    (``rule_ids.rules_named``).
+
     ``includes`` carries the staged include closure as (staged path, staged
     text, codec) snapshots so rules resolve declarations through the snapshot
     instead of re-reading the deck's rewritten references from disk. ``codec``
@@ -2088,7 +2134,10 @@ def lint_deck(
     file to the file the user wrote (``StagedDeck.authored_files``), so a
     name left as written is looked for where the user's file is.
     """
-    suppressed = set(suppress)
+    # Imported here, since the table of rule ids reads this module's rules.
+    from ltspice_mcp.lib.rule_ids import rules_suppressed
+
+    suppressed = rules_suppressed(suppress)
     family = family_for(dialect, simulator) or DEFAULT_FAMILY
     context = _LintContext(
         text=deck_text,

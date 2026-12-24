@@ -27,6 +27,7 @@ from ltspice_mcp.lib import filelock as filelock_mod
 from ltspice_mcp.lib import wsl as wsl_mod
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
 from ltspice_mcp.lib.runner_base import RunOutcome
+from ltspice_mcp.lib.sheet_results import NETLIST_WINDOW
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import RunExperimentsInput, handle_run_experiments
@@ -34,6 +35,7 @@ from ltspice_mcp.tools.jobs import JOBS_OUTPUT_SCHEMA, JobsInput, handle_jobs
 from tests.conftest import (
     FIXTURES_DIR,
     LIVENESS_S,
+    SyncApi,
     await_until,
     copied_sheet,
     job_that_ran,
@@ -410,7 +412,7 @@ async def test_a_netlists_run_leaves_its_results_beside_it(
 ):
     """The batch runs recorded under raw/ leave each netlist's results and log
     beside it under its name, on both builds; the receipt says where they went
-    and that what LTspice's window does with them was not checked."""
+    and when LTspice's window opens them."""
     netlist = _netlist(work_dir)
     receipt = await terminal_experiment(ltspice_state, _run(netlist))
     assert receipt["status"] == "completed", receipt
@@ -422,9 +424,8 @@ async def test_a_netlists_run_leaves_its_results_beside_it(
     assert [Path(f["to"]).name for f in placed["evidence"]["files"]] == ["rc.raw", "rc.log"]
     (included, unchecked) = placed["evidence"]["not_checked"]
     assert "rc.cir includes or uses" in included
-    assert "What LTspice's window does with results put beside a netlist" in unchecked
+    assert unchecked == NETLIST_WINDOW
     assert "where LTspice writes a netlist's own results and log" in placed["detail"]
-    assert "click" not in placed["detail"]
     # The standing note is a sheet's alone.
     assert _observed(receipt, "results_not_beside_sheet") == []
 
@@ -441,9 +442,14 @@ async def test_the_jobs_action_places_a_netlists_results(
     assert (work_dir / "rc.raw").read_bytes() == raw.read_bytes()
     (included, unchecked) = placed["not_checked"]
     assert "rc.cir includes or uses" in included
-    assert "What LTspice's window does with results put beside a netlist" in unchecked
+    assert unchecked == NETLIST_WINDOW
     assert "rc.cir" in placed["hint"] and "click" not in placed["hint"]
     assert "LTspice writes a netlist's own results and log" in placed["hint"]
+    api = SyncApi(state_no_sim)
+    by_api = await asyncio.to_thread(
+        lambda: api.jobs(action="place_beside_sheet", job_id="placed")
+    )
+    assert by_api["not_checked"] == placed["not_checked"]
 
 
 @pytest.mark.parametrize(

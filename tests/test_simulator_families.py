@@ -23,7 +23,6 @@ from spicelib.simulators.qspice_simulator import Qspice
 from spicelib.simulators.xyce_simulator import XyceSimulator
 
 from ltspice_mcp.config import ServerConfig
-from ltspice_mcp.lib import store
 from ltspice_mcp.lib.lint_rules import lint_deck
 from ltspice_mcp.lib.simulator import (
     SIMULATORS,
@@ -43,6 +42,7 @@ from tests.conftest import (
     ngspice_binary_raw,
     resolve_local_ref,
     stand_in_program,
+    stored_record,
     submit_experiment,
     terminal_experiment,
 )
@@ -192,8 +192,7 @@ async def _recorded_run(
     """
     (run,) = await job_runs(state, job_id)
     assert run["simulator_version"] == version
-    await state.job_registry.drain_pending()
-    record = json.loads(store.Store(work_dir).job_record(job_id).read_text())
+    record = await stored_record(state, job_id)
     assert record["simulator"] == simulator.__name__
     assert record["simulator_executable"]["path"] == simulator.spice_exe[-1]
     return run

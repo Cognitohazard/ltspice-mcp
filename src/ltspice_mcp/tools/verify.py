@@ -136,13 +136,12 @@ from ltspice_mcp.lib.lint_rules import (
     export_writer,
     finding_rule_id,
     meas_angle_sites,
-    reported_as,
     rule_severity,
     unreadable_card_sites,
     value_suffix_evidence,
 )
 from ltspice_mcp.lib.ltspice_bridge import BridgeError
-from ltspice_mcp.lib.ltspice_window import compare_with_file
+from ltspice_mcp.lib.ltspice_window import LackedWire, compare_with_file
 from ltspice_mcp.lib.netlist_diff import (
     CONNECTIONS_NOT_COMPARED,
     Deck,
@@ -163,6 +162,7 @@ from ltspice_mcp.lib.pointers import remedies, say
 from ltspice_mcp.lib.presenter import SourceStamp, stamp_sources
 from ltspice_mcp.lib.raster import RenderedImage
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
+from ltspice_mcp.lib.rule_ids import rules_named
 from ltspice_mcp.lib.run_preflight import Preflight, Refusal, preflight_deck
 from ltspice_mcp.lib.schematic_scene import (
     WINDOW_ATTRIBUTES,
@@ -245,6 +245,7 @@ from ltspice_mcp.tools._base import (
     format_response,
     image_content,
     make_include_resolver,
+    not_in_window_note,
     not_sent,
     open_window_call,
     outcome_of,
@@ -419,7 +420,8 @@ STRUCTURAL_DELTA_PROPS: dict[str, Any] = {
         "description": (
             "What the delta did not compare, so an empty list above says nothing "
             "about it: connections (always, in structural_diff mode), a definition "
-            "a deck gives more than once in one scope, included files' cards."
+            "a deck gives more than once in one scope, included files' cards, and in "
+            "equivalence mode a file ngspice may read in another mode."
         ),
     },
 }
@@ -882,7 +884,8 @@ COMPARISON_SCHEMA: dict[str, Any] = {
             "description": (
                 "The overall verdict. In equivalence mode: structurally isomorphic, "
                 "no component, value, parameter, anchor or arity difference, and the "
-                "same directives. In structural_diff mode: the delta is empty; null "
+                "same directives; null when a file was not compared in the mode ngspice "
+                "reads it in (not_compared). In structural_diff mode: the delta is empty; null "
                 "when a deck could not be parsed or a definition or reference was not "
                 "compared (not_compared), and never a statement about connections."
             ),
@@ -1075,6 +1078,45 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                 "render that was skipped. Facts to weigh — none carries a single "
                 "required action."
             ),
+        },
+        "library_files_read": {
+            "type": ["object", "null"],
+            "description": (
+                "preflight: the cards whose bare name was found in LTspice's library or "
+                "its Library Search Path folders and not beside the file holding them, "
+                "as a run's library_file_read observation gives them in its evidence."
+            ),
+            "properties": {
+                "build": {"type": "string", "description": "The LTspice that reads them."},
+                "read": {
+                    "type": "array",
+                    CUT: ITEMS,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "file": {"type": "string", "description": "Holds the card."},
+                            "line": {"type": "integer"},
+                            "reference": {"type": "string", "description": "As written."},
+                            "path": {"type": "string", "description": "The file read."},
+                            "looked": {
+                                "type": "array",
+                                CUT: NEVER,
+                                "items": {"type": "string"},
+                                "description": "The folders looked in, in order.",
+                            },
+                            "others": {
+                                "type": "array",
+                                CUT: NEVER,
+                                "items": {"type": "string"},
+                                "description": "Other files of the name, not read.",
+                            },
+                        },
+                        "required": ["file", "line", "reference", "path", "looked"],
+                    },
+                },
+                "not_searched": {"type": "array", CUT: NEVER, "items": {"type": "string"}},
+            },
+            "required": ["build", "read"],
         },
         "warnings": {
             **WARNINGS_SCHEMA,
@@ -2185,20 +2227,40 @@ def compare_equivalence(
         )
     added, removed = circuit_directive_delta(ref_graph, cand_graph, comparison.calls)
     directives_equivalent = not added and not removed
+    # A file ngspice may read in another mode was compared as the server reads
+    # it, so neither a match nor a difference is known to be the simulator's.
+    not_compared = [
+        f"In the {side}, {why}. So {file} was not compared as ngspice reads it."
+        for side, graph in (("reference", ref_graph), ("netlist under test", cand_graph))
+        for file, why in graph.other_mode
+    ]
     payload: dict[str, Any] = {
         "mode": "equivalence",
         **comparison.as_dict(),
-        "equivalent": comparison.equivalent and directives_equivalent,
+        "equivalent": None if not_compared else comparison.equivalent and directives_equivalent,
         "directives_equivalent": directives_equivalent,
         "directives_added": added,
         "directives_removed": removed,
+        **({"not_compared": not_compared} if not_compared else {}),
     }
+    warnings = (
+        [
+            "ngspice may read a file that one of the decks includes in another mode than "
+            "the server compared it in, so 'equivalent' is null; comparison.not_compared "
+            "names the file and the mode. Name the file with .include to have it read in "
+            "the run's mode."
+        ]
+        if not_compared
+        else []
+    )
     if readings_out is not None:
         readings_out.extend((*ref_graph.readings, *cand_graph.readings))
-    return payload, findings, None, []
+    return payload, findings, None, warnings
 
 
-def _read_side(source: str | Path | StoredDeck, label: str) -> tuple[str, Deck, str | None]:
+def _read_side(
+    source: str | Path | StoredDeck, label: str, family: str | None
+) -> tuple[str, Deck, str | None]:
     """``(name, deck, parse_error)`` for one side of a structural diff.
 
     ``label`` names a side given as text. An unreadable side is an empty deck and
@@ -2208,13 +2270,15 @@ def _read_side(source: str | Path | StoredDeck, label: str) -> tuple[str, Deck, 
     where = source.path if isinstance(source, StoredDeck) else source
     name = where.name if isinstance(where, Path) else label
     try:
-        return name, read_deck(source), None
+        return name, read_deck(source, family), None
     except Exception as e:  # unreadable for any reason: reported, never raised
         return name, Deck(), f"{name} could not be parsed ({e})"
 
 
 def _structural_diff(
-    reference: str | Path | StoredDeck, candidate: str | Path | StoredDeck
+    reference: str | Path | StoredDeck,
+    candidate: str | Path | StoredDeck,
+    family: str | None = None,
 ) -> tuple[dict[str, Any], list[str], bool, bool, tuple[OtherReading, ...]]:
     """Added/removed/changed component and directive delta between two netlists.
 
@@ -2231,8 +2295,8 @@ def _structural_diff(
     of one scope carries, was left out (``read_deck``), which the delta's
     ``not_compared`` states.
     """
-    name_a, ref, err_a = _read_side(reference, "the reference netlist text")
-    name_b, cand, err_b = _read_side(candidate, "the netlist under test")
+    name_a, ref, err_a = _read_side(reference, "the reference netlist text", family)
+    name_b, cand, err_b = _read_side(candidate, "the netlist under test", family)
     warnings = parse_failure_warnings([(name_a, err_a), (name_b, err_b)])
     both_parsed = err_a is None and err_b is None
     return (
@@ -2248,9 +2312,11 @@ def compare_structural(
     reference: str | Path | StoredDeck,
     candidate: str | Path | StoredDeck,
     *,
+    family: str | None = None,
     readings_out: list[OtherReading] | None = None,
 ) -> CompareResult:
-    """structural_diff mode over two netlists, each given as a path or as text.
+    """structural_diff mode over two netlists, each given as a path or as text,
+    which the simulator ``family`` reads.
 
     A schematic path is refused rather than read: its attributes and TEXT blocks
     are not the cards its export holds, so diffing one against a netlist reports
@@ -2265,7 +2331,9 @@ def compare_structural(
             )
             return None, [], _failure("compare", error, where=str(side)), []
     try:
-        diff, warnings, both_parsed, unread, readings = _structural_diff(reference, candidate)
+        diff, warnings, both_parsed, unread, readings = _structural_diff(
+            reference, candidate, family
+        )
         # The readings of the two sides' stored bytes (a side given as text has
         # none), for the caller to state; diff_vs_prior compares server
         # exports and states none.
@@ -2329,7 +2397,12 @@ def compare_netlists(
     """
     readings: list[OtherReading] = []
     if spec.mode == "structural_diff":
-        compared = compare_structural(reference, candidate, readings_out=readings)
+        compared = compare_structural(
+            reference,
+            candidate,
+            family=session_reader(state).library_reader.family,
+            readings_out=readings,
+        )
     else:
         compared = compare_equivalence(
             reference,
@@ -2552,6 +2625,9 @@ class _PreflightOutcome:
     failures: list[dict[str, Any]]
     skipped: str | None = None
     coverage: str | None = None
+    #: The evidence of staging's ``library_file_read`` observation, whose
+    #: sentence is in ``observations``.
+    library_files_read: dict[str, Any] | None = None
 
 
 #: The staging refusals that are faults of the store rather than of the
@@ -2614,19 +2690,20 @@ def _not_repeated(
     findings: list[dict[str, Any]], others: Sequence[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """The lint findings no other check of the call reports: the same fact
-    under the same rule (``lint_rules.reported_as``) at the same file and line."""
+    under an id naming the same rule (``rule_ids.rules_named``) at the same
+    file and line."""
     reported = {
-        (other["rule_id"], other["at"].get("file"), other["at"].get("line")) for other in others
+        (rule, other["at"].get("file"), other["at"].get("line"))
+        for other in others
+        for rule in rules_named(other["rule_id"])
     }
     return [
         finding
         for finding in findings
-        if (
-            reported_as(finding["rule_id"]),
-            finding["at"].get("file"),
-            finding["at"].get("line"),
+        if not any(
+            (rule, finding["at"].get("file"), finding["at"].get("line")) in reported
+            for rule in rules_named(finding["rule_id"])
         )
-        not in reported
     ]
 
 
@@ -2743,7 +2820,14 @@ async def _preflight(
         )
         for found in preflight.findings
     ]
-    return _PreflightOutcome(findings, observations, [], coverage=coverage)
+    library = [one for one in preflight.observations if one["code"] == "library_file_read"]
+    return _PreflightOutcome(
+        findings,
+        observations,
+        [],
+        coverage=coverage,
+        library_files_read=library[0]["evidence"] if library else None,
+    )
 
 
 def _comparison_unverified(comparison: dict[str, Any] | None) -> bool:
@@ -2801,8 +2885,11 @@ def _outcome(data: Mapping[str, Any], asked: Collection[str]) -> CallOutcome:
     )
 
 
-def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
-    """Open ``path`` in an LTspice window, in front, and say what happened. Blocking.
+def _open_in_ltspice(
+    state: SessionState, path: Path
+) -> tuple[dict[str, Any], tuple[LackedWire, ...]]:
+    """Open ``path`` in an LTspice window, in front, and say what happened, with
+    the wires the reply's ``not_in_window`` lists, for the hint. Blocking.
 
     Nothing here fails the checks: they are made, and what happened in LTspice
     is a fact beside them. A sheet the window already had open is shown as the
@@ -2810,20 +2897,18 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
     when the person is looking at something else than was checked.
     """
     report: dict[str, Any] = {"shown": False, "path": str(path)}
+    symbols = state.symbols.for_sheet(path) if is_asc(path) else None
     try:
-        shown = state.open_windows.open_sheet(path)
+        shown = state.open_windows.open_sheet(path, symbols)
     except BridgeError as error:
         report["reason"] = str(error)
-        return report
+        return report, ()
     report.update(shown_in_window(shown), already_open=shown.held is not None)
-    if shown.held is not None and is_asc(path):
-        symbols = state.symbols.for_sheet(path)
-        report.update(
-            window_difference(
-                compare_with_file(path.read_bytes(), shown.held, symbols, shown.earlier)
-            )
-        )
-    return report
+    if shown.held is None or symbols is None:
+        return report, ()
+    compared = compare_with_file(path.read_bytes(), shown.held, symbols, shown.earlier)
+    report.update(window_difference(compared))
+    return report, compared.undecided
 
 
 #: The call that settles the window's copy of the checked sheet, once the
@@ -2832,8 +2917,11 @@ def _open_in_ltspice(state: SessionState, path: Path) -> dict[str, Any]:
 _SETTLE_THIS_PATH = open_window_call("this path", sha256_from_open_in_ltspice("this path"), None)
 
 
-def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:
-    """What the caller should know about the LTspice window, if it was asked for."""
+def _ltspice_hint(
+    shown: Mapping[str, Any] | None, lacked: Sequence[LackedWire] = ()
+) -> str | None:
+    """What the caller should know about the LTspice window, if it was asked for.
+    ``lacked`` are the wires ``shown`` lists under ``not_in_window``."""
     if shown is None:
         return None
     if not shown["shown"]:
@@ -2848,23 +2936,33 @@ def _ltspice_hint(shown: Mapping[str, Any] | None) -> str | None:
         )
     if shown.get("started"):
         return "LTspice was started, with it in front."
+    if lacked:
+        return f"In front in LTspice. {not_in_window_note(lacked, listed=True)}"
     return "In front in LTspice."
 
 
-def _hint(data: dict[str, Any], asked: Collection[str], *, coverage: str | None = None) -> str:
+def _hint(
+    data: dict[str, Any],
+    asked: Collection[str],
+    *,
+    coverage: str | None = None,
+    lacked: Sequence[LackedWire] = (),
+) -> str:
     """The headline (:func:`_headline`), then the remedy of each rule the
     findings name (:func:`pointers.remedies`), then what the preflight read
     the deck as (``coverage``, the ``preflight_coverage`` pointer) when it
     answered."""
-    parts = [_headline(data, asked), *remedies(data["findings"])]
+    parts = [_headline(data, asked, lacked), *remedies(data["findings"])]
     if coverage:
         parts.append(coverage)
     return " ".join(parts)
 
 
-def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
+def _headline(
+    data: dict[str, Any], asked: Collection[str], lacked: Sequence[LackedWire] = ()
+) -> str:
     """One concrete thing the caller most needs to know, about every finding
-    the checks found."""
+    the checks found. ``lacked`` is as ``_ltspice_hint`` takes it."""
     # A check the caller asked for that did not run is why the outcome is not
     # complete, so the headline names it beside a failure or the findings.
     not_run = set(_asked_for_not_run(data, asked))
@@ -2925,7 +3023,7 @@ def _headline(data: dict[str, Any], asked: Collection[str]) -> str:
     headline = "; ".join(parts) + "." if parts else "No finding in the checks that ran."
     if delivery_note:
         headline = f"{headline.rstrip('.')}. {delivery_note}"
-    in_ltspice = _ltspice_hint(data.get("ltspice"))
+    in_ltspice = _ltspice_hint(data.get("ltspice"), lacked)
     if in_ltspice:
         headline = f"{headline.rstrip('.')}. {in_ltspice}"
     return headline
@@ -3312,6 +3410,7 @@ async def evaluate_verify_circuit(
             observations.extend(preflight.observations)
             failures.extend(preflight.failures)
             coverage = preflight.coverage
+            data["library_files_read"] = preflight.library_files_read
             if preflight.skipped is not None:
                 skip("preflight", preflight.skipped)
             else:
@@ -3386,8 +3485,9 @@ async def evaluate_verify_circuit(
         observations.extend(render_obs)
 
     # --- shown in LTspice ---------------------------------------------------
+    lacked: tuple[LackedWire, ...] = ()
     if args.in_ltspice:
-        data["ltspice"] = await asyncio.to_thread(_open_in_ltspice, state, path)
+        data["ltspice"], lacked = await asyncio.to_thread(_open_in_ltspice, state, path)
 
     data.update(
         {
@@ -3401,7 +3501,7 @@ async def evaluate_verify_circuit(
         }
     )
     data["outcome"] = _outcome(data, asked)
-    data["hint"] = _hint(data, asked, coverage=coverage)
+    data["hint"] = _hint(data, asked, coverage=coverage, lacked=lacked)
     return VerifyCircuitEvaluation(
         data=data,
         inline_image=inline_image,

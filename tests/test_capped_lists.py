@@ -77,6 +77,10 @@ _NOT_REPLY_LISTS: dict[str, str] = {
 #: Functions that slice or bound by a cap without the shared note, and why
 #: that is right for them.
 _ALLOWED: dict[str, str] = {
+    "tools/analyze.py:_say_left_out": (
+        "narrows the call a hint writes, a string and not a list, to its first row, and "
+        "the hint says the others are read the same way"
+    ),
     "lib/stored_values.py:_file_entry": (
         "a file's examples of the values another build reads otherwise: its count is "
         "the true number, the summary's rule names every one, and its listed_by, where "
@@ -108,6 +112,10 @@ _ALLOWED: dict[str, str] = {
     "tools/analysis.py:_runs_named": (
         "names a long runs argument by how many runs it names, for the caller to pass "
         "the same runs again; it cuts no list of a reply"
+    ),
+    "tools/analysis.py:plot_spec": (
+        "counts the gain margins of a curve the chart draws no mark for; the reply's "
+        "marks list every margin, and its observation gives the count and says so"
     ),
     "tools/analysis.py:_unmatched_rows": (
         "names the first few runs a selection names that the job does not hold, beside "
@@ -146,7 +154,6 @@ _ALLOWED: dict[str, str] = {
         "line numbers inside one diagnostic, ending in a '(+N more)' tail"
     ),
     "lib/log_parser.py:extract_error_context": "bounds how much of a log is read",
-    "lib/raw_parser.py:_ascii_plot_end": "bounds how much of an ASCII raw is scanned",
     "lib/raw_parser.py:_ascii_last_point": "bounds how much of an ASCII raw is scanned",
     "lib/runner_manager.py:_get_or_create": "bounds a cache, not a reply",
     "tools/analyze.py:_bounded_evidence": (
@@ -158,6 +165,10 @@ _ALLOWED: dict[str, str] = {
     "tools/analyze.py:_relay_solve_failures": "a sample of runs; run_count is the total",
     "tools/analyze.py:_run_end_group": "a sample of runs; run_count is the total",
     "tools/analyze.py:_log_precision_observations": "a sample of runs; run_count is the total",
+    "lib/result_observations.py:sweep_values_missing": (
+        "the first missing values of a DC sweep; total is the total, and the .dc card in the "
+        "same evidence, less the points the results hold, gives the rest"
+    ),
     "tools/jobs.py:_collect_circuit_groups": "a sample of recent jobs; recent_jobs_total is the total",
     "tools/receipts.py:_render_failures": "a row's sample of cases; its count is the total",
     "lib/not_shown.py:worst_bound": (

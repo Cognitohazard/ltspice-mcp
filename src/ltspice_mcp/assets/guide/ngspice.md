@@ -18,9 +18,10 @@ Guide section 'fundamentals' applies to ngspice, with these differences:
   soft-start; a supply ramp needs an `XSPICE_EXP` build. Ramp a source by hand
   with a PWL/PULSE rise instead.)
 - No native `.step`. Run parametric sweeps as `run_experiments` `variations`
-  (one netlist per value). ngspice ignores a `.step` line in batch mode, so a
-  deck that contains one runs once at the base value with no error; the lint
-  warns (`step-ngspice`).
+  (one netlist per value). ngspice-42, ngspice-45 and ngspice-47 stop on a `.step` line
+  ("unimplemented dot command '.step'"), so the run of a deck that contains
+  one fails with no results; other builds are not checked. The lint warns
+  (`step-ngspice`).
 - `gnd` is auto-converted to ground (node `0`) by default; disable with
   `set no_auto_gnd` if you need `gnd` to be a distinct net.
 - Extra `.meas` types: `MIN_AT`/`MAX_AT` return where the minimum or maximum
@@ -180,6 +181,15 @@ X1 input output myfilter rval=1k cval=1n
     `LTSPICE_MCP_NGBEHAVIOR=hsa`) and restart to parse the section. A
     `.spiceinit` cannot set the mode: the server runs ngspice with `-n`.
   Unlike `.include`, `.lib` skips global-scope circuit elements.
+- A relative name on a card in an included file is read from that file's folder
+  or the deck's, whichever holds it. With one in each, ngspice
+  builds disagree on which they read, so `run_experiments` refuses the name
+  (`include_unstaged`), unless the two are equal and name no file relatively:
+  name the file by its full path.
+- ngspice-42 reads the path of `.lib <file> <section>` up to its first space, in
+  quotes or not (ngspice-47 reads it whole). The run then fails with
+  `ngspice_lib_path_space`: keep spaces out of the server's working folder and
+  of every folder and file name on the library's path. `.include` has no such limit.
 - `.param` inside a subcircuit is local (it masks globals). Subcircuits nest
   up to 10 levels.
 - Subcircuit and model names are global, so they must be unique across the

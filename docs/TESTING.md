@@ -412,7 +412,7 @@ These tests run on any machine, without LTspice:
 
 |test module|checks|
 |-|-|
-|`test_recorded_ltspice_schematics.py`|pin positions in all eight placements, wire and label connectivity, node names that differ only in case and a `GND` label as ground, the same-instance wire rule, the pins of one part that share a point, where a symbol is found beside a sheet and in a library, an export's spelling and encoding, how text of more than one line or holding a backslash is exported and written, a value's spaces on export, a WINDOW line short of its justification or size, where a hierarchical block's own sheet is found, how Z, O, U, T and W parts are exported, and the effect on an export of a data label, a bus tap, a bus label, an empty line and an unknown keyword|
+|`test_recorded_ltspice_schematics.py`|pin positions in all eight placements, wire and label connectivity, node names that differ only in case and a `GND` label as ground, the same-instance wire rule, wires at the pins of a transistor from the build's own library, the pins of one part that share a point, where a symbol is found beside a sheet and in a library, an export's spelling and encoding, how text of more than one line or holding a backslash is exported and written, a value's spaces on export, a WINDOW line short of its justification or size, where a hierarchical block's own sheet is found, how Z, O, U, T and W parts are exported, and the effect on an export of a data label, a bus tap, a bus label, an empty line and an unknown keyword|
 |`test_recorded_ltspice_decks.py`|value suffixes, deck encodings, the title line and comments, the card forms that lint and arity checks accept or refuse, how a deck is interpreted where simulators differ, how a three-node transistor card is read, which words of a source that plays a .wav file and of a Z, O, U, T, W or `@` card are its nodes, that a recoverable run refuses a source that plays a file, and a `.step` with nothing to step|
 |`test_recorded_ltspice_unread_cards.py`|that every reader of a deck's cards (the components listing, variation targets and rules, the mismatch plan, staging and the recovery of a staged closure, the `.op` option a run adds, the measurement kinds and noise unit read off a run's deck, an export's pin nodes) reads neither the title line nor a card after `.end`, and reads an included file up to its own `.end`|
 |`test_recorded_ltspice_results.py`|every raw layout, stepped runs, measurements and the angle unit of trigonometric functions in them, Fourier and device operating-point blocks, a frequency response analysis's results file, and how a failed run is classified|
@@ -762,13 +762,16 @@ recorder): of two different labels on one point it keeps the last, and it
 leaves out a part whose symbol it cannot find. The window then holds another
 sheet than the file, so the two compare as different.
 
-LTspice leaves out a wire straight between two pins of one part, and a wire of
-no length, when it opens a file, and keeps both in a sheet it is handed through
-the bridge. The recording has both cases. A window without such a wire may
-therefore have never held it, or the user may have deleted it there.
-`OpenWindows` remembers which copies it has read from a sheet's pane, and the
-fake window has a pane of its own for each opening of a sheet, so
+LTspice 26.1.1 leaves out a wire straight between two pins of one part, and a
+wire of no length, when it opens a file, and keeps both in a sheet it is handed
+through the bridge. The recording has both cases. A window without such a wire
+may therefore have never held it, or the user may have deleted it there.
+`OpenWindows` remembers which of these wires it has seen in a sheet's pane,
+until the pane closes or a second sheet of the same file name is open beside
+it. The fake window has a pane of its own for each opening of a sheet, so
 `test_edit_open_window.py` covers both.
+`LEFT_OUT` in `tests/_ltspice_window.py` lists every such wire of the recorded
+sheets, and a test deletes each as the reply says.
 
 The manifest also lists the reference documents LTspice installs for an
 assistant to read, by file name and front matter key, the fields
@@ -1148,3 +1151,9 @@ committed.
   fires timers early, as Windows does (`tests/schedule_jitter.py`), and prints
   the seed it drew; the same seed usually fails again. No CI job or gate runs
   it.
+- **Reading a job's stored record.** A tool call returns while writes of its
+  job's record are still queued, and Windows refuses a read that meets one.
+  Read the record with `await stored_record(state, job_id)`
+  (`tests/conftest.py`), which awaits the session's work first;
+  `tests/test_test_hygiene.py` fails any other read of the file that it does
+  not list with a reason.

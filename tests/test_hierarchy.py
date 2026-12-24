@@ -298,11 +298,15 @@ async def test_capture_hashes_parsed_bytes_and_pure_resolve_ignores_disk(
     assert not any(row.reference == "R9" for row in resolved.instances)
 
 
-async def test_section_filename_collision_is_refused(state_no_sim, hierarchy_deck):
+async def test_a_file_named_as_a_section_does_not_change_what_the_library_says(
+    state_no_sim, hierarchy_deck
+):
+    """ngspice-42 and ngspice-47 read the section past such a file."""
+    alone = await _inspect(state_no_sim, hierarchy_deck, simulator="ngspice", ngbehavior="hsa")
     (hierarchy_deck.parent / "tt").write_text("* colliding filename\n", encoding="utf-8")
     result = await _inspect(state_no_sim, hierarchy_deck, simulator="ngspice", ngbehavior="hsa")
-    assert not result["ok"]
-    assert "malformed .endl" in result["error"]["message"]
+    assert alone["ok"] and result["ok"], result
+    assert result["data"]["instances"] == alone["data"]["instances"] != []
 
 
 @pytest.mark.parametrize(

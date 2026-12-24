@@ -44,6 +44,10 @@ _TITLE_GAP = 30
 _PANEL_GAP = 32
 _LEGEND_ROW = 22
 _LEGEND_KEY = 24
+#: The least width of a legend table's label column.
+_MIN_LABEL = 120.0
+#: The space after each value column; the last one's may lie past the edge.
+_COLUMN_GAP = 24
 
 # XML 1.0 cannot carry these at all, escaped or not.
 _XML_INVALID = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
@@ -299,15 +303,47 @@ def _legend_layout(legend: Mapping[str, Any], width: float) -> tuple[bool, float
     return fits, column
 
 
+def _legend_blocks(legend: Mapping[str, Any], width: float) -> list[Mapping[str, Any]]:
+    """The legend as the tables drawn one below another: itself where the
+    heads of its value columns fit ``width``, else its columns in the fewest
+    equal runs whose heads do. A later table leaves out the rows it has no
+    value for."""
+    heads = list(legend.get("columns") or ())
+    room = width - 2 * _GUTTER - _key_width(legend) - 6 - _MIN_LABEL + _COLUMN_GAP
+    widths = [cs.text_width(head, _SIZE["legend_head"]) + _COLUMN_GAP for head in heads]
+    size = len(heads)
+    for tables in range(1, len(heads) + 1):
+        size = math.ceil(len(heads) / tables)
+        if all(sum(widths[k : k + size]) <= room for k in range(0, len(heads), size)):
+            break
+    if size == len(heads):
+        return [legend]
+    blocks: list[Mapping[str, Any]] = []
+    for k in range(0, len(heads), size):
+        rows = [
+            {**row, "cells": row["cells"][k : k + size]} if row.get("cells") else row
+            for row in legend.get("rows") or ()
+        ]
+        if k:
+            rows = [row for row in rows if "heading" in row or any(row.get("cells") or ())]
+        blocks.append({**legend, "columns": heads[k : k + size], "rows": rows})
+    return blocks
+
+
 def _legend_height(legend: Mapping[str, Any], width: float) -> float:
+    """The height of the legend: its tables', the sources keyed once."""
+    blocks = _legend_blocks(legend, width)
+    height = sum(_table_height(block, width) for block in blocks)
+    return height + (_LEGEND_ROW if height and legend.get("sources") else 0)
+
+
+def _table_height(legend: Mapping[str, Any], width: float) -> float:
     rows = list(legend.get("rows") or ())
     if not rows:
         return 0.0
-    label_width, _ = _label_width(legend, width)
-    lines = sum(len(cs.wrap(_row_text(r), _SIZE["legend"], label_width)) for r in rows)
-    head = (_LEGEND_ROW if legend.get("columns") else 0) + (
-        _LEGEND_ROW if legend.get("sources") else 0
-    )
+    label_width, columns = _label_width(legend, width)
+    lines = sum(_row_lines(r, label_width, columns) for r in rows)
+    head = _LEGEND_ROW if legend.get("columns") else 0
     return head + lines * _LEGEND_ROW
 
 
@@ -320,19 +356,45 @@ def _column_widths(legend: Mapping[str, Any]) -> list[float]:
         ]
         widths.append(
             max([cs.text_width(head, _SIZE["legend_head"])]
-                + [cs.text_width(c, _SIZE["legend"]) for c in cells]) + 24
+                + [cs.text_width(c, _SIZE["legend"]) for c in cells]) + _COLUMN_GAP
         )  # fmt: skip
     return widths
 
 
+def _fit_columns(legend: Mapping[str, Any], widths: list[float], room: float) -> list[float]:
+    """``widths`` with the widest columns narrowed to fit ``room`` together,
+    none below its head; their cells wrap (:func:`_cell_lines`)."""
+    heads = [cs.text_width(h, _SIZE["legend_head"]) + _COLUMN_GAP for h in legend.get("columns") or ()]
+    cap = max(widths, default=0.0)
+    while sum(widths) > room and cap > max(heads):
+        cap -= 1.0
+        widths = [max(head, min(w, cap)) for head, w in zip(heads, widths, strict=True)]
+    return widths
+
+
+def _cell_lines(row: Mapping[str, Any], columns: Sequence[float]) -> list[list[str]]:
+    """The lines of each value cell of a legend row in its column's width."""
+    return [
+        cs.wrap(str(cell), _SIZE["legend"], w - _COLUMN_GAP)
+        for cell, w in zip(row.get("cells") or (), columns, strict=False)
+    ]
+
+
+def _row_lines(row: Mapping[str, Any], label_width: float, columns: Sequence[float]) -> int:
+    """How many lines a legend row takes: its label's, or its longest cell's."""
+    label = cs.wrap(_row_text(row), _SIZE["legend"], label_width)
+    return max(len(label), *(len(cell) for cell in _cell_lines(row, columns)), 1)
+
+
 def _label_width(legend: Mapping[str, Any], width: float) -> tuple[float, list[float]]:
-    columns = _column_widths(legend)
-    available = width - 2 * _GUTTER - _key_width(legend) - 6 - sum(columns)
+    room = width - 2 * _GUTTER - _key_width(legend) - 6
+    columns = _fit_columns(legend, _column_widths(legend), room - _MIN_LABEL + _COLUMN_GAP)
+    available = room - sum(columns)
     widest = max(
         (cs.text_width(_row_text(r), _SIZE["legend"]) for r in legend.get("rows") or ()),
         default=0.0,
     )
-    return max(120.0, min(available, widest + 24)), columns
+    return max(_MIN_LABEL, min(available, widest + 24)), columns
 
 
 def _stroke(role: Mapping[str, Any]) -> str:
@@ -394,6 +456,17 @@ def _sources_header(canvas: _Canvas, legend: Mapping[str, Any], x: float, y: flo
 def _draw_legend(
     canvas: _Canvas, legend: Mapping[str, Any], x: float, top: float, width: float
 ) -> None:
+    if legend.get("sources"):
+        _sources_header(canvas, legend, x, top + 14)
+        top += _LEGEND_ROW
+    for block in _legend_blocks(legend, width):
+        _draw_table(canvas, block, x, top, width)
+        top += _table_height(block, width)
+
+
+def _draw_table(
+    canvas: _Canvas, legend: Mapping[str, Any], x: float, top: float, width: float
+) -> None:
     tokens = canvas.tokens
     rows = list(legend.get("rows") or ())
     label_width, columns = _label_width(legend, width)
@@ -401,9 +474,6 @@ def _draw_legend(
     two = bool(legend.get("sources"))
     key_width = _key_width(legend)
     y = top + 14
-    if two:
-        _sources_header(canvas, legend, x, y)
-        y += _LEGEND_ROW
     if heads:
         cx = x + key_width + 6 + label_width
         for head, w in zip(heads, columns, strict=True):
@@ -434,10 +504,11 @@ def _draw_legend(
             for k, line in enumerate(lines):
                 canvas.boxes.append(_box(lx, y + k * _LEGEND_ROW, line, _SIZE["legend"]))
         cx = lx + label_width
-        for cell, w in zip(row.get("cells") or (), columns, strict=False):
-            canvas.text(cx, y, str(cell), size=_SIZE["legend"], cls="legend-cell")
+        for cell, w in zip(_cell_lines(row, columns), columns, strict=False):
+            for k, line in enumerate(cell):
+                canvas.text(cx, y + k * _LEGEND_ROW, line, size=_SIZE["legend"], cls="legend-cell")
             cx += w
-        y += _LEGEND_ROW * len(lines)
+        y += _LEGEND_ROW * _row_lines(row, label_width, columns)
 
 
 def render_plot_svg(spec: Mapping[str, Any], *, theme: str = "light") -> str:

@@ -5,6 +5,7 @@ from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.lib.runner_base import DeckRequirements, collect_run_outcome
 from tests.conftest import FIXTURES_DIR
+from tests.test_completion_logs import left_beside
 from tests.test_summary_log_facts import captured_log_facts
 
 
@@ -27,6 +28,7 @@ def test_recorded_native_results_can_produce_without_raw(tmp_path, name, analysi
         str(source),
         DeckRequirements((analysis,), has_control=True),
         exit_code=0,
+        left=left_beside(str(source)),
         logs=facts,
         simulator=NGspiceSimulator,
     )
@@ -46,6 +48,7 @@ def test_quiet_log_or_footer_is_not_a_result(tmp_path, text, analyses):
         "run.log",
         DeckRequirements(analyses, has_control=True),
         exit_code=0,
+        left=left_beside("run.log"),
         logs=captured_log_facts(tmp_path, text=text),
         simulator=NGspiceSimulator,
     )
@@ -60,6 +63,7 @@ def test_printed_family_must_match_every_requested_analysis(tmp_path, analyses):
         "run.log",
         DeckRequirements(analyses, has_control=True),
         exit_code=0,
+        left=left_beside("run.log"),
         logs=facts,
         simulator=NGspiceSimulator,
     )
@@ -74,6 +78,7 @@ def test_printed_output_requires_confirmed_successful_exit(tmp_path, exit_code):
         "run.log",
         DeckRequirements((".tf",), has_control=True),
         exit_code=exit_code,
+        left=left_beside("run.log"),
         logs=facts,
         simulator=NGspiceSimulator,
     )
@@ -94,6 +99,7 @@ def test_native_parse_or_solve_failure_cannot_produce(tmp_path, corruption):
         "run.log",
         DeckRequirements((".tf",), has_control=True),
         exit_code=0,
+        left=left_beside("run.log"),
         logs=captured_log_facts(tmp_path, text=text),
         simulator=NGspiceSimulator,
     )
@@ -111,6 +117,7 @@ def test_native_prints_do_not_hide_an_unrecovered_stepping_failure(tmp_path):
         "run.log",
         DeckRequirements((".tf",), has_control=True),
         exit_code=0,
+        left=left_beside("run.log"),
         logs=facts,
         simulator=NGspiceSimulator,
     )

@@ -42,7 +42,7 @@ from ltspice_mcp.lib.encoding import (
     reading_observation,
     recording_eight_bit_reads,
 )
-from ltspice_mcp.lib.format import SAME_VALUE_RTOL, held_to_cap
+from ltspice_mcp.lib.format import SAME_VALUE_RTOL, cap_note, held_to_cap
 from ltspice_mcp.lib.job_registry import (
     recording_unread_records,
     unread_record_observations,  # noqa: TID251 - states it in every reply
@@ -53,7 +53,7 @@ from ltspice_mcp.lib.job_registry import (
 # below the tool layer declare models too), and the tool modules reach it here.
 from ltspice_mcp.lib.log_conditions import COVERAGE as LOG_COVERAGE
 from ltspice_mcp.lib.log_types import FAILED, NO_NUMBER_REASONS
-from ltspice_mcp.lib.ltspice_window import Comparison, Shown
+from ltspice_mcp.lib.ltspice_window import Comparison, LackedWire, Shown
 from ltspice_mcp.lib.models import StrictModel as StrictModel
 from ltspice_mcp.lib.netlist_graph import IncludeResolver
 from ltspice_mcp.lib.observability import note_request
@@ -1130,21 +1130,161 @@ def open_window_call(
     return mcp_call("edit_schematic", arguments)
 
 
-#: How a reply says what of the file an LTspice window does not have, though
-#: the two are taken for the same sheet (``Comparison.missing``).
+#: What of the file an LTspice window does not have, though the two are taken
+#: for the same sheet (``Comparison.undecided``).
 NOT_IN_WINDOW_SCHEMA: dict[str, Any] = {
-    "type": "string",
+    "type": "array",
+    "items": {"type": "string"},
+    CUT: ITEMS,
     "description": (
-        "Wires the file has and the window does not, where nothing says whether LTspice "
-        "left them out when it opened the sheet or the user deleted them there."
+        "Where the window's copy is not said to differ: what the file has and the window "
+        "lacks all or part of, each as the file's own .asc lines. LTspice may have left it "
+        "out when it opened the sheet, or the user may have deleted it there; the hint or "
+        "note says more."
     ),
 }
+
+#: What LTspice was recorded doing (``tests/fixtures/ltspice_bridge_recorded``:
+#: the sheets ``wires`` and ``wires_and_pins``).
+_LEFT_OUT_ON_OPENING = (
+    "LTspice 26.1.1 leaves out a wire straight between two pins of one part, and one of "
+    "no length, when it opens a sheet, so the window may never have held {it}."
+)
+
+
+#: Of how many wires a sentence gives the points that delete them.
+_POINTS_GIVEN = 10
+
+
+def _lines_of(wires: Sequence[LackedWire]) -> list[str]:
+    """The file's own lines that draw ``wires``, each once: one can draw two."""
+    return list(dict.fromkeys(line for wire in wires for line in wire.lines))
+
+
+def _it(wires: Sequence[LackedWire]) -> str:
+    """``wires`` after a sentence that named their lines."""
+    return "it" if len(_lines_of(wires)) == 1 else "them"
+
+
+def _one(wires: Sequence[LackedWire]) -> str:
+    """Any one of ``wires`` after such a sentence."""
+    return "it" if len(_lines_of(wires)) == 1 else "one"
+
+
+def _lines_named(wires: Sequence[LackedWire]) -> str:
+    """``_lines_of``, as a sentence names them: every one, since nothing else in
+    the reply holds them and after a commit no call reads them again."""
+    return "; ".join(_lines_of(wires))
+
+
+def _ends_of(wire: LackedWire) -> str:
+    (x1, y1), (x2, y2) = wire.run
+    return f"x1={x1}, y1={y1}, x2={x2}, y2={y2}"
+
+
+def _how_to_delete(wires: Sequence[LackedWire], again: str) -> str:
+    """How ``edit_schematic`` takes one of ``wires`` that the user deleted in the
+    window out of the file: by its own ends where several lines draw it or one
+    goes on past it, and otherwise by the ends of the line. ``again`` says what
+    the user did and what to do, up to the way."""
+    by_points = [wire for wire in wires if not wire.is_one_line]
+    ways = []
+    for wire in by_points[:_POINTS_GIVEN]:
+        rest = " (the rest of the line stays)" if wire.goes_on else ""
+        ways.append(f"{_ends_of(wire)} for {' and '.join(wire.lines)}{rest}")
+    which = " for any other line" if by_points else ""
+    if len(by_points) > _POINTS_GIVEN:
+        others = "each of the others goes by the points of the two pins it lies between"
+        ways.append(cap_note(_POINTS_GIVEN, len(by_points), "such wires", others))
+        # "Any other line" would take in the lines of the wires not listed here.
+        which = " for a line that ends at both those pins or has no length"
+    if len(by_points) < len(wires):
+        ways.append(f"the line's x1, y1, x2 and y2{which}")
+    return f"{again}, with edit_schematic's remove_wire op and {'; '.join(ways)}."
+
+
+def _window(pid: int | None) -> str:
+    return "the LTspice window" + ("" if pid is None else f" of process {pid}")
+
+
+def not_in_window_note(
+    wires: Sequence[LackedWire],
+    *,
+    listed: bool = False,
+    pid: int | None = None,
+    takes_an_edit: bool = True,
+) -> str:
+    """What a reply says of ``wires`` that a window lacks and may never have had
+    (``Comparison.undecided``), and how to delete one that the user deleted
+    there, where an edit is taken now (``takes_an_edit``). With ``listed``, the
+    reply lists them under ``not_in_window``. ``pid`` is the window's process,
+    where the place of the note does not say it."""
+    in_part = any(wire.goes_on for wire in wires)
+    if listed:
+        lacks = "lacks, all or part of each" if in_part else "does not"
+        said = [f"not_in_window lists what the file has and {_window(pid)} {lacks}."]
+    else:
+        absent = "not or only partly" if in_part else "not"
+        said = [f"In the file and {absent} in {_window(pid)}: {_lines_named(wires)}."]
+    said.append(_LEFT_OUT_ON_OPENING.format(it=_it(wires)))
+    if takes_an_edit:
+        said.append(
+            _how_to_delete(
+                wires, f"If the user deleted {_one(wires)} there, delete it from the file too"
+            )
+        )
+    return " ".join(said)
+
+
+def _lacked_before(wires: Sequence[LackedWire], pid: int) -> str:
+    had = "have all of" if any(wire.goes_on for wire in wires) else "have"
+    return f"Before this edit {_window(pid)} did not {had} {_lines_named(wires)}."
+
+
+def changed_wires_note(
+    wires: Sequence[LackedWire], *, pid: int, shown: bool, takes_an_edit: bool = True
+) -> str:
+    """What the reply to a commit says of ``wires`` that the window of process
+    ``pid`` was without before the edit, and that no op is named for since
+    (``LackedSince.changed``). ``shown`` says the window took the sheet, and
+    ``takes_an_edit`` that the next edit of it is taken now."""
+    said = [_lacked_before(wires, pid)]
+    in_part = [wire for wire in wires if wire.goes_on]
+    if in_part:
+        stretches = (f"{_ends_of(wire)} of {' and '.join(wire.lines)}" for wire in in_part)
+        said.append(f"It lacked {'; '.join(stretches)}.")
+    they = "it" if len(_lines_of(wires)) == 1 else "they"
+    said.append(
+        f"This edit moved or changed part of the sheet, so {they} may be drawn elsewhere or by "
+        "other lines now, and a line in the old place can be another wire."
+        + (" The window shows the file's sheet." if shown else "")
+    )
+    said.append(_LEFT_OUT_ON_OPENING.format(it=_it(wires)))
+    if takes_an_edit:
+        said.append(
+            f"If the user had deleted {_one(wires)} there, read the sheet again and delete only "
+            "what the window lacked, where it is still drawn."
+        )
+    return " ".join(said)
+
+
+def given_back_note(wires: Sequence[LackedWire], *, pid: int) -> str:
+    """What the reply to a commit says of ``wires`` that the window of process
+    ``pid`` was without before the edit and has now (``lacked_since``)."""
+    said = [
+        _lacked_before(wires, pid),
+        f"It has {_it(wires)} now, because it shows the file's sheet.",
+        _LEFT_OUT_ON_OPENING.format(it=_it(wires)),
+        _how_to_delete(wires, f"If the user had deleted {_one(wires)} there, delete it again"),
+    ]
+    return " ".join(said)
 
 
 def window_difference(compared: Comparison, *, entries: int = 0) -> dict[str, Any]:
     """Whether an LTspice window's copy of a sheet is the file's, as a reply says
     it of the two ``compared``: ``differs_from_file``, with ``difference`` when it
-    does, and otherwise ``not_in_window`` where a wire of the file is not there.
+    does, and otherwise ``not_in_window`` where a wire of the file is not there,
+    which the reply explains beside it (:func:`not_in_window_note`).
 
     With ``entries``, where they differ is listed too, up to that many entries
     from each side, and the rest are counted, with a ``hint`` naming the call
@@ -1152,8 +1292,8 @@ def window_difference(compared: Comparison, *, entries: int = 0) -> dict[str, An
     """
     difference = compared.difference
     if difference is None:
-        missing = compared.missing
-        return {"differs_from_file": False} | ({"not_in_window": missing} if missing else {})
+        lacked = _lines_of(compared.undecided)
+        return {"differs_from_file": False} | ({"not_in_window": lacked} if lacked else {})
     said: dict[str, Any] = {"differs_from_file": True, "difference": difference.summary()}
     if entries:
         sides = (difference.only_in_window, difference.only_in_file)
@@ -1399,6 +1539,19 @@ PRINTED_ONCE_SCHEMA: dict[str, Any] = {
     ),
 }
 
+#: The angles of a measurement's complex results, one per step
+#: (``log_parser.parse_measurements`` decides which are complex).
+ANGLE_DEG_SCHEMA: dict[str, Any] = {
+    "type": "array",
+    "items": {"type": ["number", "null"]},
+    CUT: NEVER,
+    "description": (
+        "Present when a result was complex (an AC .meas of a phasor): its angle in "
+        "degrees, one per step, null at a step whose result is real. The value "
+        "beside an angle is the magnitude."
+    ),
+}
+
 #: One measurement's statistics in a measurements row
 #: (``signal_analysis.compute_measurement_stats``). Its counts of the steps
 #: with no number are by the reasons the log decoder gives
@@ -1439,6 +1592,7 @@ MEASUREMENT_STATS_SCHEMA: dict[str, Any] = {
             },
             "additionalProperties": False,
         },
+        "angle_deg": ANGLE_DEG_SCHEMA,
     },
 }
 
@@ -1479,6 +1633,7 @@ MEASUREMENTS_SCHEMA: dict[str, Any] = {
                     "or the point a FIND, DERIV or MAX read at."
                 ),
             },
+            "angle_deg": ANGLE_DEG_SCHEMA,
             "answer": {
                 "type": "string",
                 "enum": ["value", "at"],

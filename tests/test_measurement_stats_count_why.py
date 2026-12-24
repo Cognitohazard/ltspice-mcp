@@ -438,10 +438,12 @@ _NOT_A_REASON = {
     "diagnostics_coverage",
     "measured",
     "at",
+    "angle_deg",
     "stats",
     "printed_once",
     # A waveform's value, declared in the same row value schema so the
     # presenter thins its series (``series("waveform")``).
+    "x_scale",
     "x",
     "series",
     "points_returned",

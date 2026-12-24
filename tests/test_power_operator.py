@@ -123,12 +123,10 @@ def test_hierarchy_declines_a_negative_power_in_native_mode(tmp_path: Path):
 
 
 @needs_ngspice
-async def test_inspect_declines_a_negative_power_in_native_mode(
-    work_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_inspect_declines_a_negative_power_in_native_mode(work_dir: Path):
     from tests.test_hierarchy_check import _hierarchy, _session
 
-    state = _session(work_dir, "hsa", monkeypatch)
+    state = _session(work_dir, "hsa")
     deck = work_dir / "power.cir"
     deck.write_text(
         "* power\n.param p={(-2)^3}\nR1 a 0 {p}\nV1 a 0 1\n.op\n.end\n", encoding="utf-8"

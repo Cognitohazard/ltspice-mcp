@@ -53,6 +53,7 @@ from tests._ltspice_window import (
     a_window,
     as_ltspice_reads,
     follow_open_window_referral,
+    left_out_of,
     put_windows,
     read_world,
     recorded_open,
@@ -813,9 +814,9 @@ async def test_a_plot_is_tied_to_a_sheet_ltspice_wrote_its_own_way(
     assert (shown["shown"], shown["tied"]) == (True, True), shown
     assert shown.get("sheet_reopened", False) is not knows_of_results
     assert "differs_from_file" not in shown, shown
-    assert shown["not_in_window"].startswith(
-        "In the file and not in the LTspice window: WIRE 160 576 96 512; "
-    )
+    assert shown["not_in_window"] == left_out_of("wires_and_pins")
+    assert "not_in_window lists what the file has" in shown["note"]
+    assert "x1=608, y1=96, x2=608, y2=192 for WIRE 608 0 608 288" in shown["note"]
 
 
 @pytest.mark.usefixtures("quick_to_tell")

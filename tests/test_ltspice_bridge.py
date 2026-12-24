@@ -29,6 +29,7 @@ from ltspice_mcp.lib.ltspice_bridge import (
     bridge_command,
 )
 from ltspice_mcp.lib.ltspice_window import (
+    LackedWire,
     NoWindow,
     OpenDesign,
     OpenSheet,
@@ -37,6 +38,7 @@ from ltspice_mcp.lib.ltspice_window import (
     WindowUpdate,
     compare_content,
     content_difference,
+    left_out_wires,
     possible_windows,
     sheet_content,
 )
@@ -539,15 +541,19 @@ class TestContentDifference:
     def test_a_wire_between_two_pins_of_one_part_counts_where_only_the_window_has_it(self):
         """LTspice leaves it out of a file it opens (``wires_and_pins``), and a
         wire of no length too (``wires``), so the file may have it and the window
-        not, but never the other way round."""
+        not, but never the other way round. What the file has is named as the
+        file writes it, and a difference as LTspice does."""
         sheet = input_sheet("written_by_the_tools")
-        for wire, entry in (
-            ("WIRE 96 96 96 192\n", "WIRE 96 192 96 96"),
-            ("WIRE 640 640 640 640\n", "WIRE 640 640 640 640"),
+        for wire, run, entry in (
+            ("WIRE 96 96 96 192\n", ((96, 96), (96, 192)), "WIRE 96 192 96 96"),
+            ("WIRE 640 640 640 640\n", ((640, 640), (640, 640)), "WIRE 640 640 640 640"),
         ):
             with_it = sheet + wire
             assert sheet_content(with_it, SYMBOLS).left_out == [entry]
-            assert compare_content(with_it, sheet, SYMBOLS) == (None, (entry,))
+            assert left_out_wires(with_it, SYMBOLS) == {entry}
+            lacked = LackedWire(run, (wire.rstrip(),))
+            assert lacked.is_one_line
+            assert compare_content(with_it, sheet, SYMBOLS) == (None, (lacked,))
             assert compare_content(with_it, with_it, SYMBOLS) == (None, ())
             said = content_difference(sheet, with_it, SYMBOLS)
             assert said is not None
@@ -563,10 +569,14 @@ class TestContentDifference:
         with_it = sheet.replace(beyond, "WIRE 96 96 96 288\n")
         between = ("WIRE 96 192 96 96",)
         for earlier in (with_it, sheet + "WIRE 96 192 96 96\n"):
-            said = content_difference(with_it, sheet, SYMBOLS, [sheet, earlier])
+            held = left_out_wires(earlier, SYMBOLS)
+            said = content_difference(with_it, sheet, SYMBOLS, held)
             assert said is not None
             assert (said.only_in_window, said.only_in_file) == ((), between)
-        assert compare_content(with_it, sheet, SYMBOLS, [sheet]) == (None, between)
+        never = left_out_wires(sheet, SYMBOLS)
+        [lacked] = compare_content(with_it, sheet, SYMBOLS, never).undecided
+        assert lacked == LackedWire(((96, 96), (96, 192)), ("WIRE 96 96 96 288",), goes_on=True)
+        assert not lacked.is_one_line
 
     def test_a_wire_the_window_may_never_have_held_is_listed_with_a_difference(self):
         sheet = input_sheet("written_by_the_tools")
@@ -844,11 +854,11 @@ class TestOpenWindows:
             ],
         )
         windows = stand_in(world, timeout=LIVENESS_S)
-        assert windows.holding(sheet) == [
+        assert windows.holding(sheet, SYMBOLS) == [
             OpenSheet(pid=8, version="26.1.1", path=str(sheet), text="B\n")
         ]
-        assert [held.pid for held in windows.holding(other)] == [7, 8]
-        assert windows.holding(tmp_path / "unopened.asc") == []
+        assert [held.pid for held in windows.holding(other, SYMBOLS)] == [7, 8]
+        assert windows.holding(tmp_path / "unopened.asc", SYMBOLS) == []
 
     @pytest.mark.skipif(sys.platform != "win32", reason="a Windows path is case-blind")
     def test_a_path_matches_in_any_case_and_either_separator(self, tmp_path: Path):
@@ -856,7 +866,7 @@ class TestOpenWindows:
         world = tmp_path / "world.json"
         spelled = str(sheet).upper().replace("\\", "/")
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {spelled: "B\n"}}])
-        held = stand_in(world, timeout=LIVENESS_S).holding(sheet)
+        held = stand_in(world, timeout=LIVENESS_S).holding(sheet, SYMBOLS)
         assert [found.path for found in held] == [spelled]
 
     def test_it_lists_every_document_and_reads_only_the_ones_asked_for(self, tmp_path: Path):
@@ -875,7 +885,9 @@ class TestOpenWindows:
             ],
         )
         windows = stand_in(world, timeout=LIVENESS_S)
-        count, designs = windows.designs(lambda spelled: spelled.endswith(".asc"))
+        count, designs = windows.designs(
+            lambda spelled: SYMBOLS if spelled.endswith(".asc") else None
+        )
         assert count == 2
         assert designs == [
             OpenDesign(pid=8, version="26.1.1", path=str(sheet), active=True, text="B\n"),
@@ -889,8 +901,8 @@ class TestOpenWindows:
         sheet = tmp_path / "amp.asc"
         for ask in (
             windows.designs,
-            lambda: windows.holding(sheet),
-            lambda: windows.open_sheet(sheet),
+            lambda: windows.holding(sheet, SYMBOLS),
+            lambda: windows.open_sheet(sheet, SYMBOLS),
             lambda: windows.show_results(sheet.with_suffix(".raw")),
         ):
             with pytest.raises(
@@ -903,7 +915,9 @@ class TestOpenWindows:
         world = tmp_path / "world.json"
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}}])
         windows = stand_in(world, timeout=LIVENESS_S)
-        assert windows.show_each(windows.holding(sheet), "C\n", SYMBOLS) == [WindowUpdate()]
+        assert windows.show_each(windows.holding(sheet, SYMBOLS), "C\n", SYMBOLS) == [
+            WindowUpdate()
+        ]
         assert read_world(world)["windows"][0]["designs"][str(sheet)] == "C\n"
 
     def test_a_window_that_closed_in_between_is_an_answer_not_an_error(self, tmp_path: Path):
@@ -911,7 +925,7 @@ class TestOpenWindows:
         world = tmp_path / "world.json"
         write_world(world, [{"pid": 8, "version": "26.1.1", "designs": {str(sheet): "B\n"}}])
         windows = stand_in(world, timeout=LIVENESS_S)
-        held = windows.holding(sheet)
+        held = windows.holding(sheet, SYMBOLS)
         write_world(world, [])
         assert windows.show_each(held, "C\n", SYMBOLS) == [
             WindowUpdate("no live LTspice instance with that pid")
@@ -925,12 +939,12 @@ class TestOpenWindows:
         world = tmp_path / "world.json"
         write_world(world, [{"pid": 7, "version": "26.1.1", "designs": {}, "ended": True}])
         windows = stand_in(world, timeout=LIVENESS_S)
-        assert windows.holding(sheet) == []
+        assert windows.holding(sheet, SYMBOLS) == []
         assert windows.designs() == (0, [])
         with pytest.raises(
             NoWindow, match=r"^no LTspice window is open, and none is started for this$"
         ):
-            windows.open_sheet(sheet)
+            windows.open_sheet(sheet, SYMBOLS)
         assert not calls_of(world).exists()
 
     def test_an_ended_ltspice_the_bridge_lists_is_not_taken_for_a_window(self, tmp_path: Path):
@@ -946,14 +960,14 @@ class TestOpenWindows:
             ],
         )
         windows = stand_in(world, timeout=LIVENESS_S)
-        assert windows.holding(sheet) == [
+        assert windows.holding(sheet, SYMBOLS) == [
             OpenSheet(pid=8, version="26.1.1", path=str(sheet), text="B\n")
         ]
         assert windows.designs() == (
             1,
             [OpenDesign(pid=8, version="26.1.1", path=str(sheet), active=True)],
         )
-        assert windows.open_sheet(sheet).window.pid == 8
+        assert windows.open_sheet(sheet, SYMBOLS).window.pid == 8
         asked = [json.loads(line) for line in calls_of(world).read_text("utf-8").splitlines()]
         attached = [
             call["params"]["arguments"]["pid"]
@@ -983,7 +997,7 @@ class TestOpenWindows:
             timeout=LIVENESS_S,
             running=lambda: reads.pop(0) if len(reads) > 1 else reads[0],
         )
-        assert windows.holding(sheet) == [
+        assert windows.holding(sheet, SYMBOLS) == [
             OpenSheet(pid=8, version="26.1.1", path=str(sheet), text="B\n")
         ]
         assert reads == [frozenset({8})]
@@ -1001,7 +1015,7 @@ class TestOpenWindows:
         with pytest.raises(
             BridgeError, match=r"^the programs running here could not be listed \("
         ):
-            windows.holding(tmp_path / "amp.asc")
+            windows.holding(tmp_path / "amp.asc", SYMBOLS)
         assert not calls_of(world).exists()
 
     def test_a_program_running_a_deck_in_batch_mode_cannot_be_a_window(
@@ -1069,12 +1083,12 @@ class TestOpenWindows:
         (tmp_path / "default" / BRIDGE_NAME).write_bytes(b"")
         sheet = tmp_path / "amp.asc"
         unnamed = OpenWindows.detect([str(tmp_path / "default" / "LTspice.exe")])
-        assert unnamed.holding(sheet) == []
+        assert unnamed.holding(sheet, SYMBOLS) == []
         named = OpenWindows.detect(
             [str(tmp_path / "default" / "LTspice.exe"), str(tmp_path / own)]
         )
         with pytest.raises(BridgeError, match=r"could not be started"):
-            named.holding(sheet)
+            named.holding(sheet, SYMBOLS)
 
     def test_the_setting_turns_it_off(self):
         windows = OpenWindows.detect(["C:\\anywhere\\LTspice.exe"], enabled=False)

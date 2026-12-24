@@ -1,0 +1,14 @@
+* a run that finishes, then an exit with a failure
+V1 in 0 1
+R1 in out 1k
+C1 out 0 1u
+Vk k 0 0
+B1 x 0 V=sqrt(1m-time*V(k))
+R2 x 0 1k
+.tran 1u 2m
+.control
+run
+write
+quit 1
+.endc
+.end

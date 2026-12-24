@@ -169,14 +169,17 @@ branch) instead of trusting `status: completed`.
 - `Gfarad` — at the operating point, LTspice 26 and XVII put 1e-12 S per
   farad across every capacitor: 1 pS across 1 F, 1 S across 1 TF (recorded
   from 1 µF to 1 TF). An AC analysis has none: the capacitor's admittance is
-  jωC alone. A transient is not recorded. `.options Gfarad=0` removes it.
+  jωC alone. A transient starts with it and loses it within 20 ps (recorded
+  across a constant 1 V, 1 µF to 1 TF), except that XVII kept the 1 S across
+  1 TF to the end of the 1 ms run. `.options Gfarad=0` removes it.
   LTspice 26 warns in the log for the recorded 1 MF and 1 TF capacitors, not
   for 1 kF or less; XVII warns for none.
 - `DampInductors` — in an AC analysis neither build puts a conductance across
   an inductor, with or without `.options DampInductors=0`: from 1 H to 1 TH
   it is its inductance in series with the default 1 mΩ. The LTspice help says
-  losses are added to inductors for a transient; whether a transient has any,
-  and what the option does there, is not recorded.
+  losses are added to inductors for a transient. On both builds, 1 H to 1 TH
+  across a 1 kHz source carried the current of the inductance alone, to 1 part
+  in 10,000, with or without the option; other circuits are not recorded.
 - `Gfloat` — shunt conductance on floating nodes (1e-12).
 - An inductor coupling factor K may be exactly `1.0` (the docs suggest starting
   there to remove leakage ringing); use a value just under 1 only if `uic` on
@@ -187,9 +190,9 @@ branch) instead of trusting `status: completed`.
 | Flag | Effect |
 |-|-|
 | `List` | Dump flattened netlist to error log |
-| `DampInductors=0\|1` | Inductor damping; no effect in an AC analysis (a transient is not recorded) |
+| `DampInductors=0\|1` | Inductor damping; no effect in an AC analysis or in the recorded transient |
 | `Thev_Induc=0\|1` | Toggle 1mOhm series inductor resistance |
-| `Gfarad=<value>` | Conductance per farad across every capacitor at the operating point (1e-12) |
+| `Gfarad=<value>` | Conductance per farad across every capacitor at the operating point and the start of a transient (1e-12) |
 | `Gfloat=<value>` | Floating-node shunt conductance |
 | `TopologyCheck=2` | Beta circuit matrix optimizations |
 | `baudrate=<rate>` | Enable eye diagram plotting |
@@ -314,7 +317,8 @@ C1 out 0 {C}
   and phase margin as `inf`. `stability` on these results compares its
   margin with the printed one: an observation `fra_margin_differs` gives both
   and names the form whose margin agrees, and `fra_margin_not_checked` says
-  the log held no finite one to compare. Read that observation before
+  why there was none to compare: the log prints none, or no finite one, or prints it in
+  a form the server does not read, which it quotes. Read that observation before
   trusting the margin. LTspice XVII 17.0 has no FRA and refuses the analyzer.
 
 ### `startup`, text of several lines, A-devices and multipliers

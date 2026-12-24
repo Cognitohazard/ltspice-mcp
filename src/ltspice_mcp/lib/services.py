@@ -29,6 +29,7 @@ from ltspice_mcp.errors import (
     OtherRawNotWritten,
     ResultError,
     ResultFileNotFoundError,
+    ResultHoldsNoPointError,
     RunNotFinishedError,
 )
 from ltspice_mcp.lib import recent, stored_values
@@ -69,6 +70,7 @@ from ltspice_mcp.lib.parser_service import load_raw_sync as _parse_raw_sync
 from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.lib.raw_parser import (
     OtherRawKind,
+    first_plot_shape,
     first_plot_traces,
     get_step_count,
     other_raw_path,
@@ -79,22 +81,29 @@ from ltspice_mcp.lib.raw_parser import (
 )
 from ltspice_mcp.lib.recovery_journal import load_journal
 from ltspice_mcp.lib.recovery_records import RecoveryError
+from ltspice_mcp.lib.result_kinds import plot_analysis
 from ltspice_mcp.lib.result_observations import (
     READ_BY_JOB,
+    SweepValuesMissing,
     coarse_compressed_waveform,
     coarse_waveform_observation,
     compressed_transient,
     compressed_xvii_observation,
+    deck_dc_sweep,
     deck_ngspice_interp,
     deck_tran_max_step,
     eight_bit_names_observation,
     log_pairing_observation,
     results_tail_not_read_observation,
     run_end_observation,
+    sweep_values_missing,  # noqa: TID251 - sweep_values_without_a_point is its one caller
+    sweep_values_missing_observation,
 )
 from ltspice_mcp.lib.run_end import (
+    RAW_LEFT_KEY,
     LoggedRunEnd,
     logged_run_end,  # noqa: TID251 - result_run_end is its one caller
+    raw_left_evidence,
 )
 from ltspice_mcp.lib.simulator import dialect_for_simulator_name
 from ltspice_mcp.lib.simulator_build import (
@@ -162,8 +171,8 @@ async def resolve_job_async(job_id: str, state: SessionState) -> ExperimentJob:
 
 
 # TERMINAL SPICE solve-failure phrases. When the log carries one, the solve
-# genuinely failed — it taints every value read, not one trace — so a read tool
-# relays it regardless of which signal was asked for. Deliberately terminal-only:
+# genuinely failed — for every trace, though a DC sweep's other points are
+# solved — so a read tool relays it regardless of which signal was asked for. Deliberately terminal-only:
 # a bare "singular matrix" is NOT listed, because a transient can recover from it
 # via gmin/source stepping and still write a valid raw (log_parser classifies it
 # as non-terminal for exactly this reason). Flagging it would be a false
@@ -269,8 +278,9 @@ def source_for_raw_path(
     not find is refused (``parser_service``); only the contained capture worker
     reads writer evidence. Session simulator defaults are not provenance.
     The log and console output are the run's (``raw_parser.run_log_path``),
-    beside an other raw of the run (``.op.raw``, ``.fra_1.raw``) too. Blocking:
-    it looks for a log of the file's own name, so a coroutine calls it, and
+    beside an other raw of the run (``.op.raw``, ``.fra_1.raw``) too; a run that
+    failed has its log named ``.fail``, which is taken where no ``.log`` is
+    there. Blocking: it looks for a log of the file's own name, so a coroutine calls it, and
     :func:`resolve_analysis_source`, in a thread.
     """
     log = run_log_path(raw)
@@ -731,7 +741,9 @@ class RunEndRead:
     ``line`` is the log's line that ended an analysis. ``job_id``,
     ``case_id``, ``reason`` (the case's failure) and ``run_end`` name a job's
     case its job did not count as produced, and ``file_reason`` why its files
-    show its run did not end, where they do. ``said`` is the job's own observation of a file it says ended
+    show its run did not end, where they do. ``no_results_file``: that case's
+    run left none. ``simulator`` is the one that ended an analysis on a
+    failure. ``said`` is the job's own observation of a file it says ended
     early (a stopped case's ``partial_raw``)."""
 
     status: Literal["ended", "not_ended", "stopped_on_failure", "unknown", "not_produced"]
@@ -742,13 +754,17 @@ class RunEndRead:
     case_id: str | None = None
     run_end: str | None = None
     file_reason: str | None = None
+    no_results_file: bool = False
+    simulator: str | None = None
     said: dict[str, Any] | None = None
 
-    def observation(self, held: Mapping[str, Any] | None, *, runs: int = 1) -> dict[str, Any] | None:
+    def observation(
+        self, held: Mapping[str, Any] | None, *, runs: int = 1, files_read: bool = True
+    ) -> dict[str, Any] | None:
         """What a read says of it, with ``held``, what the read's results file
         holds (:func:`results_held`): the job's own observation, or
         ``result_observations.run_end_observation``'s, which stands for
-        ``runs`` runs."""
+        ``runs`` runs, of which any file was read (``files_read``)."""
         if self.said is not None:
             return dict(self.said)
         found = run_end_observation(
@@ -761,7 +777,10 @@ class RunEndRead:
             case_id=self.case_id,
             run_end=self.run_end,
             file_reason=self.file_reason,
+            no_results_file=self.no_results_file,
+            simulator=self.simulator,
             runs=runs,
+            files_read=files_read,
         )
         return None if found is None else dict(found)
 
@@ -797,6 +816,7 @@ async def result_run_end(
     state: SessionState,
     *,
     raw: DecodedRaw | None = None,
+    count_not_written: bool = False,
 ) -> RunEndRead:
     """Whether the run that wrote ``source``'s results ended, and whether the
     simulator stopped it on a failure: the one answer for every read of a
@@ -808,10 +828,18 @@ async def result_run_end(
     failure; a stopped case with its raw kept ended where its ``partial_raw``
     says, which a read by job already carries and a read by path is given.
     Any other file takes what its simulator wrote (``run_end.logged_run_end``).
-    Either way a log that holds a line after which LTspice wrote no later
+    Either way a log that holds a line after which its simulator wrote no later
     point of an analysis says the run was stopped on a failure. ``raw`` is
-    the results the read decoded, None for a read of the log alone."""
-    declared = raw.header.declared_count if raw is not None else None
+    the results the read decoded, None for a read of the log alone;
+    ``count_not_written``: the read refused them because their plot declares
+    no point and holds content (``ResultCountNotWrittenError``). Where the log
+    holds several runs and no ``raw`` is given, the header of the results file
+    says which of them wrote it (:func:`_logged_end`), so every read, one of a
+    log or a summary included, gives the one answer."""
+    plot = raw.header if raw is not None else None
+    declared = plot.declared_count if plot is not None else None
+    if count_not_written:
+        declared = 0
     log = source.log.name if source.log is not None else None
     if (found := await _job_of_file(source.raw or source.log, state)) is not None:
         job, case = found
@@ -824,14 +852,40 @@ async def result_run_end(
                 return RunEndRead("ended")
             return RunEndRead("ended", said=partial_raw_observation(case, held))
         producer = run_producer(job, case)
-        return _stopped_or_ended(logged_run_end(logs, producer, declared_points=declared), log)
+        written = source.raw or case_raw_path(job, case)
+        return _stopped_or_ended(
+            await _logged_end(source, logs, producer, declared, plot, written), log
+        )
     if source.trusted_job_artifact:
         if any(item.get("code") == "partial_raw" for item in source.observations):
             return RunEndRead("ended")
         producer = source_producer(source)
-        return _stopped_or_ended(logged_run_end(logs, producer, declared_points=declared), log)
+        return _stopped_or_ended(
+            await _logged_end(source, logs, producer, declared, plot, source.raw), log
+        )
     producer = await asyncio.to_thread(_bare_producer, source, logs, raw)
-    return _as_read(logged_run_end(logs, producer, declared_points=declared), log)
+    return _as_read(await _logged_end(source, logs, producer, declared, plot, source.raw), log)
+
+
+async def _logged_end(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    producer: Producer,
+    declared: int | None,
+    plot: RawPlotHeader | None,
+    written: Path | None,
+) -> LoggedRunEnd:
+    """:func:`logged_run_end` of the results a read of ``source`` takes. Where
+    its answer turns on the count they declare and the read decoded none, the
+    header of ``written``, the results file, gives it. Only a file's first
+    plot is read so: a read of a later one is answered when it is decoded."""
+    read = logged_run_end(logs, producer, declared_points=declared, plot=plot)
+    if not read.by_count or written is None or source.plot_index:
+        return read
+    shape = await asyncio.to_thread(first_plot_shape, written)
+    if shape is None or shape.points is None:
+        return read
+    return logged_run_end(logs, producer, declared_points=shape.points, plot=shape)
 
 
 #: The failure codes of a case whose job stopped its run before the run ended
@@ -852,8 +906,8 @@ async def _unproduced_case_run_end(
 ) -> RunEndRead:
     """A file at the path of a case its job did not count as produced, in
     this order: a run the record shows did not end by itself (stopped, or
-    still running) did not end; a run whose log holds a line after which
-    LTspice wrote no later point of an analysis was stopped on that failure;
+    still running) did not end; a run whose log holds a line after which its
+    simulator wrote no later point of an analysis was stopped on that failure;
     a run whose files show no end did not end; any other is the job's
     unproduced case, of whose end nothing is said. The log is the case's own
     (``case.log_file``): a run that exited with a failure leaves it under
@@ -869,32 +923,48 @@ async def _unproduced_case_run_end(
     }
     if unreadable.code == "run_not_finished" or case.failure_code in _STOPPED_BY_JOB:
         return RunEndRead("not_ended", **facts)
+    left = await asyncio.to_thread(raw_left_evidence, source.raw or case_raw_path(job, case))
+    # A file the record names and that is gone since was left all the same.
+    facts["no_results_file"] = (
+        not left and case.raw_file is None and RAW_LEFT_KEY not in evidence
+    )
     own_log = case.log_file
     if own_log is not None and (source.log is None or own_log != source.log):
         logs = await _case_logs(source, own_log, state)
-    producer = run_producer(job, case)
-    if producer.build is None:
-        # The case's raw, which the record names: a failed run's log is a
-        # ``.fail`` file no raw is paired with by its name.
-        named = replace(
-            source,
-            log=own_log or source.log,
-            raw=source.raw or case_raw_path(job, case),
-        )
-        build = await asyncio.to_thread(
-            source_reported_build, named, logs, decoded=True, raw=raw
-        )
-        producer = replace(producer, build=build)
-    declared = raw.header.declared_count if raw is not None else None
-    read = logged_run_end(logs, producer, declared_points=declared)
+    # The case's raw, which the record names.
+    named = replace(
+        source, log=own_log or source.log, raw=source.raw or case_raw_path(job, case)
+    )
+    producer = await _case_producer(job, case, named, logs, raw)
+    plot = raw.header if raw is not None else None
+    declared = plot.declared_count if plot is not None else None
+    read = await _logged_end(named, logs, producer, declared, plot, named.raw)
     if read.status == "stopped_on_failure":
         name = own_log.name if own_log is not None else None
-        return RunEndRead("stopped_on_failure", line=read.line, log=name, **facts)
+        return RunEndRead(
+            "stopped_on_failure", line=read.line, log=name, simulator=read.simulator, **facts
+        )
     if read.status == "not_ended":
         log = own_log or source.log
         name = log.name if log is not None else None
         return RunEndRead("not_ended", log=name, file_reason=read.reason, **facts)
     return RunEndRead("not_produced", **facts)
+
+
+async def _case_producer(
+    job: ExperimentJob,
+    case: ExperimentCase,
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    raw: DecodedRaw | None,
+) -> Producer:
+    """Who ran ``case``, and where its run recorded no build, the build
+    ``source``'s files name."""
+    producer = run_producer(job, case)
+    if producer.build is not None:
+        return producer
+    build = await asyncio.to_thread(source_reported_build, source, logs, decoded=True, raw=raw)
+    return replace(producer, build=build)
 
 
 async def _case_logs(source: AnalysisSource, log: Path, state: SessionState) -> DecodedLog | None:
@@ -913,13 +983,21 @@ async def _case_logs(source: AnalysisSource, log: Path, state: SessionState) -> 
 
 def _as_read(read: LoggedRunEnd, log: str | None) -> RunEndRead:
     """A file no job wrote: what its own files say."""
-    return RunEndRead(read.status, reason=read.reason, line=read.line, log=log)
+    return RunEndRead(
+        read.status, reason=read.reason, line=read.line, log=log, simulator=read.simulator
+    )
 
 
 def _stopped_or_ended(read: LoggedRunEnd, log: str | None) -> RunEndRead:
-    """A job's run, which ended: stopped on a failure where its log says so."""
+    """A job's run, which exited by itself: stopped on a failure where its log
+    says so, and not known where its log holds a run that failed and does not
+    tell whether this is it. Any other answer is the job's, that it ended."""
+    if read.may_have_failed:
+        return RunEndRead("unknown", reason=read.reason, log=log)
     if read.status == "stopped_on_failure":
-        return RunEndRead("stopped_on_failure", line=read.line, log=log)
+        return RunEndRead(
+            "stopped_on_failure", line=read.line, log=log, simulator=read.simulator
+        )
     return RunEndRead("ended")
 
 
@@ -1000,11 +1078,87 @@ async def run_end_observations(
     raw: DecodedRaw | None = None,
 ) -> list[dict[str, Any]]:
     """What a read says of whether the run that wrote its results ended
-    (:func:`result_run_end`): nothing, or one observation."""
+    (:func:`result_run_end`), and which values of a DC sweep that is not said
+    to have stopped have no point (:func:`sweep_values_without_a_point`):
+    nothing, or an observation of each."""
     read = await result_run_end(source, logs, state, raw=raw)
     held = await asyncio.to_thread(results_held, source, raw) if raw is not None else None
-    found = read.observation(held)
-    return [] if found is None else [found]
+    observations = [] if (found := read.observation(held)) is None else [found]
+    missing = await sweep_values_without_a_point(source, logs, state, read, raw=raw)
+    if missing is not None:
+        read_from = source.raw or source.log
+        log_read = logs is not None and logs.section("diagnostics")["status"] == "parsed"
+        # A read by the job names the job, and a read by a path that path.
+        by_job = await _job_of_file(read_from, state) if source.trusted_job_artifact else None
+        job_id = by_job[0].job_id if by_job is not None else None
+        read_log = (
+            say("sweep_values_log", path=str(read_from), job_id=job_id) if log_read else None
+        )
+        observations.append(
+            dict(sweep_values_missing_observation([({}, missing)], read_log=read_log))
+        )
+    return observations
+
+
+def first_plot_is_dc(raw: Path) -> bool | None:
+    """Whether the first plot of the results file at ``raw`` is a DC sweep, by
+    its header; None when it cannot be read. Blocking."""
+    shape = first_plot_shape(raw)
+    return None if shape is None else plot_analysis(shape.plot_name, shape.first_type) == "dc"
+
+
+def _log_is_of_dc_sweep(source: AnalysisSource, deck: Path | None) -> bool:
+    """Whether the log a read of ``source`` takes, with no raw decoded, is of a
+    DC sweep: by the header of the results file, which describes its first
+    plot, else by the ``.dc`` card of the deck. Blocking."""
+    if source.raw is not None and not source.plot_index:
+        by_header = first_plot_is_dc(source.raw)
+        if by_header is not None:
+            return by_header
+    return deck is not None and deck_dc_sweep(deck) is not None
+
+
+async def sweep_values_without_a_point(
+    source: AnalysisSource,
+    logs: DecodedLog | None,
+    state: SessionState,
+    read: RunEndRead,
+    *,
+    raw: DecodedRaw | None = None,
+) -> SweepValuesMissing | None:
+    """Which values of a DC sweep its results hold no point at
+    (``result_observations.sweep_values_missing``), for every read of a
+    results file or of a log: None for any other analysis, for a run ``read``
+    (:func:`result_run_end`) says stopped or does not know the end of, which
+    has said why its points end, and for one a job stopped with its raw kept.
+
+    A job's file, read by its job or by its path, is answered with the deck
+    its case ran and the simulator the job ran it on. ``raw`` is None for a
+    read of the log alone, which a deck's ``.dc`` card says is a sweep's where
+    no results file does."""
+    stopped_early = read.said is not None or any(
+        item.get("code") == "partial_raw" for item in source.observations
+    )
+    if read.status not in ("ended", "not_produced") or read.no_results_file or stopped_early:
+        return None
+    if raw is not None and raw.descriptor.analysis != "dc":
+        return None
+    if (found := await _job_of_file(source.raw or source.log, state)) is not None:
+        job, case = found
+        deck = case.staged_deck
+        producer = await _case_producer(job, case, source, logs, raw)
+    elif source.trusted_job_artifact:
+        deck, producer = source.netlist, source_producer(source)
+    else:
+        deck, producer = None, await asyncio.to_thread(_bare_producer, source, logs, raw)
+    missing = await asyncio.to_thread(
+        sweep_values_missing, raw, deck, logs, producer, part_read=source.window is not None
+    )
+    # An operating point not found is a value of a sweep only in the log of a
+    # sweep: asked here, so that no other read of a log opens the raw.
+    if missing is None or raw is not None:
+        return missing
+    return missing if await asyncio.to_thread(_log_is_of_dc_sweep, source, deck) else None
 
 
 async def log_read_observations(
@@ -1207,11 +1361,17 @@ async def resolve_experiment_run(
 
 def _no_raw_result(job_id: str, case: ExperimentCase) -> str:
     """Why ``case`` has no raw result to read (``failure_summary``), and the
-    log it left when there is one."""
-    text = (
-        f"Experiment case {case.case_id!r} of job {job_id!r} did not produce a raw "
-        f"result: {failure_summary(case)}"
-    )
+    log it left when there is one. A case that produced has none where its
+    results are in its log alone; any other did not count as produced,
+    whatever its run left, which its failure says (``run_end.RunLeft``)."""
+    if case.status == "produced":
+        why = f"Experiment case {case.case_id!r} of job {job_id!r} did not produce a raw result: "
+    else:
+        why = (
+            f"Case {case.case_id!r} of job {job_id!r} did not count as produced, so no "
+            "read of the job takes its results: "
+        )
+    text = f"{why}{failure_summary(case)}"
     if case.log_file is not None:
         text += f". Its log is {case.log_file}"
     return text
@@ -1263,7 +1423,6 @@ def case_unreadable(
     case: ExperimentCase,
     *,
     require_raw: bool = False,
-    reads_why_it_ended: bool = False,
 ) -> CaseUnreadable | None:
     """Why ``case`` of ``job`` cannot be read now, or None when it can.
 
@@ -1294,10 +1453,8 @@ def case_unreadable(
     case that has none is not read, as one that produced none is not; a read
     of its log alone (False) takes it.
 
-    ``reads_why_it_ended``: the read is a summary, which says what a run's log
-    says of why it ended, so it also takes a case whose run ended without
-    results and kept its log. Every other read leaves such a case out, with
-    its failure, because nothing it reads is there.
+    A summary also takes a case its simulator stopped before its first
+    solution, which needs the case's files read: :func:`case_refusal` answers it.
     """
     if case.status not in TERMINAL_CASE_STATUSES:
         return CaseUnreadable(
@@ -1307,8 +1464,6 @@ def case_unreadable(
         if not require_raw or case.raw_file is not None:
             return None
         detail = _no_raw_result(job.job_id, case)
-    elif reads_why_it_ended and not require_raw and case.log_file is not None:
-        return None
     else:
         detail = _failure_detail(case)
     return CaseUnreadable(code="raw_not_produced", detail=detail)
@@ -1335,15 +1490,27 @@ async def case_refusal(
     case: ExperimentCase,
     *,
     require_raw: bool = False,
-    reads_why_it_ended: bool = False,
+    summary_in: SessionState | None = None,
 ) -> CaseUnreadable | None:
     """``case_unreadable``, with what a running case's simulator has written so
     far (``experiment_runner.live_run_progress``), read off the loop. The
     answer is ``case_unreadable``'s; only the refusal's wording gains the
-    facts."""
-    refusal = case_unreadable(
-        job, case, require_raw=require_raw, reads_why_it_ended=reads_why_it_ended
-    )
+    facts.
+
+    One read takes a case ``case_unreadable`` leaves out, and it is answered
+    here because the case's files are read for it: a summary (``summary_in``,
+    the session whose reads it uses) of a run its simulator stopped before its
+    first solution (:func:`_ended_without_a_point`), whose log it then
+    summarises. A case that failed any other way may have left points, which no
+    read of the job takes."""
+    refusal = case_unreadable(job, case, require_raw=require_raw)
+    if (
+        summary_in is not None
+        and refusal is not None
+        and refusal.code == "raw_not_produced"
+        and await _ended_without_a_point(job, case, summary_in)
+    ):
+        return None
     if refusal is None or refusal.code != "run_not_finished" or case.status == "queued":
         return refusal
     from ltspice_mcp.lib.experiment_runner import live_run_progress
@@ -1354,6 +1521,39 @@ async def case_refusal(
         detail=_not_finished(job, case, progress, read=True),
         evidence=progress["evidence"] if progress is not None else None,
     )
+
+
+async def _ended_without_a_point(
+    job: ExperimentJob, case: ExperimentCase, state: SessionState
+) -> bool:
+    """Whether ``case``'s run was ended by its simulator, not by its job or a
+    kill, and left a results file that a read finds to hold no point.
+
+    The log ``case`` kept shows who ended it: LTspice's end line, or a line on
+    which its simulator ended an analysis (``LoggedRunEnd.by_its_simulator``). A killed
+    run's log has neither, whatever else it says; nor has that of a deck
+    LTspice refused before it solved anything, which a run killed that early
+    leaves too. A file that holds points, holds bytes that are not read as
+    points, or does not read is not one that holds none."""
+    raw = case_raw_path(job, case)
+    if raw is None or case.log_file is None or case.failure_code in _STOPPED_BY_JOB:
+        return False
+    source = source_for_run(_case_context(job, case, state, raw=None))
+    try:
+        logs = await load_logs(source, state)
+        producer = await _case_producer(job, case, replace(source, raw=raw), logs, None)
+        # Asked of a file with no point, which the read below shows it to be.
+        if not logged_run_end(logs, producer, declared_points=0).by_its_simulator:
+            return False
+        await load_raw(source_for_run(_case_context(job, case, state, raw=raw)), state)
+        return False
+    except (AnalysisDeadlineExceeded, ParserCleanupError):
+        # Neither says anything of the files.
+        raise
+    except (ResultError, OSError) as exc:
+        # Not a subclass of it: those say of the file that it holds bytes
+        # after its header, or no signal.
+        return type(exc) is ResultHoldsNoPointError
 
 
 def _not_finished(
@@ -1499,18 +1699,27 @@ def case_run_context(
     *,
     require_raw: bool = True,
     other_raw: OtherRawKind | None = None,
-    reads_why_it_ended: bool = False,
 ) -> RunContext:
     """``experiment_run_context`` for a caller already holding the case, which
     it has asked can be read (``case_refusal``). A caller reading every case of
     a job takes each this way rather than finding it again by its id."""
-    job_id = job.job_id
-    refusal = case_unreadable(
-        job, case, require_raw=require_raw, reads_why_it_ended=reads_why_it_ended
-    )
+    refusal = case_unreadable(job, case, require_raw=require_raw)
     if refusal is not None:
         raise refusal.error(job, case)
-    raw = case.raw_file
+    return _case_context(job, case, state, raw=case.raw_file, other_raw=other_raw)
+
+
+def _case_context(
+    job: ExperimentJob,
+    case: ExperimentCase,
+    state: SessionState,
+    *,
+    raw: Path | None,
+    other_raw: OtherRawKind | None = None,
+) -> RunContext:
+    """``case``'s files and facts as a read takes them, with ``raw`` as its
+    results file; whether the case can be read was answered by the caller."""
+    job_id = job.job_id
     if other_raw is not None:
         if raw is None or other_raw not in case.other_raws:
             raise OtherRawNotWritten(
@@ -1565,11 +1774,14 @@ class CaseUnread:
     """Why a selected case of a job is not read: ``case_refusal``'s reason
     (``run_not_finished`` or ``raw_not_produced``, with what a running case's
     simulator has written so far as ``evidence``), or
-    ``other_raw_not_written``."""
+    ``other_raw_not_written``. ``log`` is the case's log alone, for a summary's
+    read to say how the run ended (``result_run_end``); None for any other
+    read, and for a case that has not ended or kept no log."""
 
     code: str
     detail: str
     evidence: dict[str, Any] | None = None
+    log: AnalysisSource | None = None
 
 
 async def read_selected_case(
@@ -1590,22 +1802,28 @@ async def read_selected_case(
     ``require_raw`` is where the two differ: analyze_results reads a case
     without a raw (False), because a log recipe reads its log alone, and a
     chart draws only a raw (True), so a case without one is not drawn.
-    ``reads_why_it_ended`` is :func:`case_unreadable`'s.
+    ``reads_why_it_ended``: the read is a summary, which also takes a case
+    whose run its simulator stopped before its first solution
+    (:func:`case_refusal`'s ``summary_in``), and says of one it
+    leaves out how its run ended (:class:`CaseUnread`'s ``log``).
     """
     refusal = await case_refusal(
-        job, case, require_raw=require_raw, reads_why_it_ended=reads_why_it_ended
+        job, case, require_raw=require_raw, summary_in=state if reads_why_it_ended else None
     )
     if refusal is not None:
-        return CaseUnread(code=refusal.code, detail=refusal.detail, evidence=refusal.evidence)
-    try:
-        return case_run_context(
-            job,
-            case,
-            state,
-            require_raw=require_raw,
-            other_raw=other_raw,
-            reads_why_it_ended=reads_why_it_ended,
+        log = None
+        if reads_why_it_ended and refusal.code == "raw_not_produced" and case.log_file is not None:
+            log = source_for_run(_case_context(job, case, state, raw=None))
+        return CaseUnread(
+            code=refusal.code, detail=refusal.detail, evidence=refusal.evidence, log=log
         )
+    # A case only a summary takes gives the file its run left, which holds no
+    # point; any other gives the raw its record has, or none.
+    raw = case.raw_file
+    if case_unreadable(job, case, require_raw=require_raw) is not None:
+        raw = case_raw_path(job, case)
+    try:
+        return _case_context(job, case, state, raw=raw, other_raw=other_raw)
     except OtherRawNotWritten as exc:
         return CaseUnread(code=exc.code, detail=str(exc))
 

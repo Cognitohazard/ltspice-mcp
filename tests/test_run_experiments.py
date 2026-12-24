@@ -72,9 +72,10 @@ from tests.conftest import (
     recorded_fixture_simulator,
     replaying_simulator,
     resolve_local_ref,
-    wait_until,
+    stored_record,
+    stored_record_bytes,
 )
-from tests.test_completion_logs import captured_completion_facts
+from tests.test_completion_logs import captured_completion_facts, left_beside
 
 
 def test_step_and_all_steps_are_exclusive_on_the_attached_block():
@@ -986,15 +987,12 @@ class TestIdempotency:
 
         first = _assert_schema(await handle_run_experiments(args, state_with_sim))
         assert "replayed" not in first
-        await state_with_sim.job_registry.drain_pending()
-        record = Store(work_dir).job_record(first["job_id"])
-        before = record.read_bytes()
+        before = await stored_record_bytes(state_with_sim, first["job_id"])
 
         replay = _assert_schema(await handle_run_experiments(args, state_with_sim))
-        await state_with_sim.job_registry.drain_pending()
 
         assert replay["replayed"] is True
-        assert record.read_bytes() == before
+        assert await stored_record_bytes(state_with_sim, first["job_id"]) == before
         recorded = await _status_payload(first["job_id"], state_with_sim)
         for payload in (replay, recorded):
             assert _observation_code(payload, "idempotent_replay") is None
@@ -1029,14 +1027,7 @@ class TestIdempotency:
         owner_job = state_with_sim.all_jobs[job_id]
         await await_until(lambda: owner_job.cases[0].status == "running")
         await state_with_sim.job_registry.drain_pending()
-        record = Store(work_dir).job_record(job_id)
-
-        def on_disk_status() -> str | None:
-            # On Windows a record being replaced is briefly unreadable.
-            try:
-                return json.loads(record.read_text(encoding="utf-8"))["status"]
-            except (OSError, ValueError):
-                return None
+        loop = asyncio.get_running_loop()
 
         # The record as another process sees it: running, and owned by a live
         # process other than the one about to replay it.
@@ -1046,22 +1037,25 @@ class TestIdempotency:
         experiment_store.save_job(running)
 
         def owner_finishes_meanwhile(job, request_id: str, executable) -> None:
+            # Called on a worker thread, while the loop runs the owner to its end.
+            # It holds one thread of the default pool; the record writes it
+            # waits for take another, and nothing else here holds one.
             finish_owner[0]()
-            wait_until(
-                lambda: on_disk_status() == "completed",
-                what="the owner to record its completion",
+            finished = asyncio.run_coroutine_threadsafe(
+                stored_record(state_with_sim, job_id), loop
             )
+            assert finished.result(LIVENESS_S)["status"] == "completed"
             experiment_runner_mod.verify_replay(job, request_id, executable)
 
         monkeypatch.setattr(experiments_mod, "verify_replay", owner_finishes_meanwhile)
         replay = _assert_schema(await handle_run_experiments(args, replayer))
-        await replayer.job_registry.drain_pending()
+        left = await stored_record(replayer, job_id)
 
         assert replayer.all_jobs[job_id].owner_pid == live_peer_pid, (
             "the replay loaded its own job"
         )
         assert replay["replayed"] is True
-        assert on_disk_status() == "completed"
+        assert left["status"] == "completed"
 
     async def test_different_payload_replay_conflicts(
         self,
@@ -1980,14 +1974,12 @@ class TestReplayRejectsChangedSources:
         deck = _deck(work_dir / "older.cir")
         args = _args(deck, "older-record")
         first = _assert_schema(await handle_run_experiments(args, state_with_sim))
-        await state_with_sim.job_registry.drain_pending()
 
-        record = Store(work_dir).job_record(first["job_id"])
-        stored = json.loads(record.read_text())
+        stored = await stored_record(state_with_sim, first["job_id"])
         for source in stored["sources"]:
             source["sha256"] = ""
             source["manifest"] = []
-        record.write_text(json.dumps(stored))
+        Store(work_dir).job_record(first["job_id"]).write_text(json.dumps(stored))
         # Read by a session that never held the job, as a record an older
         # release left is: this session's own job answers for itself.
         other = SessionState.create(state_with_sim.config, available={"fake": FakeSim})
@@ -2391,10 +2383,8 @@ class TestLintModes:
         work_dir: Path,
         monkeypatch: pytest.MonkeyPatch,
     ):
-        """ngspice ignores .step in batch mode and reports no error, so the run
-        comes back complete having swept nothing. The default lint mode has to
-        say so — this is the deck's only warning that the answer is one point,
-        not a curve."""
+        """ngspice has no .step (``tests/test_ngspice_step.py``). The default
+        lint mode says so before the run and names what sweeps instead."""
         from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
         state_with_sim.available_simulators["ngspice"] = NGspiceSimulator
@@ -2882,7 +2872,7 @@ def _failing_simulator(
         self.loop.call_soon_threadsafe(
             callback,
             collect_run_outcome(
-                ".", str(log), logs=captured_completion_facts(log.parent, log), **extra
+                ".", str(log), left=left_beside(log), logs=captured_completion_facts(log.parent, log), **extra
             ),
         )
         return object()
@@ -2920,7 +2910,7 @@ def _per_case_simulator(
             fail = log.with_suffix(".fail")
             fail.write_text(text)
             outcome = collect_run_outcome(
-                ".", str(fail), logs=captured_completion_facts(fail.parent, fail)
+                ".", str(fail), left=left_beside(fail), logs=captured_completion_facts(fail.parent, fail)
             )
         self.loop.call_soon_threadsafe(callback, outcome)
         return object()
@@ -3090,8 +3080,7 @@ class TestFailureChannel:
         whose lint the caller turned off or whose sectioned .lib arrived through
         an include.
         """
-        # The spicelib default; set explicitly because it is process-wide state
-        # another test may have overridden.
+        # The spicelib default, named because the failure depends on it.
         monkeypatch.setattr(NGspiceSimulator, "_compatibility_mode", "kiltpsa")
         state = SessionState.create(config, available={"ngspice": NGspiceSimulator})
         _failing_simulator(

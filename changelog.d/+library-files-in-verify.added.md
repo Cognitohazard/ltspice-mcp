@@ -1,0 +1,1 @@
+`verify_circuit`'s `preflight` returns `library_files_read`: for each card whose library file was found in LTspice's library or a Library Search Path folder, its file and line, the file read, the folders looked in and any other file of the name, the record a run gives in the evidence of `library_file_read`. It gave only the number of such cards.

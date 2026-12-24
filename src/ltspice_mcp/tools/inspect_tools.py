@@ -253,11 +253,11 @@ from ltspice_mcp.lib.simulator_build import (
 )
 from ltspice_mcp.lib.spice_lex import (
     AS_WRITTEN,
-    INCLUDE_HEADS,
     LexResult,
     SpiceCard,
     SpiceLexError,
     directive_head,
+    include_head,
     lex_deck,
     subckt_definitions,
 )
@@ -268,7 +268,7 @@ from ltspice_mcp.lib.spice_lex_views import (
     repeated_references,
 )
 from ltspice_mcp.lib.symbol_geometry import compute_placed_geometry, symbol_info_of
-from ltspice_mcp.lib.symbol_library import SymbolResolver
+from ltspice_mcp.lib.symbol_library import SymbolLibrary, SymbolResolver
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import (
     ALL_KEPT,
@@ -297,6 +297,7 @@ from ltspice_mcp.tools._base import (
     declare_output_schema,
     format_response,
     in_automatic_door,  # noqa: TID251 - decides whether the lists of an answer and of its stored pages are capped
+    not_in_window_note,
     open_window_call,
     outcome_of,
     outcome_schema,
@@ -1606,7 +1607,11 @@ def _deck_node(
             f"does not read: it lists the deck's own cards. {HIERARCHY_CALL} "
             "lists the nodes of each subcircuit instance."
         )
-    included = sum(1 for card in cards if not card.scope and directive_head(card) in INCLUDE_HEADS)
+    included = sum(
+        1
+        for card in cards
+        if not card.scope and include_head(directive_head(card), reader.simulator)
+    )
     if included:
         message += (
             f" The deck reads {included} more file{'s' if included > 1 else ''} through "
@@ -2318,6 +2323,8 @@ def _design_row(design: OpenDesign, resolved: Path | None, state: SessionState) 
     symbols = state.symbols.for_sheet(resolved)
     compared = compare_with_file(on_disk, design.text, symbols, design.earlier)
     row.update(window_difference(compared, entries=_DIFFERENCE_ENTRIES_LIMIT))
+    if compared.undecided:
+        row["hint"] = not_in_window_note(compared.undecided, listed=True)
     if row.get("difference_omitted"):
         # The rest of each side is read whole by the query on this sheet and
         # window, which the presenter cuts and continues like any other list.
@@ -2379,11 +2386,13 @@ async def _do_open_in_ltspice(q: OpenInLtspiceQuery, state: SessionState) -> dic
         # copies a window is asked for and which files are then read.
         admitted: dict[str, Path | None] = {}
 
-        def is_readable_sheet(spelled: str) -> bool:
-            admitted[spelled] = sandboxed(spelled, state)
-            return admitted[spelled] is not None and _design_kind(spelled) == "schematic"
+        def symbols_of(spelled: str) -> SymbolResolver | None:
+            admitted[spelled] = resolved = sandboxed(spelled, state)
+            if resolved is None or _design_kind(spelled) != "schematic":
+                return None
+            return state.symbols.for_sheet(resolved)
 
-        count, designs = state.open_windows.designs(is_readable_sheet)
+        count, designs = state.open_windows.designs(symbols_of)
         page = _whole(designs)
         rows = [_design_row(d, admitted[d.path], state) for d in page["items"]]
         files_read.extend(
@@ -2451,8 +2460,10 @@ async def _window_difference_page(
     """Where one window's copy of the sheet ``target`` differs from the file:
     every entry of both sides."""
 
+    symbols = state.symbols.for_sheet(target)
+
     def read() -> tuple[list[OpenSheet], bytes]:
-        return state.open_windows.holding(target), target.read_bytes()
+        return state.open_windows.holding(target, symbols), target.read_bytes()
 
     try:
         holding, on_disk = await asyncio.to_thread(read)
@@ -2481,7 +2492,7 @@ async def _window_difference_page(
         )
     (sheet,) = chosen
     compared = await asyncio.to_thread(
-        compare_with_file, on_disk, sheet.text, state.symbols.for_sheet(target), sheet.earlier
+        compare_with_file, on_disk, sheet.text, symbols, sheet.earlier
     )
     difference = compared.difference
     sides = (difference.only_in_window, difference.only_in_file) if difference else ((), ())
@@ -2493,6 +2504,8 @@ async def _window_difference_page(
         "sha256": hashlib.sha256(on_disk).hexdigest(),
         **window_difference(compared),
     }
+    if compared.undecided:
+        data["hint"] = not_in_window_note(compared.undecided, listed=True)
     # The window's copy the answer was read from: a page of a stored answer
     # checks that window still holds this copy.
     window = {
@@ -2740,6 +2753,9 @@ class _LogRows(Sequence[dict[str, Any]]):
             for key in ("range_from", "range_to", "at"):
                 value = metadata.get(key)
                 row[key] = value[ordinal] if isinstance(value, list) else value
+            angles = metadata.get("angle_deg")
+            if angles is not None and angles[ordinal] is not None:
+                row["angle_deg"] = angles[ordinal]
             unreadable = metadata.get("unreadable")
             if unreadable is not None and ordinal in unreadable.get("steps", (ordinal,)):
                 row["unreadable"] = unreadable
@@ -3185,7 +3201,14 @@ _OPEN_DESIGNS_DATA_PROPERTIES: dict[str, Any] = {
                 },
                 **_LISTED_DIFFERENCE,
                 "difference_omitted": LTSPICE_DIFFERENCE_ENTRIES["difference_omitted"],
-                "hint": LTSPICE_DIFFERENCE_ENTRIES["hint"],
+                "hint": {
+                    "type": "string",
+                    "description": (
+                        "With difference_omitted, the call that reads every entry; with "
+                        "not_in_window, how the window may have come to lack it and how "
+                        "to delete it."
+                    ),
+                },
                 "difference_referral": {
                     "type": "object",
                     "description": (
@@ -3236,6 +3259,13 @@ _MEASUREMENTS_DATA_PROPERTIES: dict[str, Any] = {
                 "range_from": {"type": ["number", "null"]},
                 "range_to": {"type": ["number", "null"]},
                 "at": {"type": ["number", "null"]},
+                "angle_deg": {
+                    "type": "number",
+                    "description": (
+                        "Present when the value was complex (an AC .meas of a phasor): "
+                        "its angle in degrees. 'value' is then the magnitude."
+                    ),
+                },
                 "unreadable": UNREADABLE_SCHEMA,
                 "printed_once": PRINTED_ONCE_SCHEMA,
                 "answer": {
@@ -3647,6 +3677,7 @@ _FACT_KINDS: tuple[str, ...] = (
     "repeated_reference",
     "only_in_window",
     "only_in_file",
+    "not_in_window",
     "connectivity_reason",
     "model.reason",
     "address.reason",
@@ -3676,7 +3707,7 @@ def _entry_facts(name: str, row: Any) -> tuple[str, ...]:
     problem, which a reply that leaves the entry out counts
     (``entries_not_shown``). The one place that says it, for every kind; a
     list whose rows state no problem gives none."""
-    if name in ("repeated_references", "only_in_window", "only_in_file"):
+    if name in ("repeated_references", "only_in_window", "only_in_file", "not_in_window"):
         # Each entry of these is itself the fact.
         return ("repeated_reference",) if name == "repeated_references" else (name,)
     if not isinstance(row, Mapping):
@@ -3693,7 +3724,7 @@ def _entry_facts(name: str, row: Any) -> tuple[str, ...]:
     if name == "measurements":
         return tuple(kind for kind in ("failed", "unreadable", "not_established") if row.get(kind))
     if name == "designs":
-        facts = ["differs_from_file"] if row.get("differs_from_file") else []
+        facts = [kind for kind in ("differs_from_file", "not_in_window") if row.get(kind)]
         if row.get("in_sandbox") is False:
             facts.append("not_in_sandbox")
         return tuple(facts)
@@ -3980,14 +4011,19 @@ def _page_caps(stored: StoredAnswer, target: int | None) -> dict[str, int]:
     )
 
 
-def _window_check(window: Mapping[str, Any], windows: OpenWindows) -> SourceCheck:
+def _window_check(
+    window: Mapping[str, Any], windows: OpenWindows, library: SymbolLibrary
+) -> SourceCheck:
     """Whether the LTspice windows a stored answer was read from hold what
     they held: the documents listed, or one window's copy of a sheet.
-    Blocking: asks the bridge once."""
+    ``library`` finds a sheet's symbols, for what ``windows`` remembers of each
+    copy it reads. Blocking: asks the bridge once."""
     try:
         if "listing" in window:
             texts = set(window.get("texts") or ())
-            _count, designs = windows.designs(lambda spelled: spelled in texts)
+            _count, designs = windows.designs(
+                lambda spelled: library.for_sheet(Path(spelled)) if spelled in texts else None
+            )
             now = _listing_digest(designs)
             if now == window["listing"]:
                 return SourceCheck()
@@ -3996,7 +4032,8 @@ def _window_check(window: Mapping[str, Any], windows: OpenWindows) -> SourceChec
                 "This page is of the answer computed before the documents open in LTspice changed.",
             )
         path, pid = str(window["path"]), window["pid"]
-        held = [sheet for sheet in windows.holding(Path(path)) if sheet.pid == pid]
+        open_in = windows.holding(Path(path), library.for_sheet(Path(path)))
+        held = [sheet for sheet in open_in if sheet.pid == pid]
     except WindowsUnavailable as exc:
         reason, why = "bridge_unavailable", f"LTspice cannot be asked here ({exc})"
     except BridgeError as exc:
@@ -4020,9 +4057,12 @@ def _window_check(window: Mapping[str, Any], windows: OpenWindows) -> SourceChec
     )
 
 
-#: The session's LTspice windows while a page of an inspect answer is read:
-#: what its source check asks (``_sources_of``). Set by ``_answer_batch``.
-_WINDOWS: ContextVar[OpenWindows | None] = ContextVar("_WINDOWS", default=None)
+#: The session's LTspice windows and symbol library while a page of an inspect
+#: answer is read: what its source check asks (``_sources_of``). Set by
+#: ``_answer_batch``.
+_WINDOWS: ContextVar[tuple[OpenWindows, SymbolLibrary] | None] = ContextVar(
+    "_WINDOWS", default=None
+)
 
 
 def _sources_of(stored: StoredAnswer) -> SourceCheck:
@@ -4035,7 +4075,7 @@ def _sources_of(stored: StoredAnswer) -> SourceCheck:
         return files
     windows = _WINDOWS.get()
     seen = (
-        _window_check(window, windows)
+        _window_check(window, *windows)
         if windows is not None
         else SourceCheck(
             reason="bridge_unavailable",
@@ -4244,7 +4284,7 @@ async def _answer_batch(args: InspectInput, state: SessionState) -> dict[str, An
     # (only analyze_results declares one).
     series: Series | None = None
     sheets = _SHEETS_READ.set({})
-    windows = _WINDOWS.set(state.open_windows)
+    windows = _WINDOWS.set((state.open_windows, state.symbols))
     try:
         for index, raw in enumerate(args.queries):
             try:

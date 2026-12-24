@@ -12,7 +12,7 @@ import contextlib
 import logging
 import re
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -49,10 +49,16 @@ from ltspice_mcp.lib.ngspice_mode import ModeCheck, check_run
 from ltspice_mcp.lib.pdk_native import LAUNCH_POLICY, NativeLaunchPolicy
 from ltspice_mcp.lib.proc_kill import kill_simulator_by_token, simulator_executable_names
 from ltspice_mcp.lib.raw_parser import other_raws
+from ltspice_mcp.lib.run_end import (
+    RunLeft,
+    left_by_run,  # noqa: TID251 - the runner asks it as a run ends
+)
 from ltspice_mcp.lib.simulator import (
     NGSPICE_NO_USER_INIT,
     is_ngspice,
+    raw_extension_for,
     run_ngbehavior,
+    simulator_dialect,
     simulator_family,
 )
 from ltspice_mcp.lib.simulator_build import (
@@ -136,8 +142,8 @@ class RunOutcome(NamedTuple):
     failure_evidence: dict[str, Any] | None = None
     # The end of the log (or the lines around its errors) as a failed run left
     # it, apart from the prose ``error`` wraps it in. A run the coordinator
-    # stopped keeps this, not the error: "no output generated" describes a
-    # run that ended on its own.
+    # stopped keeps this, not the error, which describes a run that ended on
+    # its own.
     log_excerpt: str | None = None
     # The build the run named in its own output (``simulator_build``). Read
     # for every run, stopped ones included: which program ran is a fact about
@@ -208,7 +214,8 @@ def _deck_items(path: Path, *, root: bool, family: str | None) -> _DeckFile:
             id(reference.card): reference
             for reference in scan_include_references(cards, path, family=family, depth=depth)
         }
-        sections = card_sections(cards, path, depth)
+        ltspice = LibraryReader("ltspice") if family == "ltspice" else None
+        sections = card_sections(cards, path, depth, reader=ltspice)
     except SpiceLexError:
         # A malformed include or library card: the simulator's to report.
         references = {}
@@ -367,7 +374,7 @@ def _deck_has_sectioned_lib(netlist: Path) -> bool:
         return False
     # An include or library card that cannot be read names no section; the
     # others are read as staging reads them, as the lint rule reads them.
-    unread = {id(card) for card, _error in unreadable_references(cards)}
+    unread = {id(card) for card, _error in unreadable_references(cards, "ngspice")}
     readable = [card for card in cards if id(card) not in unread]
     try:
         references = scan_include_references(readable, netlist, family="ngspice")
@@ -397,6 +404,41 @@ def _is_ngspice_lib_section_failure(
     if not _deck_has_sectioned_lib(netlist):
         return None
     return mode
+
+
+def _library_path_cut_at_a_space(
+    netlist: Path | None, simulator: type | None, missing: Sequence[str]
+) -> str | None:
+    """The full path of the sectioned library of the deck whose start, up to
+    its first space, is a file ngspice says it could not find.
+
+    ngspice-42 reads the path of ``.lib "<path>" <section>`` up to its first
+    space, in quotes or not, and ngspice-47 reads all of it (measured). The
+    cards are the staged deck's and those of the files it includes.
+    """
+    if netlist is None or not is_ngspice(simulator):
+        return None
+    pending: list[tuple[Path, bool]] = [(netlist, True)]
+    seen: set[Path] = set()
+    while pending:
+        path, root = pending.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        try:
+            items = _deck_items(path, root=root, family="ngspice").items
+        except (OSError, SpiceLexError):
+            continue
+        for item in items:
+            if item.kind != "include":
+                continue
+            library = str(item.value)
+            if item.reference is not None and item.reference.section is not None:
+                start, *rest = library.split(maxsplit=1)
+                if rest and start in missing:
+                    return library
+            pending.append((Path(item.value), False))
+    return None
 
 
 def _with_mode_check(outcome: RunOutcome, check: ModeCheck) -> RunOutcome:
@@ -526,6 +568,7 @@ def collect_run_outcome(
     requirements: DeckRequirements | None = None,
     exit_code: int | None = None,
     *,
+    left: RunLeft,
     logs: DecodedLog | None,
     logs_error: str | None = None,
     netlist: Path | None = None,
@@ -538,7 +581,9 @@ def collect_run_outcome(
     The RAW metadata fast path runs before capture, in the submission callback.
     No log source is reopened here. Exit status and spicelib's caught exception
     remain separate process facts even when capture or section decoding fails.
-    The deck may still be read to classify ngspice's sectioned-library failure.
+    The deck may still be read to classify ngspice's sectioned-library failures.
+    ``left`` is what the run left at its results path (``run_end.left_by_run``),
+    which a failure says first and keeps as evidence.
     """
     sim_failed = raw_file in ("", ".") or Path(log_file).suffix == ".fail"
     errors: list[str] = []
@@ -584,10 +629,9 @@ def collect_run_outcome(
             if analyses:
                 return _missing_required_raw_outcome(log_file, context, analyses, has_save)
 
+    error = left.sentence()
     if context is not None:
-        error = f"Simulation failed (no output generated)\n\nLog excerpt:\n{context}"
-    else:
-        error = "Simulation failed (no output generated, log file missing)"
+        error += f"\n\nLog excerpt:\n{context}"
     if failures:
         error += "\nCompletion log facts unavailable: " + "; ".join(failures)
     # The diagnostics above already name the cause; classifying here is what
@@ -598,6 +642,13 @@ def collect_run_outcome(
         if mode is not None:
             code = "ngspice_lib_section"
             evidence = {**(evidence or {}), "ngbehavior": mode}
+        elif library := _library_path_cut_at_a_space(
+            netlist, simulator, (evidence or {}).get("missing_includes", ())
+        ):
+            code = "ngspice_lib_path_space"
+            evidence = {**(evidence or {}), "library_path": library}
+    if left_evidence := left.evidence():
+        evidence = {**(evidence or {}), **left_evidence}
     if exit_code not in (None, 0):
         error += f"\nSimulator exit code: {exit_code}"
         # Copy rather than mutate: classify_failure_code's return is typed
@@ -796,10 +847,12 @@ def inject_ngspice_control_write(
     The ``write`` target is the ABSOLUTE path ``{output_folder}/{job_id}.raw``
     — the same path spicelib's own (suppressed) ``-r`` would use, since it
     derives the rawfile from the staged netlist's own path via
-    ``.with_suffix('.raw')``. It must be absolute: the runner's SimRunner
-    passes no ``cwd``, so ngspice inherits the MCP server's own working
-    directory, not the output folder — a relative ``write`` target would land
-    there instead. Quoted only when it needs to be (``control_path``).
+    ``.with_suffix('.raw')``. It must be absolute: an ordinary run passes no
+    ``cwd``, so ngspice inherits the MCP server's own working directory, not
+    the output folder — a relative ``write`` target would land there instead.
+    (For the same reason a staged ngspice deck and its includes name every
+    file by its full path, ``deck_staging._write_card_path``.) Quoted only
+    when it needs to be (``control_path``).
     Inserted before the block's LAST ``quit``/``exit`` (if any) so it
     actually runs — those commands end script execution, so a ``write``
     placed after one would never fire; otherwise inserted just before
@@ -807,9 +860,8 @@ def inject_ngspice_control_write(
 
     Same per-job sibling-file technique as ``inject_logopinfo`` (see its
     docstring): append-only into a leading-dot, ``job_id``-stamped copy so
-    the user's deck is never touched and relative ``.include``/``.lib``
-    paths still resolve. Returns the original path when injection doesn't
-    apply or the sibling can't be written.
+    the user's deck is never touched. Returns the original path when injection
+    doesn't apply or the sibling can't be written.
 
     Scope: one run at a time — a single job, or one experiment case, each of
     which has a static raw path derived from its own token. A sweep/Monte-Carlo
@@ -1134,6 +1186,20 @@ class RunnerBase:
             # (``ExperimentRunner``), outside the run's time limit.
             logs: DecodedLog | None = None
             logs_error: str | None = None
+
+            def left() -> RunLeft:
+                # A run that exited with a failure is reported with no raw,
+                # whatever it wrote: the raw is where the runner put it.
+                return left_by_run(
+                    (self.output_folder / run_filename).with_suffix(
+                        raw_extension_for(self.simulator_class)
+                    ),
+                    Path(log_name) if log_name not in ("", ".") else None,
+                    simulator_dialect(self.simulator_class),
+                    logs=logs,
+                    build=version,
+                )
+
             try:
                 # Read here, before the callback: a stopped case's artifacts
                 # are removed once it lands. Both outcomes below carry it.
@@ -1159,6 +1225,7 @@ class RunnerBase:
                         ngbehavior=passed_mode,
                         exit_code=exit_code,
                         simulator_exception=simulator_exception,
+                        left=left(),
                         logs=logs,
                         logs_error=logs_error,
                     )._replace(logs=logs, logs_error=logs_error)
@@ -1174,6 +1241,7 @@ class RunnerBase:
                     raw_name,
                     log_name,
                     requirements,
+                    left=left(),
                     logs=None,
                     logs_error=f"Outcome collection: {type(exc).__name__}: {exc}",
                     exit_code=exit_code,

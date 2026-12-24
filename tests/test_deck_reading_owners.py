@@ -225,7 +225,14 @@ _CARD_TEXT_READERS: dict[str, str] = {
     "errors.py:UnreadableCardError.__init__": "the refusal keeps the tokenizer error's fields",
     "lib/asc_document.py:Text.format": "not a deck card: a schematic TEXT line",
     "lib/guide.py:headings": "not a deck card: a guide section's Markdown body",
-    "lib/run_preflight.py:_CardQuotes._read_quotes": (
+    "lib/deck_staging.py:_closed_sections": (
+        "the library-section reader: which .lib an .endl closes"
+    ),
+    "lib/deck_staging.py:_needs_quotes": "a path the server writes on a card, not a deck line",
+    "lib/deck_staging.py:_replace_path": (
+        "display: the path a card had before staging, kept to quote the card in a finding"
+    ),
+    "lib/run_preflight.py:_Quotes._read_cards": (
         "display: the card's text shown in a finding, message or record, not read for a fact"
     ),
     "lib/stored_values.py:_sheet_texts": "not a deck card: a parsed sheet's TEXT directive",
@@ -634,6 +641,29 @@ def _keys_a_card_by_reference(function: ast.AST) -> bool:
         and call.args[0].attr in ("name", "instance_ref")
         for call in ast.walk(function)
         if call is not function
+    )
+
+
+#: The modules that name the include heads themselves, each with why it does
+#: not ask ``spice_lex.include_head`` which of them a simulator reads.
+_INCLUDE_HEAD_USERS: dict[str, str] = {
+    "lib/spice_lex.py": "defines them, and splits a library a person wrote for LTspice",
+    "lib/deck_staging.py": "keeps the head of a staged copy that every reader of it knows",
+    "lib/pdk_native.py": "finds the cards staging rewrote in a pinned design kit",
+    "lib/experiment_inputs.py": "reads frozen copies, whose heads staging wrote",
+}
+
+
+def test_which_heads_a_simulator_reads_a_file_for_is_asked_in_one_place():
+    found = {
+        path
+        for path, tree in modules().items()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id in ("INCLUDE_HEADS", "KEPT_INCLUDE_HEADS")
+    }
+    assert found == _INCLUDE_HEAD_USERS.keys(), (
+        "Ask spice_lex.include_head whether a card names a file to its simulator; an entry "
+        "here says why a module need not"
     )
 
 

@@ -62,6 +62,8 @@ class RawHoldsNoPointError(RawHeaderError):
 
     parser_code = "raw_holds_no_point"
     parser_keeps = True
+    #: The bytes after the plot's header, another plot's among them.
+    held_bytes: int | None = None
 
 
 class RawCountNotWrittenError(RawHoldsNoPointError):
@@ -70,7 +72,11 @@ class RawCountNotWrittenError(RawHoldsNoPointError):
     stopped before the plot ended leaves it (recorded for an AC sweep on both
     LTspice builds, ``raw/ac_killed``). What LTspice's own reader reads of it
     is not recorded, so nothing is read; the message says what the file
-    holds.
+    holds. So does the text (``Values:``) file of any writer whose plot
+    declares no point and has content after its header, as ngspice leaves one
+    for a run that did not end: its points are not read either. So does a file
+    whose first plot declares none and that holds points no read counts
+    (``parser_worker._preflight``).
 
     ``parser_code`` is the code the parser worker reports it under, so the
     caller can say where to learn whether the run ended; ``held_bytes``, the
@@ -79,7 +85,6 @@ class RawCountNotWrittenError(RawHoldsNoPointError):
     """
 
     parser_code = "raw_count_not_written"
-    held_bytes: int | None = None
 
     @property
     def parser_facts(self) -> dict[str, int]:
@@ -260,6 +265,12 @@ class RawPlotHeader:
         return self.point_count if self.declared_points is None else self.declared_points
 
     @property
+    def names_writer(self) -> bool:
+        """Whether the plot has a ``Command:`` line, as one LTspice XVII or
+        ngspice 44 or later wrote has."""
+        return any(name.casefold() == "command" for name, _ in self.fields)
+
+    @property
     def stepped(self) -> bool:
         """The writer marked the plot as holding a ``.step`` run's steps."""
         return any(flag.casefold() == "stepped" for flag in self.flags)
@@ -375,7 +386,7 @@ def plot_opening_at(handle: BinaryIO, offset: int, size: int) -> tuple[int, str]
     return None
 
 
-def _plot_opens_in(handle: BinaryIO, start: int, end: int) -> bool:
+def plot_opens_in(handle: BinaryIO, start: int, end: int) -> bool:
     """Whether a plot header's ``Title:``, in any encoding a plot is read in,
     lies in the bytes from ``start`` to ``end``; the handle is left where it
     was."""
@@ -452,7 +463,8 @@ def readable_points(
     (``test_the_cut_of_a_file_of_another_writer_no_recording_shows_is_not_made``,
     ``test_the_cut_of_an_ngspice_count_above_0_no_recording_shows_keeps_every_whole_record``).
 
-    Only the preflight and the job's cut call it."""
+    Only the preflight, the job's cut and what a failed run left
+    (``run_end.left_by_run``, which asks what the preflight answers) call it."""
     held = size - data_start
     if held < 0 or declared < 0 or record_bytes < 0:
         return None
@@ -464,7 +476,7 @@ def readable_points(
         return None
     if following == size and record_bytes > 0:
         return ReadablePoints(declared, 0)
-    if not cut and _plot_opens_in(handle, min(following, size), size):
+    if not cut and plot_opens_in(handle, min(following, size), size):
         return None
     if not cut and dialect == "ltspice" and not header_names_writer:
         return None
@@ -958,6 +970,19 @@ def _points_read(
     )
 
 
+def _text_body_held(scanner: _Scanner, encoding: str) -> int:
+    """The bytes after the header of the text plot whose data starts where the
+    scanner stands, or 0 when they are blank or open another plot; the scanner
+    is left where it was."""
+    start = scanner.handle.tell()
+    scanner.skip_text_separators(encoding)
+    content = scanner.handle.tell()
+    scanner.handle.seek(start)
+    if content >= scanner.size or plot_opening_at(scanner.handle, content, scanner.size):
+        return 0
+    return scanner.size - start
+
+
 def _read_plot(
     scanner: _Scanner, explicit: str | None, producing: str | None, previous: str | None
 ) -> RawPlotHeader:
@@ -1013,9 +1038,24 @@ def _read_plot(
         if points == 0
         else None
     )
+    if isinstance(no_point, RawHoldsNoPointError):
+        no_point.held_bytes = scanner.size - scanner.handle.tell()
     storage = ""
     try:
         variables, storage = _read_variables(scanner, text_codec, count)
+        if isinstance(no_point, RawHoldsNoPointError):
+            no_point.held_bytes = scanner.size - scanner.handle.tell()
+        if no_point is not None and storage == "values":
+            held = _text_body_held(scanner, encoding)
+            if held:
+                no_point = scanner.error(
+                    RawCountNotWrittenError,
+                    f"the first plot declares no point (No. Points: 0) and holds {held} "
+                    "bytes of text after its header, as a run stopped before the plot "
+                    "ended leaves it. Nothing was read",
+                )
+                assert isinstance(no_point, RawCountNotWrittenError)
+                no_point.held_bytes = held
         resolved, evidence = _resolve_dialect(
             scanner, header, tuple(variables), encoding, explicit, producing, previous
         )

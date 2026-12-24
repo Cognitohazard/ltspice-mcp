@@ -31,7 +31,9 @@ from tests import _ltspice_recorded as rec
 from tests.test_plot_look import (
     _LOADS,
     _PM_MARK,
+    _assert_no_overlap,
     _blob,
+    _box,
     _job,
     _loop,
     _of_class,
@@ -169,10 +171,19 @@ class TestTwoJobs:
         assert spec["legend"]["columns"] == [
             "before: Phase margin",
             "before: Crossover",
+            "before: Gain margin",
+            "before: Phase crossing",
             "after: Phase margin",
             "after: Crossover",
+            "after: Gain margin",
+            "after: Phase crossing",
         ]
         assert all(cs.NO_VALUE not in row["cells"] for row in rows)
+        # The picture draws every column inside it, before's above after's.
+        root = _svg(spec)
+        for text in _of_class(root, "text", "legend-head") + _of_class(root, "text", "legend-cell"):
+            assert _box(text)[2] <= float(root.get("width", "nan")), "".join(text.itertext())
+        _assert_no_overlap(root)
         assert "two jobs: before, after" in " · ".join(spec["subtitle"])
         # Trace summaries name their source.
         assert {t["source"] for t in data["traces"]} == {"before", "after"}
@@ -193,8 +204,8 @@ class TestTwoJobs:
         alone = rows["iload 100m"]
         assert _sources_of(spec, alone) == [1]
         # The first job's cells of the row are empty of value; the second's hold one.
-        assert alone["cells"][:2] == [cs.NO_VALUE, cs.NO_VALUE]
-        assert cs.NO_VALUE not in alone["cells"][2:]
+        assert alone["cells"][:4] == [cs.NO_VALUE] * 4
+        assert len(alone["cells"]) == 8 and cs.NO_VALUE not in alone["cells"][4:]
         assert data["points_unpaired"] == [
             {"source": "after", "case_id": "case-0004", "run_index": 4}
         ]

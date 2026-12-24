@@ -7,6 +7,7 @@ import dataclasses
 import functools
 import importlib.abc
 import inspect
+import json
 import os
 import re
 import shutil
@@ -24,6 +25,7 @@ import psutil
 import pytest
 import pytest_asyncio
 from spicelib import AscEditor
+from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.api import RawResult, _detach
 from ltspice_mcp.api import _session as _api_session
@@ -48,6 +50,7 @@ from ltspice_mcp.lib.experiment_types import (
 )
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.job_lifecycle import WaitFor
+from ltspice_mcp.lib.job_registry import JobRegistry
 from ltspice_mcp.lib.runner_base import RunnerBase, RunOutcome, _raw_completion_outcome
 from ltspice_mcp.lib.simulator import platform_key
 from ltspice_mcp.lib.simulator_build import reported_build
@@ -805,6 +808,32 @@ async def coordinator_returned(state: SessionState, job: ExperimentJob) -> None:
     await asyncio.wait_for(asyncio.shield(task), LIVENESS_S)
 
 
+async def stored_record_bytes(owner: SessionState | JobRegistry, job_id: str) -> bytes:
+    """The file of a job's stored record, once ``owner`` no longer replaces it.
+
+    A tool call returns while writes of its job's record are still queued, and
+    Windows refuses an open that meets a replace of the file. ``owner`` is what
+    started the work on the job: the session, whose work is all awaited, or,
+    for a job the test holds unfinished, the session's ``job_registry``, whose
+    record writes queued so far are awaited. The file is read as it is on disk,
+    not through the product's reader, which settles a stopped owner's job.
+    ``tests/test_test_hygiene.py`` holds the suite's reads of a record to this.
+    """
+    from ltspice_mcp.lib.store import Store
+
+    async with asyncio.timeout(LIVENESS_S):
+        if isinstance(owner, SessionState):
+            await owner.settled()
+        else:
+            await owner.drain_pending()
+    return Store(owner.working_dir).job_record(job_id).read_bytes()
+
+
+async def stored_record(owner: SessionState | JobRegistry, job_id: str) -> dict[str, typing.Any]:
+    """The JSON of a job's stored record (``stored_record_bytes``)."""
+    return json.loads(await stored_record_bytes(owner, job_id))
+
+
 def header(
     plot,
     variables,
@@ -1558,6 +1587,29 @@ def _close_hidden_desktop() -> Iterator[None]:
     yield
     hidden_desktop.configure(enabled=True)
     hidden_desktop.close_shared()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol() -> Iterator[object]:
+    """Put ngspice's compatibility mode back to what it was before the test.
+
+    spicelib keeps the mode on its ngspice class, for the whole process, and
+    detection sets it from whatever configuration a test loaded; closing the
+    session does not put it back. A later test that builds a session without
+    detection would then have its deck read in the earlier test's mode. A test
+    that needs a mode sets it and need not restore it.
+
+    It wraps the whole run of the test and is not a fixture. ``monkeypatch``
+    puts back the value it found, which is a session's mode when the test
+    patched the attribute after detection, and it can be undone after a
+    fixture's teardown. A fixture of a wider scope can set the mode before a
+    fixture of the test reads it.
+    """
+    mode = NGspiceSimulator._compatibility_mode
+    try:
+        return (yield)
+    finally:
+        NGspiceSimulator._compatibility_mode = mode
 
 
 @pytest.fixture

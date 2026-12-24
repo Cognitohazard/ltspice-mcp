@@ -154,9 +154,7 @@ def test_an_error_asking_ngspice_leaves_the_run_unchecked_and_is_not_raised(
 
 @needs_ngspice
 @pytest.mark.parametrize("loads", [True, False], ids=["deck-loads", "deck-fails-to-load"])
-async def test_a_driver_run_is_checked_on_its_decks_note(
-    loads: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_a_driver_run_is_checked_on_its_decks_note(loads: bool, tmp_path: Path):
     """A native setup's driver is read in the -D mode and then sources the
     deck in the mode it sets, so the deck's note is the second. When the
     deck fails to load, ngspice prints only the driver's note, which says
@@ -169,9 +167,6 @@ async def test_a_driver_run_is_checked_on_its_decks_note(
     from ltspice_mcp.lib.simulator import detect_simulators
     from tests.conftest import LIVENESS_S
 
-    monkeypatch.setattr(
-        NGspiceSimulator, "_compatibility_mode", NGspiceSimulator._compatibility_mode
-    )
     detect_simulators(ServerConfig(working_dir=tmp_path, allowed_paths=[tmp_path]))
     assert NGspiceSimulator._compatibility_mode == "kiltpsa"
     folder = tmp_path / "runs" / "job"

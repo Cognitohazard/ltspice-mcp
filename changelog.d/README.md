@@ -10,4 +10,9 @@ It may run over several lines and paragraphs and hold a nested list. A change
 with nothing to tell users adds `+<change>.internal.md`, which the release
 renders as nothing.
 
+`+<change>.highlight.md` is for the few changes of a release that a user must
+read first, and opens the section. It says in short what another fragment says
+in full and does not replace that fragment, so it does not satisfy the
+changelog check on its own.
+
 Preview the next section with `uv run towncrier build --draft --version 0.0.0`.

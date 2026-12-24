@@ -19,6 +19,7 @@ import json
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
+from pathlib import Path
 from typing import Any, Literal, get_args
 
 from ltspice_mcp.errors import PathSecurityError
@@ -69,6 +70,7 @@ from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER, rows
 from ltspice_mcp.lib.reply_fields import says_nothing
 from ltspice_mcp.lib.response_budget import estimate_tokens
 from ltspice_mcp.lib.result_observations import measurements_failed_in_every_run
+from ltspice_mcp.lib.run_end import RAW_LEFT_KEY
 from ltspice_mcp.lib.sheet_results import places_results, sheets_reported
 from ltspice_mcp.lib.simulator_build import SimulatorExecutable
 from ltspice_mcp.state import SessionState
@@ -198,9 +200,18 @@ _FAILURE_CODE_HINTS: dict[str, str] = {
         ".lib/.include for it to the deck."
     ),
     "missing_include": (
-        "The deck names an .include or .lib file the simulator could not open. "
-        "A relative path is resolved against the staged deck's directory, so "
-        "give an absolute path or put the file beside the circuit."
+        "The simulator could not open a file that a card names. The message gives "
+        "the name it looked for. Correct that name on the card, or name the file by "
+        "its full path."
+    ),
+    "ngspice_lib_path_space": (
+        "This ngspice reads the path of '.lib <file> <section>' up to its first space, "
+        "in quotes or not (seen on ngspice-42; ngspice-47 reads it). `evidence.library_path` "
+        "is the path it was given: the server's copy, which is under its working folder and "
+        "keeps the names of the library's own folders and file, or the library itself when "
+        "it is read in place. Where the working folder has the space, start the "
+        "server in a folder whose path has no space; where another folder on that path or "
+        "the file has it, rename that one. Or use ngspice-47."
     ),
     "ngspice_lib_section": (
         "ngspice is running in an LTspice/PSPICE-compatibility mode, which reads "
@@ -608,7 +619,8 @@ CIRCUIT_CHECKS_SCHEMA: dict[str, Any] = {
         },
         "not_checked": {
             "type": "array",
-            # One row per circuit and reason: the request bounds it.
+            # One row per circuit and reason, and per cause of a
+            # subcircuit_not_read (three at most): the request bounds it.
             CUT: NEVER,
             "items": said_before_or_whole(
                 {
@@ -1821,6 +1833,17 @@ _FAILURE_CASE_ID_CAP = 10
 """How many case ids a collapsed failure row names before deferring to ``count``."""
 
 
+def _failure_message_key(row: Mapping[str, Any]) -> str:
+    """``row``'s message as rows are folded by it: :func:`diagnostic_collapse_key`,
+    without the run token its results file and log are named by, which is the
+    one thing two cases that failed alike never share."""
+    message = str(row.get("message", ""))
+    raw = (row.get("evidence") or {}).get(RAW_LEFT_KEY)
+    if isinstance(raw, str) and (token := Path(raw).stem):
+        message = message.replace(token, "<run>")
+    return diagnostic_collapse_key(message)
+
+
 def _render_failures(
     rows: tuple[dict[str, Any], ...] | list[dict[str, Any]],
     path_denied_hint: str | None = None,
@@ -1837,7 +1860,8 @@ def _render_failures(
     The key runs through :func:`diagnostic_collapse_key` because the excerpt
     ends in the case's own numeric state, so cases that failed for one reason
     are byte-identical only when they are also numerically identical — which in
-    a Monte Carlo they never are. The emitted row is one member verbatim.
+    a Monte Carlo they never are. The emitted row is one member verbatim, so
+    the results file and the log it names are its own ``case_id``'s.
 
     Which member is decided by case id, not by which case happened to finish
     first: cases run in parallel, so completion order varies between runs, and
@@ -1860,7 +1884,7 @@ def _render_failures(
             if code == OWNER_STOPPED
             else ""
         )
-        key = (code, diagnostic_collapse_key(str(row.get("message", ""))), evidence)
+        key = (code, _failure_message_key(row), evidence)
         grouped.setdefault(key, []).append(row)
 
     collapsed: list[dict[str, Any]] = []

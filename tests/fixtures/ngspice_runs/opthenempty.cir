@@ -1,0 +1,12 @@
+* an operating point, then a transient with none
+V1 in 0 1
+R1 in 0 1k
+Vk k 0 0
+B1 x 0 V=sqrt(1m-V(k))
+R2 x 0 1k
+.tran 1u 1m
+.control
+op
+alter Vk dc=1
+.endc
+.end

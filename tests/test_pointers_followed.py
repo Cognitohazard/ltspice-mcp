@@ -950,6 +950,76 @@ async def _follow_raw_count_not_written(
     assert said["run_end_unknown"]["evidence"]["reason"] == "log_not_paired", reply
 
 
+async def _follow_failed_run_points(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The failure of a run ngspice 42 stopped part way writes the read of the
+    points it left, which gives them."""
+    del state, monkeypatch
+    from tests.test_failed_run_left import replayed
+
+    ran = await replayed(work_dir, 42, "tranfail")
+    said = (await ran.failure())["message"]
+    (call,) = [c for c in calls_named(said) if c.startswith("inspect(")]
+    (entry,) = (await _follow(ran.state, call))["results"]
+    assert entry["ok"], entry
+    observed = {item["code"]: item for item in entry["data"]["observations"]}
+    assert observed["run_stopped_on_failure"]["evidence"]["points"] == 1037, entry
+
+
+async def _follow_failed_run_log(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The failure of a run whose points no read takes writes the read of its
+    log, which quotes the line ngspice ended the analysis on."""
+    del state, monkeypatch
+    from tests.test_failed_run_left import replayed
+
+    ran = await replayed(work_dir, 42, "tranfail", "ascii")
+    said = (await ran.failure())["message"]
+    (call,) = [c for c in calls_named(said) if c.startswith("analyze_results(")]
+    reply = await _follow(ran.state, call)
+    assert "run_stopped_on_failure" in {item["code"] for item in reply["observations"]}, reply
+
+
+async def _follow_sweep_values_log(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The values a sweep has no point at write the read of its log, which
+    relays the lines LTspice wrote of them."""
+    del monkeypatch
+    from tests.test_result_run_end_jobs import _run
+
+    ran, job = await _run(state.config, work_dir, "ltspice26", "log/dc_sweep_fails_part_way")
+    read = await dispatched(
+        ran, "inspect", queries=[{"kind": "results", "view": "signals", "job_id": job.job_id}]
+    )
+    (said,) = [
+        item["detail"]
+        for item in read["results"][0]["data"]["observations"]
+        if item["code"] == "sweep_values_missing"
+    ]
+    (call,) = calls_named(said)
+    reply = await _follow(ran, call)
+    assert "solve_failure" in {item["code"] for item in reply["observations"]}, reply
+
+
+async def _follow_blocks_left_out(
+    state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A default row that names a block it left out: the call returns it."""
+    raw = rec.stage_run("ltspice26", "deck/directive_fourier", work_dir / "read")
+    reply = await dispatched(
+        state,
+        "analyze_results",
+        sources=[{"path": str(raw)}],
+        recipes=[{"key": "s", "metric": "summary"}],
+    )
+    (call,) = [c for c in _route_calls(reply["hint"]) if "value." in c]
+    (row,) = (await _follow(state, call))["results"]["s"]["values"]
+    assert row["value"]["fourier"][0]["signal"] == "V(a)"
+
+
 #: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
@@ -961,6 +1031,9 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "page_call": _follow_page_call,
     "dialect_not_named": _follow_dialect_not_named,
     "raw_count_not_written": _follow_raw_count_not_written,
+    "failed_run_points": _follow_failed_run_points,
+    "failed_run_log": _follow_failed_run_log,
+    "sweep_values_log": _follow_sweep_values_log,
     "resume_retry": _follow_resume_retry,
     "not_recoverable": _follow_not_recoverable,
     "server_restarted": _follow_server_restarted,
@@ -970,6 +1043,7 @@ _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitabl
     "chart_singular_ratio": _follow_chart_singular_ratio,
     "mark_on_operand": _follow_mark_on_operand,
     "job_case_status": _follow_job_case_status,
+    "blocks_left_out": _follow_blocks_left_out,
 }
 
 

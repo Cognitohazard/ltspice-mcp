@@ -69,7 +69,7 @@ from ltspice_mcp.lib.ac_analysis import (
 )
 from ltspice_mcp.lib.ac_structure import AcStructureResult, analyze_ac_structure
 from ltspice_mcp.lib.asc_document import is_asc
-from ltspice_mcp.lib.continuation import Unfilled
+from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.decoded_raw import (
     DecodedRaw,
     PlotDescriptor,
@@ -126,7 +126,14 @@ from ltspice_mcp.lib.recipes import (
 )
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.reply_cuts import CUT, ITEMS, NEVER
-from ltspice_mcp.lib.result_kinds import AC_SHAPED, kind_named, plot_analysis, sampled_axis
+from ltspice_mcp.lib.result_kinds import (
+    AC_SHAPED,
+    AxisScale,
+    axis_scale,
+    kind_named,
+    plot_analysis,
+    sampled_axis,
+)
 from ltspice_mcp.lib.sheet_results import (
     NotPlaced,
     Placement,
@@ -156,6 +163,7 @@ from ltspice_mcp.tools._base import (
     difference_in_full,
     format_response,
     image_content,
+    not_in_window_note,
     open_window_call,
     registry,
     safe_path,
@@ -574,7 +582,7 @@ class PlotPlan:
     steps: list[int]
     step_dicts: list[dict[str, Any]]
     analysis_type: str
-    x_is_log: bool
+    x_scale: AxisScale
     x_label: str
     x_unit: str | None
     ts: float | None
@@ -600,7 +608,7 @@ def plan_plot(
     steps: list[int],
     step_dicts: list[dict[str, Any]],
     analysis_type: str,
-    x_is_log: bool,
+    x_scale: AxisScale,
     ts: float | None,
     te: float | None,
     annotate: bool = False,
@@ -623,7 +631,7 @@ def plan_plot(
         steps=steps,
         step_dicts=step_dicts,
         analysis_type=analysis_type,
-        x_is_log=x_is_log,
+        x_scale=x_scale,
         x_label=x_label,
         x_unit=x_unit,
         ts=ts,
@@ -1030,6 +1038,25 @@ def extract_cases(
             )
         )
 
+    # Points with no place on a logarithmic axis, counted once per step however
+    # many signals are drawn over it, and the steps that hold no other point.
+    off_axis = 0
+    wholly_off_axis: list[str] = []
+    if plan.x_scale == "log":
+        for case, held in zip(cases, windows, strict=True):
+            for step, (axis_w, _, _) in held.items():
+                off = int(np.count_nonzero(~(axis_w > 0)))
+                off_axis += off
+                if off == len(axis_w):
+                    of = case.case_id if case.case_id is not None else case.source_label
+                    wholly_off_axis.append(f"{'' if of is None else f'{of} '}step {step}")
+        if len(wholly_off_axis) == drawn_steps:
+            raise ResultError(
+                f"No point to draw has a {plan.x_label} above 0, and a logarithmic axis has a "
+                "place for no other. Draw a range that holds one, or a linear axis with "
+                "analyze_results' plot recipe and log_x=false."
+            )
+
     def first_wave(sig: services.Signal) -> np.ndarray:
         """``sig`` at the first windowed step of the first case that holds it."""
         for case, held in zip(cases, windows, strict=True):
@@ -1107,6 +1134,13 @@ def extract_cases(
                     at=f"{'' if named_as is None else f'in {named_as} '}at step {step}, ",
                     way_on=pointers.say("chart_singular_ratio"),
                 )
+                # The points this trace draws: on a logarithmic axis those above
+                # 0, and the reply counts the others. A time axis starts at 0 and
+                # a noise sweep may, and the rest of the curve is as good without
+                # that point. An AC response is refused instead, by
+                # prepare_ac_arrays: its margins and corners are interpolated in
+                # log frequency, so its sweep must hold no such point.
+                shown = axis_w > 0 if plan.x_scale == "log" else np.ones(len(axis_w), dtype=bool)
                 if response:
                     x, h = prepare_ac_arrays(axis_w, wave)
                     phase, warns = unwrap_phase_safe(h)
@@ -1116,15 +1150,16 @@ def extract_cases(
                         annotations, nmp = _ac_annotations(x, h)
                 else:
                     x, ys = axis_w, (np.real(wave) if np.iscomplexobj(wave) else wave,)
-                    if np.iscomplexobj(wave):
+                    if np.iscomplexobj(wave) and shown.any():
                         traces.append(
                             _Trace(
                                 f"{case.label(col.name, step)} (imag)",
-                                x,
-                                (np.imag(wave),),
+                                x[shown],
+                                (np.imag(wave)[shown],),
                                 **identity(case, f"{col.name} (imag)", step),
                             )
                         )
+                    if np.iscomplexobj(wave):
                         non_finite += int(np.count_nonzero(~np.isfinite(np.imag(wave))))
                 non_finite += sum(int(np.count_nonzero(~np.isfinite(y))) for y in ys)
                 label = case.label(col.name, step)
@@ -1134,6 +1169,10 @@ def extract_cases(
                     summaries.append(_trace_summary(plan, case, col, step, label, panel, x, ys))
                     summarized_cases.add((case.source, case.case_id))
                 total += 1
+                if not shown.any():
+                    continue
+                if not response and not shown.all():
+                    x, ys = x[shown], tuple(y[shown] for y in ys)
                 traces.append(
                     _Trace(
                         label,
@@ -1146,13 +1185,16 @@ def extract_cases(
                         ),
                     )
                 )
-        groups.append((rows, traces))
+        if traces:
+            groups.append((rows, traces))
 
     everything = [t for _, traces in groups for t in traces]
     facts: dict[str, Any] = {
         "empty_steps": empty_steps,
         "non_finite": non_finite,
         "phase_warnings": phase_warnings,
+        "off_log_axis": off_axis,
+        "wholly_off_log_axis": wholly_off_axis,
         "window_used": [
             min(float(t.x[0]) for t in everything),
             max(float(t.x[-1]) for t in everything),
@@ -1180,6 +1222,20 @@ def extract_cases(
             and not any(bool(values) for values in case.step_dicts)
         ]
     return PlotData(plan, groups, annotations, nmp, facts, "cases" if named else "steps")
+
+
+def off_log_axis_text(facts: Mapping[str, Any]) -> str | None:
+    """What a chart's reply says of the points its logarithmic axis has no
+    place for, from :func:`extract_cases`' facts; None where every point has one."""
+    count = facts["off_log_axis"]
+    if not count:
+        return None
+    whole = facts["wholly_off_log_axis"]
+    return (
+        f"{count} point(s) at or below 0 on the x axis are not drawn: a logarithmic axis has "
+        "no place for them."
+        + (f" No other point is held by {', '.join(whole)}." if whole else "")
+    )
 
 
 def _trace_summary(
@@ -1296,7 +1352,6 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
     put in drawing order (:func:`_draw_order`).
     """
     plan = plot.plan
-    x_scale = "log" if plan.analysis_type in AC_SHAPED or plan.x_is_log else "linear"
     axis = plot_axis_name(plan.x_label, plan.x_unit)
     panels: list[dict] = []
     points_per_series: list[int] = []
@@ -1314,7 +1369,7 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
             x, ys = t.x, list(t.ys)
             if len(x) > max_points:
                 downsampled = True
-                cut = [downsample_minmax(t.x, y, max_points) for y in t.ys]
+                cut = [downsample_minmax(t.x, y, max_points, plan.x_scale) for y in t.ys]
                 x, ys = cut[0][0], [_draw_order(y) for _, y in cut]
             points_per_series.append(len(x))
             reduced.append((t.label, x, ys))
@@ -1334,7 +1389,7 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
         ]
         for r, row in enumerate(rows):
             series = [(x, ys[r], label) for label, x, ys in reduced]
-            panel = _panel(series, x_scale, row)
+            panel = _panel(series, plan.x_scale, row)
             for entry, role, index in zip(panel["series"], roles, indexes, strict=True):
                 entry.update(label=labels[index], role=role, index=index)
             kind = row["kind"]
@@ -1345,7 +1400,9 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
                 {(t.signal, t.point): (t.x, t.ys[r]) for t in traces} if kind == "deg" else None
             )
             marks = (
-                look_words.stability_marks(stab, "magnitude" if kind == "db" else "phase", phases)
+                look_words.stability_marks(
+                    stab, "magnitude" if kind == "db" else "phase", x_lo, x_hi, phases
+                )
                 if kind in ("db", "deg")
                 else []
             )
@@ -1371,7 +1428,7 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
         "analysis_type": plan.analysis_type,
         "title": look.title,
         "subtitle": look.subtitle,
-        "x": {"name": axis, "unit": plan.x_unit, "scale": x_scale},
+        "x": {"name": axis, "unit": plan.x_unit, "scale": plan.x_scale},
         "palette": look.palette,
         "legend": look.legend,
         "panels": panels,
@@ -1387,6 +1444,14 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
         "marks_outside": [
             {"point": point, "key": key, "mark": element, "reason": "outside_window"}
             for point, key, element in outside
+        ],
+        # Each reading with more gain margins in that range than are drawn.
+        "gain_margins_over_limit": [
+            {"point": rd.point, "signal": rd.signal, "key": rd.key, "found": found}
+            for rd in look.readings
+            if rd.metric == "stability"
+            and (found := look_words.gain_margins_in(rd.value, x_lo, x_hi))
+            > look_words.MAX_GAIN_MARGINS_DRAWN
         ],
     }
     return spec, facts
@@ -2075,6 +2140,9 @@ def _show_from_sheet(
             # The window holds the file now: only what it may have lost is left to say.
             compared = compared._replace(difference=None)
         report.update(window_difference(compared))
+        if compared.undecided:
+            said = not_in_window_note(compared.undecided, listed=True)
+            report["note"] = f"{report['note']} {said}" if report.get("note") else said
     if report.get("differs_from_file"):
         # ``difference`` names the entries in part; the note names the call for all of them.
         whole = difference_in_full(sheet="this sheet", window="this pid")
@@ -2701,11 +2769,13 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                 CUT: ITEMS,
                 "description": (
                     "Each mark element not drawn because its recipe returned no value "
-                    "for it (crossover, extreme, settling, event or band), with the recipe's reason: "
-                    "always_below_unity, flat_at_unity, not_in_band_at_end, "
+                    "for it (crossover, gain_margins, extreme, settling, event or band), with the "
+                    "recipe's reason: "
+                    "no_unity_crossing, not_in_band_at_end, "
                     "deviation_inside_band, no_deviation, not_returned, outside_window "
-                    "(the value lies outside the x range drawn), or recipe_failed "
-                    "with the failure in detail."
+                    "(the value lies outside the x range drawn), over_mark_limit (gain "
+                    "margins past the 12 nearest 0 dB of a curve, counted in detail), or "
+                    "recipe_failed with the failure in detail."
                 ),
                 "items": {
                     "type": "object",
@@ -2910,7 +2980,6 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
     guarded_axis(raw, 0)
 
     analysis_type = raw.descriptor.analysis
-    x_is_log = sampled.quantity == "frequency"
 
     trace_names = raw.get_trace_names()
     axis_name = sampled.name
@@ -2961,7 +3030,7 @@ async def handle_plot_waveform(args: PlotWaveformInput, state: SessionState):
         steps=steps_to_plot,
         step_dicts=step_dicts,
         analysis_type=analysis_type,
-        x_is_log=x_is_log,
+        x_scale=axis_scale(analysis_type, sampled.quantity),
         ts=ts,
         te=te,
         annotate=args.annotates(),
@@ -3887,7 +3956,7 @@ async def _draw_loaded(
         steps=[],
         step_dicts=[],
         analysis_type=analysis_type,
-        x_is_log=sampled.quantity == "frequency",
+        x_scale=axis_scale(analysis_type, sampled.quantity),
         ts=parse_time(args.t_start, "t_start"),
         te=parse_time(args.t_end, "t_end"),
         annotate=args.annotates(),
@@ -4569,6 +4638,31 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
                 ),
             }
         )
+    if (off_axis := off_log_axis_text(facts)) is not None:
+        linear = mcp_call(
+            "analyze_results",
+            {
+                "sources": [{"path": Unfilled("the results file")}],
+                "recipes": [
+                    {
+                        "key": "linear",
+                        "metric": "plot",
+                        "signals": [plan.signals[0].name],
+                        "log_x": False,
+                    }
+                ],
+            },
+        )
+        observations.append(
+            {
+                "code": "off_log_axis",
+                "kind": "coverage",
+                "detail": (
+                    f"{off_axis} The trace summaries read them, and "
+                    f"{linear} draws them on a linear axis."
+                ),
+            }
+        )
     if facts["step_values_available"] is False:
         # Steps a reader leaves unvalued for a reason (another run's log) are
         # named by that reason, as every reader of the steps names them; the
@@ -4604,6 +4698,36 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
     observations.extend(chart.notes)
     marks, said_of_marks = _mark_relay(readings, chart)
     observations.extend(said_of_marks)
+    most = look_words.MAX_GAIN_MARGINS_DRAWN
+    over_limit = [
+        {
+            "point": row["point"],
+            "key": row["key"],
+            "mark": "gain_margins",
+            "reason": "over_mark_limit",
+            "detail": f"{row['found'] - most} of {row['found']} gain margins are not drawn.",
+        }
+        for row in facts["gain_margins_over_limit"]
+    ]
+    if over_limit:
+        # Two recipes on one curve find the same margins.
+        of_curve = {
+            (row["signal"], row["point"]): row["found"] - most
+            for row in facts["gain_margins_over_limit"]
+        }
+        left_out = sum(of_curve.values())
+        curves = f" on {len(of_curve)} curves" if len(of_curve) > 1 else ""
+        observations.append(
+            {
+                "code": "gain_margins_not_drawn",
+                "kind": "coverage",
+                "detail": (
+                    f"{left_out} gain margin(s){curves} are not drawn: a curve carries at most "
+                    f"{most}, those nearest 0 dB. marks lists every one; narrow "
+                    "the range with `t_start` and `t_end` to draw those in it."
+                ),
+            }
+        )
     if image_problem is not None:
         observations.append(
             {"code": "image_unavailable", "kind": "coverage", "detail": image_problem}
@@ -4650,7 +4774,7 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
         "marks": marks,
         "marks_not_drawn": [
             {**_point_named(row["point"], chart), **{k: v for k, v in row.items() if k != "point"}}
-            for row in [*look.not_drawn, *facts["marks_outside"]]
+            for row in [*look.not_drawn, *facts["marks_outside"], *over_limit]
         ],
         "observations": observations,
     }

@@ -62,10 +62,7 @@ AGREES = {
 }
 
 
-def _session(work_dir: Path, mode: str, monkeypatch: pytest.MonkeyPatch) -> SessionState:
-    monkeypatch.setattr(
-        NGspiceSimulator, "_compatibility_mode", NGspiceSimulator._compatibility_mode
-    )
+def _session(work_dir: Path, mode: str) -> SessionState:
     config = ServerConfig(
         simulator="ngspice", working_dir=work_dir, allowed_paths=[work_dir], ngbehavior=mode
     )
@@ -89,11 +86,9 @@ async def _hierarchy(state: SessionState, path: Path, **query) -> dict:
 
 @needs_ngspice
 @pytest.mark.parametrize("mode", ["", "hsa", "kiltpsa"])
-async def test_ngspice_confirms_the_readers_values(
-    mode: str, work_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_ngspice_confirms_the_readers_values(mode: str, work_dir: Path):
     # The query sets the mode: a configured "" means spicelib's default.
-    state = _session(work_dir, "hsa", monkeypatch)
+    state = _session(work_dir, "hsa")
     result = await _hierarchy(state, _deck(work_dir), ngbehavior=mode)
     assert result["ok"], result
     assert result["data"]["profile"]["ngbehavior"] == mode
@@ -128,13 +123,13 @@ multiplies (``hs`` set) gives XA.Xl.R1 24 copies, one that replaces 8."""
     ["", "hsa", "kiltpsa", "hs", "ps", "lt", "kia", "hsas3", "spehsps", "hsps", "spehs", "spelt"],
 )
 async def test_the_copies_ngspice_builds_under_a_rewrite_are_the_readers(
-    mode: str, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+    mode: str, work_dir: Path
 ):
     """The reader's copies (``card_copies``) for every card, direct and nested
     rewrites alike, are the ones ngspice builds, in each way a mode's letters
     can read (``ngspice_compat``). A 0 ohm resistor, read as 1 milliohm, has
     only its copies compared."""
-    state = _session(work_dir, "hsa", monkeypatch)
+    state = _session(work_dir, "hsa")
     result = await _hierarchy(state, _deck(work_dir, REWRITTEN), ngbehavior=mode)
     assert result["ok"], result
     assert result["data"]["ngspice_check"] == {
@@ -147,9 +142,9 @@ async def test_the_copies_ngspice_builds_under_a_rewrite_are_the_readers(
 @needs_ngspice
 @pytest.mark.parametrize("mode", ["kia", "ps", "lt"])
 async def test_a_mode_the_rules_were_not_established_for_is_answered_when_ngspice_confirms_it(
-    mode: str, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+    mode: str, work_dir: Path
 ):
-    state = _session(work_dir, mode, monkeypatch)
+    state = _session(work_dir, mode)
     result = await _hierarchy(state, _deck(work_dir))
     assert result["ok"], result
     assert result["data"]["profile"]["ngbehavior"] == mode
@@ -189,7 +184,7 @@ async def test_a_query_mode_is_lower_cased_as_the_configured_one_is(
 async def test_a_spinit_that_sets_another_mode_keeps_the_values_unchecked(
     work_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    state = _session(work_dir, "kiltpsa", monkeypatch)
+    state = _session(work_dir, "kiltpsa")
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "spinit").write_text("set ngbehavior=hsa\n", encoding="utf-8")
@@ -270,13 +265,11 @@ def test_a_copy_count_ngspice_builds_differently_is_a_difference(
 
 
 @needs_ngspice
-async def test_a_deck_runs_in_another_mode_but_is_not_edited_by_instance(
-    work_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_a_deck_runs_in_another_mode_but_is_not_edited_by_instance(work_dir: Path):
     """A plain run needs no hierarchy reading, so it runs in any mode. A
     variation that edits one instance reads the deck by the reader's rules,
     which are not established for the mode, so it is refused."""
-    state = _session(work_dir, "kia", monkeypatch)
+    state = _session(work_dir, "kia")
     path = _deck(work_dir)
     plain = await terminal_experiment(
         state,
@@ -323,12 +316,10 @@ async def test_ground_named_gnd_is_refused_in_a_mode_whose_reading_of_it_is_not_
 
 
 @needs_ngspice
-async def test_a_deck_ngspice_cannot_load_is_not_read(
-    work_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_a_deck_ngspice_cannot_load_is_not_read(work_dir: Path):
     """ngspice names the deck's mode before it fails on the missing model, so
     the deck is known unread by the values it never printed."""
-    state = _session(work_dir, "hsa", monkeypatch)
+    state = _session(work_dir, "hsa")
     path = _deck(work_dir, DECK.replace("M1 d g 0 0 n ", "M1 d g 0 0 nosuch "))
     result = await _hierarchy(state, path)
     assert result["data"]["ngspice_check"]["reason"] == "deck_not_read"
@@ -337,12 +328,10 @@ async def test_a_deck_ngspice_cannot_load_is_not_read(
 
 
 @needs_ngspice
-async def test_a_path_the_control_language_would_change_is_not_checked(
-    work_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_a_path_the_control_language_would_change_is_not_checked(work_dir: Path):
     """ngspice drops the braces from a sourced path, so it would read
     another file."""
-    state = _session(work_dir, "hsa", monkeypatch)
+    state = _session(work_dir, "hsa")
     folder = work_dir / "{guid}"
     folder.mkdir()
     result = await _hierarchy(state, _deck(folder))
@@ -363,12 +352,10 @@ def test_an_ngspice_that_cannot_start_is_tried_once(tmp_path: Path):
 
 @needs_ngspice
 @needs_controlled_startup
-async def test_a_recoverable_run_in_another_mode_is_refused(
-    work_dir: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_a_recoverable_run_in_another_mode_is_refused(work_dir: Path):
     """A recoverable run records where its cards came from by the reader's
     rules, which are not established for the mode."""
-    state = _session(work_dir, "kia", monkeypatch)
+    state = _session(work_dir, "kia")
     receipt = await terminal_experiment(
         state,
         {

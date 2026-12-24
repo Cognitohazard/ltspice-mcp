@@ -1,0 +1,1 @@
+`stability` on frequency response analysis results compares its margin with the one LTspice 26 prints for a crossover in the megahertz range (`F(0dB) = 15.900 Megahertz`). It said that the log held no margin. A margin printed in a form no recording of LTspice shows is quoted in the reply as not read, and no longer called missing.

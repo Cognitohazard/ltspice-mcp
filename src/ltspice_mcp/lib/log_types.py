@@ -193,6 +193,9 @@ class LogCondition(TypedDict):
     #: is), in order, at most ``log_conditions.WRITTEN_KEPT``
     #: (``log_conditions.analysis_end_lines``). Never on a run row.
     ends_analysis: NotRequired[list[str]]
+    #: How many of the occurrences say LTspice gave up on an operating point
+    #: (``log_conditions.operating_points_not_found``). Never on a run row.
+    points_not_found: NotRequired[int]
 
 
 class WrittenLine(TypedDict):
@@ -204,6 +207,33 @@ class WrittenLine(TypedDict):
     text: str
     severity: NotRequired[str]
     read_as: NotRequired[str]
+
+
+class FailedRuns(TypedDict):
+    """The runs an ngspice log holds, when some failed and others did not, or
+    they failed on different lines (``log_conditions.runs_beside_a_failed_one``). A run is one ``run``: a
+    ``.control`` script makes several, each of all the deck's analyses."""
+
+    #: The row counts the runs that did not fail logged, one per analysis.
+    counts: list[int]
+    #: Those of ``counts`` that a transient logged.
+    transient_counts: list[int]
+    #: Each failed run's line, with the row counts it logged.
+    failed: list[FailedRun]
+    #: Whether a run logged neither a failure nor a count, as a killed one.
+    unfinished: bool
+    #: Whether the lines stand in the order they were written.
+    in_order: bool
+    #: Whether a transient failed with no count of its rows logged: every
+    #: one does before ngspice 44, and from 44 on none.
+    transient_uncounted: bool
+
+
+class FailedRun(TypedDict):
+    """One failed run of :class:`FailedRuns`."""
+
+    line: str
+    counts: list[int]
 
 
 class LogDiagnostics(TypedDict):
@@ -224,6 +254,13 @@ class LogDiagnostics(TypedDict):
     #: build a log read by its path is answered for (``run_end.logged_run_end``),
     #: which no reader opens the log again to find.
     printed_by: NotRequired[str]
+    #: True where the log says LTspice refused a ``.save`` of the deck
+    #: (``log_conditions.save_refused``), else absent. The conditions keep the
+    #: first line of each code, so another refusal can stand in its place there.
+    save_refused: NotRequired[bool]
+    #: The runs of an ngspice log that holds a failed one and another that did
+    #: not fail or failed on another line.
+    failed_runs: NotRequired[FailedRuns]
 
 
 class UnreadableValue(TypedDict):
@@ -268,6 +305,9 @@ class _MeasurementMetadata(TypedDict, total=False):
     range_from: float | list[float | None] | None
     range_to: float | list[float | None] | None
     at: float | list[float | None] | None
+    #: The angle in degrees of each complex result, one per ``values`` entry
+    #: and null beside a real one; absent when every result is real.
+    angle_deg: list[float | None]
     unreadable: UnreadableValue
     failed_steps: list[int]
     #: How the log printed the measurement (``log_parser.PrintedForm``), as the
@@ -297,7 +337,9 @@ class MeasurementEntry(_MeasurementMetadata):
     ``at`` carries the AT/WHEN time/freq for point measurements. Missing when
     not applicable (use ``.get`` rather than ``[]`` to access). When the
     underlying value varies per .step, the field is a list aligned with
-    ``values`` rather than a single scalar. ``unreadable`` is set when the log
+    ``values`` rather than a single scalar. ``angle_deg`` is set when a result
+    was complex (an AC ``.meas`` of a phasor): its ``values`` entry is then the
+    magnitude. ``unreadable`` is set when the log
     printed something other than a number for the value, such as a WHEN's
     threshold written as a parameter or an expression: the value is null, and
     only this entry fails. ``failed_steps`` lists the steps, from 0, whose row

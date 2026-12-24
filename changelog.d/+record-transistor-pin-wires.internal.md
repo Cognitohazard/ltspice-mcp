@@ -1,0 +1,1 @@
+LTspice 26 and LTspice XVII are recorded for wires at the pins of their own `nmos4` and `pmos4`: straight from the bulk to the source, from the drain to the source over the bulk, over a source or a gate pin, and in an amplifier whose wires cross. Every route that reads a sheet's nets is tested against the recordings.

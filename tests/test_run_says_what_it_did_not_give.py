@@ -25,7 +25,13 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib.experiment_runner import ExperimentRunner
+from ltspice_mcp.lib.hierarchy import SemanticProfile
+from ltspice_mcp.lib.netlist_graph import flatten_graph, parse_netlist_graph
 from ltspice_mcp.lib.pointers import POINTERS, say
+from ltspice_mcp.lib.result_observations import subcircuit_nodes_not_saved
+from ltspice_mcp.lib.runner_base import RunOutcome
+from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.store import OwnerLiveness
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
@@ -34,6 +40,7 @@ from tests.conftest import (
     FakeSim,
     SyncApi,
     dispatched,
+    fake_artifact_paths,
     replaying_simulator,
     rows_as_stated,
 )
@@ -556,8 +563,27 @@ _SUBCIRCUIT_RUNS = {
         "raw/save_subckt_names_no_x",
         {"ltspice26": "V(xa:xin:mid)"},
     ),
+    # A .save of one instance's nodes by a pattern: XVII refuses it, and LTspice
+    # 26 stores them.
+    "raw/save_subckt_wildcard": ("raw/save_subckt_wildcard", {"ltspice17": "V(1:mid)"}),
     # Subcircuits with only port nodes.
     "raw/op_subckt": ("raw/op_subckt", {}),
+}
+
+
+_NOT_NAMED = "the deck's .save cards, which leave out every such node"
+_REFUSED = (
+    'LTspice refused the deck\'s .save ("Invalid .save command. Just saving everything...") '
+    "and saved as if the deck had none"
+)
+
+#: What the reply says of the deck's .save, by recording and build: XVII's log
+#: of these decks says that it refused the card (raw/save_subckt_names,
+#: raw/save_subckt_wildcard), and LTspice 26's says nothing of the card.
+_SAVE_CAUSE = {
+    ("raw/save_subckt_names", "ltspice17"): _REFUSED,
+    ("raw/save_subckt_wildcard", "ltspice17"): _REFUSED,
+    ("raw/save_subckt_names_no_x", "ltspice26"): _NOT_NAMED,
 }
 
 
@@ -630,7 +656,79 @@ async def test_a_raw_with_no_node_inside_the_decks_subcircuits_says_so(
         assert "Save subcircuit node voltages" in observation["detail"], route
         saves = deck_case.startswith("raw/save_")
         assert observation["evidence"].get("saves", False) is saves, route
-        assert ("the deck's .save cards" in observation["detail"]) is saves, route
+        said_of_save = observation["detail"].split(" What decides it: ")[1].split("; and ")[:-1]
+        cause = _SAVE_CAUSE.get((recording, build))
+        assert said_of_save == ([cause] if cause else []), route
+        assert "save_refused" not in str(observation), route
+
+
+def _save_cause(receipt: dict[str, Any]) -> str:
+    """The first cause a receipt gives for a raw with no inner node."""
+    (observation,) = _subcircuit_nodes(receipt["observations"])
+    return observation["detail"].split(" What decides it: ")[1].split("; and ")[0]
+
+
+@pytest.mark.parametrize("second", [".save V(vdd)", ".include probes.inc"])
+async def test_a_refusal_with_several_saves_in_the_deck_names_none_of_them(
+    second: str, state_ltspice: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """XVII's refusal names no card. The deck is the recorded one with a
+    second .save, its own or an included file's, which both builds read
+    (deck/save_in_include), run as its recording: no recording has several cards of
+    which one is refused, so the reply says that what the others do is not
+    recorded."""
+    text = (INPUTS / "raw/save_subckt_names.cir").read_text(encoding="utf-8")
+    deck = work_dir / "saves.cir"
+    deck.write_text(text.replace(".tran 1u", f"{second}\n.tran 1u"), encoding="utf-8")
+    shutil.copyfile(INPUTS / "deck/probes.inc", work_dir / "probes.inc")
+    replaying_simulator(
+        monkeypatch,
+        rec.recorded("ltspice17", "raw/save_subckt_names.raw"),
+        rec.recorded("ltspice17", "raw/save_subckt_names.log"),
+    )
+    receipt = await _run(state_ltspice, deck, "one-save-refused", variations=[])
+    assert _save_cause(receipt) == (
+        'LTspice refused a .save of the deck ("Invalid .save command. Just saving '
+        'everything..."), and what it does with the others is not recorded'
+    )
+
+
+async def test_a_run_whose_log_was_not_read_does_not_say_ltspice_took_the_save(
+    state_ltspice: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    deck = work_dir / "saves.cir"
+    shutil.copyfile(INPUTS / "raw/save_subckt_names.cir", deck)
+    recorded = rec.recorded("ltspice17", "raw/save_subckt_names.raw")
+
+    def submit(self, _netlist: Path, run_filename: str, callback, **_kwargs):
+        raw, log = fake_artifact_paths(self.output_folder, run_filename)
+        shutil.copyfile(recorded, raw)
+        outcome = RunOutcome(str(raw), str(log), raw.stat().st_size, None)
+        self.loop.call_soon_threadsafe(callback, outcome)
+        return object()
+
+    monkeypatch.setattr(ExperimentRunner, "submit_netlist", submit)
+    receipt = await _run(state_ltspice, deck, "no-log", variations=[])
+    assert _save_cause(receipt) == (
+        "the deck's .save cards, if LTspice took them: the run's log was not read"
+    )
+
+
+def test_ngspice_with_a_save_and_no_log_is_told_nothing_of_ltspice():
+    """ngspice prints no such refusal, so an unread log leaves nothing open."""
+    deck = "* t\nV1 a 0 1\nX1 a s\n.subckt s p\nR1 p m 1k\nR2 m 0 1k\n.ends\n.save v(a)\n.op\n.end\n"
+    producer = Producer("ngspice", None, None)
+    profile = SemanticProfile.of(producer, "kiltpsa")
+    observation = subcircuit_nodes_not_saved(
+        flatten_graph(parse_netlist_graph(deck, reader=profile)),
+        [("v(a)", None)],
+        profile.names,
+        saves=1,
+        save_refused=None,
+        circuit="t",
+    )
+    assert observation is not None
+    assert observation.get("detail", "").endswith(f"What decides it: {_NOT_NAMED}.")
 
 
 _NGSPICE_DECK = """* a node inside nested subcircuit instances
