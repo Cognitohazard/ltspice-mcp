@@ -43,6 +43,7 @@ from ltspice_mcp.lib.continuation import (
     cancel_call,
     inspect_call,
     mcp_call,
+    python_call,
 )
 from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.sheet import SYMBOLS_CALL
@@ -504,6 +505,28 @@ def _mark_on_operand_call(
 _A_MARK: Final = {"key": "tr", "metric": "transient_response", "signal": "V(out)", "mode": "step"}
 
 
+#: The arguments of a read of a block left out where a reply has none.
+_A_BLOCKS_READ: Final = {
+    "sources": [{"path": "tran.raw"}],
+    "recipes": [{"key": "s", "metric": "summary"}],
+    "include": {"fields": ["value.fourier"]},
+}
+
+
+def _blocks_left_out(
+    arguments: Mapping[str, Any] = _A_BLOCKS_READ, first: bool = False, **_facts: Any
+) -> str:
+    """The way on from rows that name blocks they left out. ``first`` where
+    the call reads one recipe of one source, the whole being too long."""
+    named = " of the first such row (read the others the same way)" if first else ""
+    call = mcp_call("analyze_results", arguments)
+    # A true is spelled True in Python: only then is the call written twice.
+    in_python = python_call("analyze_results", arguments)
+    if in_python.endswith(f".{call}"):
+        return f"The blocks_left_out{named}: {call}, or api.analyze_results in Python."
+    return f"The blocks_left_out{named}: {call} (Python: {in_python})."
+
+
 #: The route to the measurements recipe once this session was sent it in full.
 _SHORT_MEASUREMENTS_ROUTE: Final = (
     "The measurements recipe over this job reads every .meas value (said before)."
@@ -772,6 +795,14 @@ POINTERS: Final[Mapping[str, Pointer]] = {
             calls=lambda signals=("-V(out)", "V(out)"), marks=(_A_MARK,), panels=None, **_: (
                 _mark_on_operand_call(list(signals), list(marks), panels),
             ),
+        ),
+        # Rows in their short form, some of whose value's blocks are not in
+        # them (tools/analyze._lean_row names them on each row).
+        Pointer(
+            "blocks_left_out",
+            "reply",
+            _blocks_left_out,
+            calls=lambda arguments=_A_BLOCKS_READ, **_: (mcp_call("analyze_results", arguments),),
         ),
         # The call that reads the rest of a cut reply (lib/continuation.py).
         Pointer(

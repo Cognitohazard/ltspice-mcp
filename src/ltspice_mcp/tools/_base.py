@@ -1388,6 +1388,19 @@ PRINTED_ONCE_SCHEMA: dict[str, Any] = {
     ),
 }
 
+#: The angles of a measurement's complex results, one per step
+#: (``log_parser.parse_measurements`` decides which are complex).
+ANGLE_DEG_SCHEMA: dict[str, Any] = {
+    "type": "array",
+    "items": {"type": ["number", "null"]},
+    CUT: NEVER,
+    "description": (
+        "Present when a result was complex (an AC .meas of a phasor): its angle in "
+        "degrees, one per step, null at a step whose result is real. The value "
+        "beside an angle is the magnitude."
+    ),
+}
+
 #: One measurement's statistics in a measurements row
 #: (``signal_analysis.compute_measurement_stats``). Its counts of the steps
 #: with no number are by the reasons the log decoder gives
@@ -1428,6 +1441,7 @@ MEASUREMENT_STATS_SCHEMA: dict[str, Any] = {
             },
             "additionalProperties": False,
         },
+        "angle_deg": ANGLE_DEG_SCHEMA,
     },
 }
 
@@ -1468,6 +1482,7 @@ MEASUREMENTS_SCHEMA: dict[str, Any] = {
                     "or the point a FIND, DERIV or MAX read at."
                 ),
             },
+            "angle_deg": ANGLE_DEG_SCHEMA,
             "answer": {
                 "type": "string",
                 "enum": ["value", "at"],

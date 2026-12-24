@@ -29,10 +29,12 @@ _SOURCE = "<attached-analysis-snapshot>"
 
 
 #: The version of the analysis this build stores and renders: its complete
-#: answer, the snapshot it was computed from and its request. The release
-#: before stored a snapshot of its own assembly under the same store version,
-#: with no such field.
-ANSWER_VERSION: Final = 2
+#: answer, the snapshot it was computed from and its request. Raised whenever
+#: a field's presence or absence comes to say something an answer stored before
+#: does not: at 2 a complex measurement was stored with no ``angle_deg``, which
+#: now says a result is real. An analysis stored before versions were written
+#: has none.
+ANSWER_VERSION: Final = 3
 
 
 def envelope(payload: dict[str, Any]) -> dict[str, Any]:

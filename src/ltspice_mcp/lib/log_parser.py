@@ -2184,7 +2184,16 @@ def printed_fra_margins(text: str) -> list[dict[str, Any]]:
     return found
 
 
-def printed_measurement(value: str) -> float | None:
+class ReadMeasurement(NamedTuple):
+    """The number read from what the log printed for a result, and the angle
+    in degrees of a complex one, whose magnitude the number is; None for a
+    real one, whose sign the number carries."""
+
+    value: float
+    angle_deg: float | None = None
+
+
+def printed_measurement(value: str) -> ReadMeasurement | None:
     """A measurement LTspice printed as a number with its unit, read as the
     number (``90.6295°`` is 90.6295, ``infdB`` infinite), or as an AC result
     spicelib left as text, read as :func:`_complex_measurement` reads one
@@ -2195,24 +2204,28 @@ def printed_measurement(value: str) -> float | None:
         magnitude = 10 ** (_printed_real(match["db"]) / 20)
         angle = _printed_real(match["angle"])
         if not (math.isfinite(magnitude) and math.isfinite(angle)):
-            return magnitude if math.isinf(magnitude) and math.isfinite(angle) else math.nan
+            infinite = math.isinf(magnitude) and math.isfinite(angle)
+            return ReadMeasurement(magnitude if infinite else math.nan)
         return _complex_measurement(cmath.rect(magnitude, math.radians(angle)))
     match = _RE_PRINTED_WITH_UNIT.fullmatch(text)
-    return float(match["number"]) if match else None
+    return ReadMeasurement(float(match["number"])) if match else None
 
 
-def _complex_measurement(value: complex) -> float:
+def _complex_measurement(value: complex) -> ReadMeasurement:
     """One AC .meas result, which LTspice prints as ``(<magnitude>dB,<angle>°)``.
 
     A real result (``ph()``, ``re()``, ``im()``) is printed at 0 or 180
     degrees, and a negative one has its absolute value for a magnitude: the
     angle is its sign, so it is read as the signed real number. Any other
-    angle is a complex result, read as its magnitude.
+    angle is a complex result, read as its magnitude, with its angle beside
+    it. The one place that tells the two apart.
     """
     magnitude = abs(value)
     if abs(value.imag) <= _REAL_ANGLE_TOLERANCE * magnitude:
-        return float(value.real)
-    return float(magnitude)
+        return ReadMeasurement(float(value.real))
+    # Rounded past the last digit LTspice prints, so -45° is not read back as
+    # -44.99999999999999.
+    return ReadMeasurement(float(magnitude), round(math.degrees(cmath.phase(value)), 12))
 
 
 def has_circuit_line(text: str) -> bool:
@@ -2353,6 +2366,8 @@ def parse_measurements(
     # The rows of a stepped table where LTspice 24 and later print 'failed'
     # (recorded: log/meas_step): name -> the steps, from 0.
     failed_rows: dict[str, list[int]] = {}
+    # The angle of each complex result: name -> step, from 0 -> degrees.
+    angles: dict[str, dict[int, float]] = {}
 
     def _unread(name: str, index: int, printed: str, *, finite_text: bool) -> None:
         unreadable.setdefault(name, printed)
@@ -2363,7 +2378,8 @@ def parse_measurements(
     def _coerce(values: list, name: str, *, metadata: bool = False) -> list[float | None]:
         out: list[float | None] = []
         for index, val in enumerate(values):
-            number: float | None
+            number: float
+            angle: float | None = None
             if isinstance(val, str) and val.upper() == "FAILED":
                 failed_rows.setdefault(name, []).append(index)
                 out.append(None)
@@ -2372,11 +2388,11 @@ def parse_measurements(
                 out.append(None)
                 continue
             if isinstance(val, complex):
-                number = _complex_measurement(val)
+                number, angle = _complex_measurement(val)
             elif hasattr(val, "item") and not isinstance(val, str):
                 number = float(val.item())  # numpy scalar
-            elif isinstance(val, str) and (number := printed_measurement(val)) is not None:
-                pass
+            elif isinstance(val, str) and (read := printed_measurement(val)) is not None:
+                number, angle = read
             else:
                 try:
                     number = float(val)
@@ -2391,6 +2407,8 @@ def parse_measurements(
                 _unread(name, index, str(val), finite_text=False)
                 out.append(None)
                 continue
+            if angle is not None and not metadata:
+                angles.setdefault(name, {})[index] = angle
             out.append(number)
         return out
 
@@ -2448,6 +2466,8 @@ def parse_measurements(
     measurements: dict[str, MeasurementEntry] = {}
     for name, values in parents.items():
         entry: MeasurementEntry = {"values": values}
+        if name in angles:
+            entry["angle_deg"] = [angles[name].get(step) for step in range(len(values))]
         for meta_key, meta_val in metadata.get(name, {}).items():
             entry[meta_key] = meta_val  # type: ignore[literal-required]
         # Backfill an AT/WHEN crossing time spicelib dropped (extra whitespace
