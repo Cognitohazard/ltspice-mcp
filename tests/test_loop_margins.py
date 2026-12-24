@@ -34,7 +34,7 @@ from tests._ngspice_decks import run_ngspice
 from tests._source_scan import modules, scopes
 from tests.conftest import load_raw_result, terminal_experiment
 from tests.test_loop_gain_recipes import ROUTES, Reader, _fra_job, _rows, _stability, _through_tool
-from tests.test_plot_look import _blob, _of_class, _plot, _svg
+from tests.test_plot_look import _assert_no_overlap, _blob, _box, _of_class, _plot, _svg
 
 #: Each row's value whole: a row leaves its lists out unless they are asked for.
 _WHOLE = {"fields": ["assignments", "value"]}
@@ -643,6 +643,8 @@ def test_a_phase_search_keeps_its_direction_and_separation():
 # The chart
 # ---------------------------------------------------------------------------
 
+_MARK = {"key": "pm", "metric": "stability", "signal": "V(loop)"}
+
 
 @pytest.mark.parametrize("name", ["flat_ten", "above_unity"])
 async def test_a_mark_says_the_gain_has_no_crossing_to_draw(
@@ -652,12 +654,214 @@ async def test_a_mark_says_the_gain_has_no_crossing_to_draw(
     margin; what leaves the crossover out is still that there is none."""
     raw = work_dir / "flat.raw"
     _write_ac(raw, {"V(loop)": LOOPS[name].h})
-    mark = {"key": "pm", "metric": "stability", "signal": "V(loop)"}
-    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[mark])
+    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK])
     assert data["marks_not_drawn"] == [
         {"key": "pm", "mark": "crossover", "reason": "no_unity_crossing"}
     ]
     assert data["marks"][0]["value"]["stability"] == LOOPS[name].word
+
+
+@pytest.mark.parametrize(
+    ("name", "turn"),
+    [
+        pytest.param("both_positive", 0, id="one positive"),
+        pytest.param("two_dips_1e5", 0, id="two negative below the crossover"),
+        # Its phase starts at -270 degrees and is drawn from +90.
+        pytest.param("three_integrators", 1, id="a phase drawn one turn up"),
+    ],
+)
+async def test_each_gain_margin_is_drawn_from_0_db_to_the_gain_curve(
+    name: str, turn: int, state_no_sim: SessionState, work_dir: Path
+):
+    """``LOOPS`` holds each loop's margins as worked out by hand."""
+    loop = LOOPS[name]
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": loop.h})
+    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK])
+    spec = _blob(data)
+    magnitude, phase = spec["panels"]
+    expected = [(f, -margin) for f, margin, _ in loop.gain_margins]
+
+    bars = [m for m in magnitude["marks"] if m["type"] == "bar"]
+    assert {m["y0"] for m in bars} == {0.0}
+    dots = [m for m in magnitude["marks"] if m["type"] == "dot" and m["field"] == "gain_margins"]
+    for ends in ([(m["x"], m["y1"]) for m in bars], [(m["x"], m["y"]) for m in dots]):
+        assert [x for x, _ in ends] == pytest.approx([f for f, _ in expected], rel=2e-3)
+        assert [y for _, y in ends] == pytest.approx([y for _, y in expected], abs=0.02)
+
+    crossings = [m for m in phase["marks"] if m.get("field") == "gain_margins"]
+    assert {m["type"] for m in crossings} == {"dot"}
+    assert [m["x"] for m in crossings] == [m["x"] for m in dots]
+    level = -180.0 + 360.0 * turn
+    assert {m["y"] for m in crossings} == {level}
+    assert [m["y"] for m in phase["marks"] if m["type"] == "ref"] == [level]
+
+    # Each dot lies on the curve its panel draws.
+    for panel, marks, within in ((magnitude, dots, 0.1), (phase, crossings, 0.5)):
+        ((x, y),) = panel["tables"]
+        for mark in marks:
+            drawn = np.interp(math.log10(mark["x"]), np.log10(x), y)
+            assert mark["y"] == pytest.approx(drawn, abs=within)
+
+
+async def test_the_table_lists_each_gain_margin_with_its_sign_and_frequency(
+    state_no_sim: SessionState, work_dir: Path
+):
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": LOOPS["two_dips_1e3"].h})
+    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK])
+    (row,) = _blob(data)["legend"]["rows"]
+    assert row["cells"][2] == "−38.7 dB, 8.9 dB"
+    first, second = row["cells"][3].split(", ")
+    # Each in its own prefix, so a crossing decades below another keeps its digits.
+    assert (first.split()[1], second.split()[1]) == ("Hz", "kHz")
+    assert float(first.split()[0]) == pytest.approx(203.9, abs=0.2)
+    assert float(second.split()[0]) == pytest.approx(1.673, abs=0.004)
+
+
+async def test_a_gain_margin_outside_the_range_drawn_is_named_and_the_others_drawn(
+    state_no_sim: SessionState, work_dir: Path
+):
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": LOOPS["two_dips_1e5"].h})
+    data = await _plot(
+        state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK], t_start="1k"
+    )
+    assert data["marks_not_drawn"] == [
+        {"key": "pm", "mark": "gain_margins", "reason": "outside_window"}
+    ]
+    bars = [m for m in _blob(data)["panels"][0]["marks"] if m["type"] == "bar"]
+    assert [m["x"] for m in bars] == pytest.approx([1673], rel=2e-3)
+
+
+def _wavering(crossings: int, start_db: float, step_db: float) -> np.ndarray:
+    """A loop gain that crosses -180 degrees on half decades from 10^0.25 Hz:
+    ``start_db`` at the first crossing and ``step_db`` more at each next."""
+    at = (np.log10(_F) - 0.25) * 2
+    phase = -180.0 + 20.0 * np.sin(np.pi * np.clip(at, -0.5, crossings - 0.5))
+    return 10 ** ((start_db + step_db * at) / 20) * np.exp(1j * np.deg2rad(phase))
+
+
+async def test_the_smallest_gain_margins_are_drawn_and_the_others_counted(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Thirteen crossings, with margins of -8 to -20 dB, so the first is the largest."""
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": _wavering(13, 8.0, 1.0)})
+    data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK])
+    listed = [m["margin_db"] for m in data["marks"][0]["value"]["gain_margins"]]
+    assert listed == pytest.approx([float(m) for m in range(-8, -21, -1)], abs=0.02)
+    spec = _blob(data)
+    magnitude, phase = spec["panels"]
+    bars = [m["y1"] for m in magnitude["marks"] if m["type"] == "bar"]
+    assert bars == pytest.approx([float(gain) for gain in range(9, 21)], abs=0.02)
+    assert len([m for m in phase["marks"] if m.get("field") == "gain_margins"]) == 12
+    over = [r for r in data["marks_not_drawn"] if r["mark"] == "gain_margins"]
+    assert over == [
+        {
+            "key": "pm",
+            "mark": "gain_margins",
+            "reason": "over_mark_limit",
+            "detail": "1 of 13 gain margins are not drawn.",
+        }
+    ]
+    (said,) = [o for o in data["observations"] if o["code"] == "gain_margins_not_drawn"]
+    assert said["detail"].startswith("1 gain margin(s) are not drawn")
+
+
+async def test_the_limit_counts_only_the_gain_margins_in_the_range_drawn(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The smallest of the thirteen lies below the range, so the other twelve
+    are all drawn."""
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": _wavering(13, 20.0, -1.0)})
+    data = await _plot(
+        state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK], t_start="3"
+    )
+    bars = [m["y1"] for m in _blob(data)["panels"][0]["marks"] if m["type"] == "bar"]
+    assert bars == pytest.approx([float(gain) for gain in range(19, 7, -1)], abs=0.02)
+    reasons = {r["reason"] for r in data["marks_not_drawn"] if r["mark"] == "gain_margins"}
+    assert reasons == {"outside_window"}
+
+
+async def test_the_table_lists_the_six_smallest_gain_margins_inside_the_picture(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Seven crossings whose gain rises, so the first margin is the largest."""
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": _wavering(7, 5.0, 1.0), "V(out)": LOOPS["both_positive"].h})
+    signals = ["V(loop)", "V(out)"]
+    data = await _plot(state_no_sim, path=str(raw), signals=signals, marks=[_MARK])
+    spec = _blob(data)
+    row, _ = spec["legend"]["rows"]
+    assert row["cells"][2] == (
+        "−6.0 dB, −7.0 dB, −8.0 dB, −9.0 dB, −10.0 dB, −11.0 dB, +1 more"
+    )
+    assert row["cells"][3] == (
+        "5.623 Hz, 17.78 Hz, 56.23 Hz, 177.8 Hz, 562.3 Hz, 1.778 kHz, +1 more"
+    )
+    # The curve carries all seven.
+    assert len([m for m in spec["panels"][0]["marks"] if m["type"] == "bar"]) == 7
+
+    root = _svg(spec)
+    texts = [t for t in _of_class(root, "text", "legend-cell") if "".join(t.itertext())]
+    drawn = " ".join("".join(t.itertext()) for t in texts)
+    assert all(part in drawn for part in row["cells"][2].split(", "))
+    assert len(texts) > len(row["cells"]), "the premise: a cell wraps"
+    width, height = (float(root.get(side, "nan").removesuffix("px")) for side in ("width", "height"))
+    for text in texts:
+        left, top, right, bottom = _box(text)
+        assert left >= 0 and right <= width and top >= 0 and bottom <= height
+    _assert_no_overlap(root)
+    # The next row starts below the last line of the wrapped cells.
+    following = _of_class(root, "text", "legend-label")[1]
+    assert float(following.get("y", "nan")) > max(float(t.get("y", "nan")) for t in texts)
+
+
+async def test_a_table_wider_than_the_picture_is_drawn_in_tables_below_each_other(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Three recipes over two signals: twelve value columns."""
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": _wavering(13, 8.0, 1.0), "V(out)": LOOPS["both_positive"].h})
+    signals = ["V(loop)", "V(out)"]
+    marks = [_MARK, {**_MARK, "key": "again"}, {**_MARK, "key": "out", "signal": "V(out)"}]
+    data = await _plot(state_no_sim, path=str(raw), signals=signals, marks=marks)
+    # Two recipes read the one curve that is over the limit.
+    (said,) = [o for o in data["observations"] if o["code"] == "gain_margins_not_drawn"]
+    assert said["detail"].startswith("1 gain margin(s) are not drawn")
+
+    spec = _blob(data)
+    root = _svg(spec)
+    width, height = (float(root.get(side, "nan")) for side in ("width", "height"))
+    heads = _of_class(root, "text", "legend-head")
+    assert ["".join(t.itertext()) for t in heads] == spec["legend"]["columns"]
+    assert len({t.get("y") for t in heads}) == 3
+    for text in [*heads, *_of_class(root, "text", "legend-cell")]:
+        _, _, right, bottom = _box(text)
+        assert right <= width and bottom <= height, "".join(text.itertext())
+    _assert_no_overlap(root)
+    # Every value is drawn, and a signal has no row in a table without its values.
+    labels = ["".join(t.itertext()) for t in _of_class(root, "text", "legend-label")]
+    assert labels == ["V(loop)", "V(out)", "V(loop)", "V(out)"]
+
+
+async def test_a_gain_margin_outside_the_range_adds_no_reference_line(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The phase passes +180 degrees below the range drawn, enters it at +20
+    and is at -100 where the gain crosses 0 dB: only the -180 line is used."""
+    phase = np.interp(np.log10(_F), [0, 0.5, 1.5, 3], [170, 190, 20, -100])
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": 1e4 / _F * np.exp(1j * np.deg2rad(phase))})
+    data = await _plot(
+        state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK], t_start="31.7"
+    )
+    (row,) = [r for r in data["marks_not_drawn"] if r["mark"] == "gain_margins"]
+    assert row["reason"] == "outside_window"
+    marks = _blob(data)["panels"][1]["marks"]
+    assert [m["y"] for m in marks if m["type"] == "ref"] == [-180.0]
 
 
 # ---------------------------------------------------------------------------
@@ -803,7 +1007,7 @@ async def test_a_simulated_loop_has_one_answer_on_every_route(
         if dot.get("data-panel-kind") == "magnitude"
     ]
     assert [float(dot.get("data-x", "nan")) for dot in dots] == pytest.approx(
-        [margin[0] for margin in loop.phase_margins], rel=2e-3
+        [margin[0] for margin in (*loop.phase_margins, *loop.gain_margins)], rel=2e-3
     )
 
 

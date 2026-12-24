@@ -567,8 +567,12 @@ class TestStabilityMarks:
         spec = _blob(data)
         root = _svg(spec)
         frequencies = sorted(
-            pm["frequency_hz"] for row in expected for pm in row["value"]["phase_margins"]
+            margin["frequency_hz"]
+            for row in expected
+            for field in ("phase_margins", "gain_margins")
+            for margin in row["value"][field]
         )
+        assert len(frequencies) == 10
         for panel in ("magnitude", "phase"):
             dots = [
                 e
@@ -579,19 +583,28 @@ class TestStabilityMarks:
                 frequencies
             )
         legend = spec["legend"]
-        assert legend["columns"] == ["Phase margin", "Crossover"]
+        assert legend["columns"] == [
+            "Phase margin",
+            "Crossover",
+            "Gain margin",
+            "Phase crossing",
+        ]
         by_label = {row["label"]: row["cells"] for row in legend["rows"]}
         for load in _LOADS:
             case = next(c for c in expected if c["assignments"]["iload"] == load)
-            margin, crossover = by_label[f"iload {load}"]
+            margin, crossover, gain_margin, crossing = by_label[f"iload {load}"]
             assert float(margin.rstrip("°")) == pytest.approx(
                 case["value"]["phase_margin_worst_deg"], abs=0.05
             )
-            number, unit = crossover.split(" ")
-            scale = {"Hz": 1.0, "kHz": 1e3, "MHz": 1e6}[unit]
-            assert float(number) * scale == pytest.approx(
-                case["value"]["phase_margins"][0]["frequency_hz"], rel=5e-4
+            assert float(gain_margin.removesuffix(" dB").replace("−", "-")) == pytest.approx(
+                case["value"]["gain_margin_worst_db"], abs=0.05
             )
+            for text, field in ((crossover, "phase_margins"), (crossing, "gain_margins")):
+                number, unit = text.split(" ")
+                scale = {"Hz": 1.0, "kHz": 1e3, "MHz": 1e6}[unit]
+                assert float(number) * scale == pytest.approx(
+                    case["value"][field][0]["frequency_hz"], rel=5e-4
+                )
         # A mark draws a value the recipe returned, and only such a value.
         rows = {(r["case_id"]): r for r in data["marks"]}
         for panel in spec["panels"]:
@@ -631,6 +644,12 @@ class TestStabilityMarks:
         spec = _blob(data)
         root = _svg(spec)
         bars = _of_class(root, "line", "mark-bar")
+        # The gain margins' bars start on the 0 dB line, in the magnitude panel.
+        gains = [b for b in bars if float(b.get("data-y0", "nan")) == 0.0]
+        assert [float(b.get("data-y1", "nan")) for b in gains] == pytest.approx(
+            [-gm["margin_db"] for gm in row["value"]["gain_margins"]]
+        )
+        bars = [b for b in bars if b not in gains]
         assert len(bars) == 3
         # A bar ends on the phase curve, which the delay takes past -360 degrees
         # by the last crossing: a turn below that margin's own -180.
@@ -654,7 +673,7 @@ class TestStabilityMarks:
         root = _svg(spec)
         assert not _of_class(root, "circle", "mark-dot")
         assert not _of_class(root, "line", "mark-bar")
-        assert spec["legend"]["rows"][0]["cells"] == [cs.NO_VALUE, cs.NO_VALUE]
+        assert spec["legend"]["rows"][0]["cells"] == [cs.NO_VALUE] * 4
         monkeypatch.setattr("ltspice_mcp.server.get_client_capabilities", _ui_caps)
         widget = _widget_spec(
             await _plot_result(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_PM_MARK])
@@ -679,6 +698,23 @@ class TestStabilityMarks:
             for line in traces:
                 assert not _crosses(box, line), "".join(label.itertext())
         _assert_no_overlap(root)
+
+    async def test_each_series_draws_its_gain_margin_in_its_own_colour(
+        self, state_no_sim: SessionState, work_dir: Path
+    ):
+        job = await _five_loads(state_no_sim, work_dir)
+        data = await _plot(
+            state_no_sim, job_id=job, runs="all", signals=["V(loop)"], marks=[_PM_MARK]
+        )
+        spec = _blob(data)
+        margins = {r["case_id"]: r["value"]["gain_margins"][0]["margin_db"] for r in data["marks"]}
+        assert len(set(margins.values())) == 5
+        magnitude = spec["panels"][0]
+        bars = [m for m in magnitude["marks"] if m["type"] == "bar"]
+        assert {m["case_id"]: m["y1"] for m in bars} == {c: -gm for c, gm in margins.items()}
+        roles = {s["index"]: s["role"] for s in magnitude["series"]}
+        assert len({m["series"] for m in bars}) == 5
+        assert all(m["role"] == roles[m["series"]] for m in bars)
 
 
 class TestStepMarks:
@@ -1063,7 +1099,7 @@ class TestMarksBelongToTheirSignal:
             state_no_sim, path=str(raw), signals=["V(loop)", "V(out)"], marks=[_PM_MARK]
         )
         cells = {row["label"]: row["cells"] for row in _blob(data)["legend"]["rows"]}
-        assert cells["V(out)"] == ["", ""]
+        assert cells["V(out)"] == ["", "", "", ""]
         (row,) = data["marks"]
         margin = row["value"]["phase_margin_worst_deg"]
         assert cells["V(loop)"][0] == cs.signed(f"{margin:.1f}") + "°"
@@ -1107,9 +1143,11 @@ class TestMarksInTheWindowDrawn:
         assert not _of_class(root, "circle", "mark-dot")
         assert not _of_class(root, "line", "mark-bar")
         rows = data["marks_not_drawn"]
-        assert len(rows) == 5
-        assert {(r["key"], r["mark"], r["reason"]) for r in rows} == {
-            ("pm", "crossover", "outside_window")
+        assert len(rows) == 10
+        assert {(r["case_id"], r["key"], r["mark"], r["reason"]) for r in rows} == {
+            (f"case-{index:04d}", "pm", element, "outside_window")
+            for index in range(5)
+            for element in ("crossover", "gain_margins")
         }
 
     async def test_a_step_mark_reads_the_window_drawn(

@@ -1014,6 +1014,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "first_step_read": _pointer("first_step_read_route"),
     "fra_margin_differs": _ends(_DESCRIPTION),
     "fra_margin_not_checked": _ends(_COVERAGE),
+    "gain_margins_not_drawn": _own("narrow the frequency range drawn"),
     "group_by_unknown": _own("group by a field the sources hold"),
     "hierarchy_write_conflict": _own("write the ancestor or the descendant, not both"),
     "idempotency_conflict": _own("use a new request_id, or send the first request again"),

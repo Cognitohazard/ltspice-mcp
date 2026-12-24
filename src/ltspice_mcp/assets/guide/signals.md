@@ -160,7 +160,11 @@ of those margins:
 None of them says that the closed loop is or is not stable, which margins
 alone do not decide. A loop that is conditionally stable by design has a
 negative worst gain margin, and `gain_margins` lists each margin with its
-frequency and direction.
+frequency and direction. A `stability` entry in `marks` of `plot_waveform` draws
+each one as a bar between 0 dB and the gain at its crossing, above the line when
+the margin is negative. A criterion of your own over the listed margins, such as
+the smallest one above the crossover frequency for such a loop, is a few lines
+over `gain_margins` and `unity_gain_freq` with the Python API or `run_code`.
 
 ### LTspice's `.four` table
 
