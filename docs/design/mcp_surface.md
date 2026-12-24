@@ -194,9 +194,15 @@ cut, beside the plot when every label fits, else below it.
 fields), each on a signal the chart draws. The recipes run through the recipe
 dispatch `analyze_results` uses, and the chart marks only the values they
 return: for `stability`, a dot at each unity-gain crossover and a bar for its
-phase margin above −180°; for `transient_response`, the minimum or maximum, the
+phase margin from the −180° line, and a dot at each crossing of an odd multiple
+of 180° and a bar for its gain margin from the 0 dB line (above the line for a
+negative margin), each phase drawn on the turn of its curve. A curve carries at most 12
+gain margins, the smallest in the range drawn, and the table lists its 6
+smallest and counts the rest (`+3 more`); for `transient_response`, the minimum or maximum, the
 settling band, the event and settling times and the levels before and after.
-The legend becomes a table of those values, one row per point. The reply's
+The legend becomes a table of those values, one row per point. Where the
+table is wider than the static picture, its value cells wrap and its columns
+go in tables one below another. The reply's
 `marks` holds each recipe's row at each point drawn, in the `analyze_results`
 value shape. What that tool says once beside a recipe's rows, the reply says
 once in its `observations`, by the same rule: each warning
@@ -206,7 +212,9 @@ evidence naming the mark and its rows), which each such row names in
 `observation_codes`. `marks_not_drawn` names each element a recipe returned no
 value for, with the recipe's reason (`no_unity_crossing`,
 `not_in_band_at_end`, `recipe_failed` with the failure, and so on), or whose
-value lies outside the x range drawn (`outside_window`); a legend cell with no
+value lies outside the x range drawn (`outside_window`; a gain margin there is
+named `gain_margins`), or gain margins past the 12 drawn (`over_mark_limit`,
+which the observation `gain_margins_not_drawn` counts); a legend cell with no
 value shows `—`. A `transient_response` mark with no `window` of its own reads
 the window drawn (`t_start`, `t_end`), and each recipe's columns are filled on
 the rows of its own signal, in that signal's unit. With a `stability` mark, AC corner markers

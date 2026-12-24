@@ -527,6 +527,7 @@ FROZEN_ERROR_CODES = (
     "first_step_read",
     "fra_margin_differs",
     "fra_margin_not_checked",
+    "gain_margins_not_drawn",
     "group_by_unknown",
     "hierarchy_write_conflict",
     "idempotency_conflict",
