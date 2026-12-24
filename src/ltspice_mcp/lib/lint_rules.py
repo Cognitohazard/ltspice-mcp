@@ -1257,8 +1257,14 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         # reference nested inside it.
         visited.add((staged_path, None, False))
         walk(cards, staged_path, 1, None, live=False)
+    # A file walked once in the run's mode and once as one ngspice may read in
+    # another gives the same card twice.
+    once = {
+        (item.path, item.card.line_start, item.read.rule_id): item
+        for item in reversed(unread_libraries)
+    }
     return _ReachedModels(
-        declared, complete, complete and staged_only, unread, unread_libraries
+        declared, complete, complete and staged_only, unread, list(reversed(once.values()))
     )
 
 

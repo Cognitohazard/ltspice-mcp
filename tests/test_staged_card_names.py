@@ -1382,6 +1382,10 @@ async def test_a_library_card_in_an_incpslt_file_does_not_stop_the_run_in_hsa(wo
     assert blocked(".incpslt m.inc\n") == []
     assert blocked(".include m.inc\n") == ["lib-without-section-ngspice"]
     assert blocked(".incpslt m.inc\n.include m.inc\n") == ["lib-without-section-ngspice"]
+    # A card refused in either mode is one finding, however often it is met.
+    _write(project / "sec.lib", _section("i", BESIDE_THE_CARD))
+    _write(project / "k.inc", "* k\n.include sec.lib\n")
+    assert blocked(".incpslt k.inc\n.include k.inc\n") == ["lib-without-section-ngspice"]
 
 
 @pytest.mark.parametrize("head", [".include", ".incl", ".incpslt", ".INCPSLT2"])
