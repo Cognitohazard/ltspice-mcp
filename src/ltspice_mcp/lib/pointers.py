@@ -43,6 +43,7 @@ from ltspice_mcp.lib.continuation import (
     cancel_call,
     inspect_call,
     mcp_call,
+    python_call,
 )
 from ltspice_mcp.lib.log_pairing import LogPairing
 from ltspice_mcp.lib.sheet import SYMBOLS_CALL
@@ -517,11 +518,13 @@ def _blocks_left_out(
 ) -> str:
     """The way on from rows that name blocks they left out. ``first`` where
     the call reads one recipe of one source, the whole being too long."""
-    named = " of the first row that has them, and of the others the same way" if first else ""
-    return (
-        f"blocks_left_out names what a row does not show; this returns the blocks{named}: "
-        f"{mcp_call('analyze_results', arguments)}, or api.analyze_results in Python."
-    )
+    named = " of the first such row (read the others the same way)" if first else ""
+    call = mcp_call("analyze_results", arguments)
+    # A true is spelled True in Python: only then is the call written twice.
+    in_python = python_call("analyze_results", arguments)
+    if in_python.endswith(f".{call}"):
+        return f"The blocks_left_out{named}: {call}, or api.analyze_results in Python."
+    return f"The blocks_left_out{named}: {call} (Python: {in_python})."
 
 
 #: The route to the measurements recipe once this session was sent it in full.

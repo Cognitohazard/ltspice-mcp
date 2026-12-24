@@ -77,6 +77,10 @@ _NOT_REPLY_LISTS: dict[str, str] = {
 #: Functions that slice or bound by a cap without the shared note, and why
 #: that is right for them.
 _ALLOWED: dict[str, str] = {
+    "tools/analyze.py:_say_left_out": (
+        "narrows the call a hint writes, a string and not a list, to its first row, and "
+        "the hint says the others are read the same way"
+    ),
     "lib/stored_values.py:_file_entry": (
         "a file's examples of the values another build reads otherwise: its count is "
         "the true number, the summary's rule names every one, and its listed_by, where "

@@ -1004,7 +1004,6 @@ async def _follow_sweep_values_log(
     assert "solve_failure" in {item["code"] for item in reply["observations"]}, reply
 
 
-#: The follow case of each pointer that writes a call.
 async def _follow_blocks_left_out(
     state: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1021,6 +1020,7 @@ async def _follow_blocks_left_out(
     assert row["value"]["fourier"][0]["signal"] == "V(a)"
 
 
+#: The follow case of each pointer that writes a call.
 _FOLLOWED: dict[str, Callable[[SessionState, Path, pytest.MonkeyPatch], Awaitable[None]]] = {
     "measurements_route": _follow_measurements_route,
     "measurements_cards_route": _follow_measurements_cards_route,

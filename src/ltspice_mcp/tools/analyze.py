@@ -903,9 +903,9 @@ def _scalar_leaves(value: dict[str, Any]) -> dict[str, Any]:
     """``value`` flattened to its scalar leaves, the default lean value.
 
     The promoted headlines and the simple facts stay; the nested curve/list
-    detail is reachable by name, since include.fields=["value"] returns the
-    full block. If flattening would empty the value, the full dict stays: lean
-    never trades data for absence.
+    detail is reachable by name (:func:`_lean_row` names what is left out). If
+    flattening would empty the value, the full dict stays: lean never trades
+    data for absence.
 
     An ``artifact`` handle survives the flattening. It is a dict, so the
     scalar-leaves rule dropped it — and it is the only thing a caller cannot
@@ -3062,9 +3062,10 @@ def _angles_read(recipe: Recipe, name: str, records: Sequence[Record]) -> dict[s
 
 
 def _reduced_magnitudes(recipe: Recipe, tallies: dict[str, _FieldTally]) -> list[str]:
-    """One warning naming the measurements whose reductions are over the
-    magnitudes of complex results: a mean carries no angle to say so."""
-    if not getattr(recipe, "reduce", []):
+    """One warning naming the measurements whose means, percentiles or
+    deviations are over the magnitudes of complex results: those carry no
+    angle to say so, as a min or a max does."""
+    if not set(getattr(recipe, "reduce", [])) - {"min", "max"}:
         return []
     names = [
         name
@@ -4277,7 +4278,7 @@ def _assemble(a: AnalysisEvaluation) -> dict[str, Any]:
 
 #: The longest call the hint writes for every block a reply left out, in
 #: characters; past it, the call reads the first row's recipe and source.
-_LEFT_OUT_CALL_CHARS: Final = 1200
+_LEFT_OUT_CALL_CHARS: Final = 600
 
 
 def _say_left_out(answer: dict[str, Any], request: Mapping[str, Any]) -> None:
@@ -4304,10 +4305,13 @@ def _say_left_out(answer: dict[str, Any], request: Mapping[str, Any]) -> None:
             if source is None or row["source"] == source
             for name in row.get(LEFT_OUT_KEY, ())
         )
-        several = any(len(left_out[key]) > 1 for key in keys)
-        include: dict[str, Any] = {
-            "fields": [*(_WHICH_ROW if several else ()), *blocks],
-        }
+        # The fields that differ from row to row of a recipe tell them apart.
+        which = [
+            field
+            for field in _WHICH_ROW
+            if any(len({row.get(field) for row in left_out[key]}) > 1 for key in keys)
+        ]
+        include: dict[str, Any] = {"fields": [*which, *blocks]}
         if (page := (request.get("include") or {}).get("per_run")) is not None:
             include["per_run"] = {"limit": page["limit"]}
         arguments: dict[str, Any] = {

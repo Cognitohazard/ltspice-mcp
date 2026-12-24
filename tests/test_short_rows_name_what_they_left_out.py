@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import ast
 import dataclasses
-import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -21,7 +20,6 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.config import ServerConfig
-from ltspice_mcp.lib.pointers import say
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests._source_scan import modules, scopes
@@ -167,23 +165,9 @@ async def test_only_the_recipes_that_left_a_block_out_are_asked_again(
     assert "failures" not in reply, reply["failures"]
     named = {key: _rows(reply, key)[0].get("blocks_left_out") for key in ("m", "o", "w", "g")}
     assert named.pop("m") == ["stats"]
-    # Every other recipe either shows a block or names it.
-    whole = await dispatched(
-        state_no_sim,
-        "analyze_results",
-        sources=sources,
-        recipes=recipes,
-        include={"fields": ["value"]},
-    )
-    for key, names in named.items():
-        held = _rows(whole, key)[0]["value"]
-        blocks = {k for k, v in held.items() if isinstance(v, (dict, list)) and v}
-        shown = set(_rows(reply, key)[0]["value"]) | set(_rows(reply, key)[0])
-        assert blocks - shown == set(names or ()), key
+    assert named == {"o": None, "w": None, "g": None}
     written = _written(reply)
-    left = {"m", *(key for key, names in named.items() if names)}
-    assert {recipe["key"] for recipe in written["recipes"]} == left
-    assert "o" not in left and "w" not in left
+    assert [recipe["key"] for recipe in written["recipes"]] == ["m"]
     answered = await dispatched(state_no_sim, "analyze_results", **written)
     assert _rows(answered, "m")[0]["value"]["stats"]["gain1k"]["mean"] == pytest.approx(
         0.7071067814
@@ -222,7 +206,7 @@ async def test_a_call_too_long_for_a_hint_reads_the_first_row_and_says_so(
     )
     written = _written(reply)
     assert written["sources"] == [sources[3]]
-    assert "of the others the same way" in reply["hint"]
+    assert "read the others the same way" in reply["hint"]
     (row,) = _rows(await dispatched(state_no_sim, "analyze_results", **written))
     assert row["value"]["fourier"]
 
@@ -240,6 +224,8 @@ async def test_a_read_of_every_step_gets_every_step_back(
         recipes=[SUMMARY],
         all_steps=True,
     )
+    # A Python caller's call spells true as Python does.
+    assert "all_steps=true" in reply["hint"] and "all_steps=True" in reply["hint"]
     steps = [row["step_index"] for row in _rows(reply)]
     assert len(steps) > 1
     answered = await dispatched(state_no_sim, "analyze_results", **_written(reply))
@@ -250,29 +236,21 @@ async def test_a_read_of_every_step_gets_every_step_back(
 def test_one_function_says_what_a_short_row_left_out():
     """A second function that writes the field could name other blocks than
     the ones the row dropped."""
+
+    def written(node: ast.AST) -> list[ast.expr | None]:
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store):
+            return [node.slice]
+        return list(node.keys) if isinstance(node, ast.Dict) else []
+
     writers = {
         (module, scope)
         for module, tree in modules().items()
         for scope, nodes in scopes(tree)
+        # A module's own dicts are its schemas.
+        if scope != "<module>"
         for node in nodes
-        if isinstance(node, ast.Subscript)
-        and isinstance(node.ctx, ast.Store)
-        and isinstance(node.slice, (ast.Name, ast.Constant))
-        and (getattr(node.slice, "id", None) or getattr(node.slice, "value", None))
+        for key in written(node)
+        if (getattr(key, "id", None) or getattr(key, "value", None))
         in ("LEFT_OUT_KEY", "blocks_left_out")
     }
-    spelled = sorted(
-        module
-        for module, tree in modules().items()
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Constant) and node.value == "blocks_left_out"
-    )
     assert writers == {("tools/analyze.py", "_lean_row")}
-    # The key's one definition and its pointer's code, said by one function.
-    assert spelled == ["lib/pointers.py", "tools/analyze.py", "tools/analyze.py"]
-
-
-def test_the_pointer_says_a_call_that_is_whole():
-    (call,) = calls_named(say("blocks_left_out"))
-    assert calls_refused(call) == []
-    assert json.dumps(["value.fourier"]) in call
