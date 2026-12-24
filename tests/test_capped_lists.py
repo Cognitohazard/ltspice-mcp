@@ -109,6 +109,10 @@ _ALLOWED: dict[str, str] = {
         "names a long runs argument by how many runs it names, for the caller to pass "
         "the same runs again; it cuts no list of a reply"
     ),
+    "tools/analysis.py:plot_spec": (
+        "counts the gain margins of a curve the chart draws no mark for; the reply's "
+        "marks list every margin, and its observation gives the count and says so"
+    ),
     "tools/analysis.py:_unmatched_rows": (
         "names the first few runs a selection names that the job does not hold, beside "
         "their count in the same row; the caller's own runs lists them all"
