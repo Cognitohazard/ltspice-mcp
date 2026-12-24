@@ -301,15 +301,47 @@ def _legend_layout(legend: Mapping[str, Any], width: float) -> tuple[bool, float
     return fits, column
 
 
+def _legend_blocks(legend: Mapping[str, Any], width: float) -> list[Mapping[str, Any]]:
+    """The legend as the tables drawn one below another: itself where the
+    heads of its value columns fit ``width``, else its columns in the fewest
+    equal runs whose heads do. A later table leaves out the rows it has no
+    value for."""
+    heads = list(legend.get("columns") or ())
+    room = width - 2 * _GUTTER - _key_width(legend) - 6 - _MIN_LABEL
+    widths = [cs.text_width(head, _SIZE["legend_head"]) + 24 for head in heads]
+    size = len(heads)
+    for tables in range(1, len(heads) + 1):
+        size = math.ceil(len(heads) / tables)
+        if all(sum(widths[k : k + size]) <= room for k in range(0, len(heads), size)):
+            break
+    if size == len(heads):
+        return [legend]
+    blocks: list[Mapping[str, Any]] = []
+    for k in range(0, len(heads), size):
+        rows = [
+            {**row, "cells": row["cells"][k : k + size]} if row.get("cells") else row
+            for row in legend.get("rows") or ()
+        ]
+        if k:
+            rows = [row for row in rows if "heading" in row or any(row.get("cells") or ())]
+        blocks.append({**legend, "columns": heads[k : k + size], "rows": rows})
+    return blocks
+
+
 def _legend_height(legend: Mapping[str, Any], width: float) -> float:
+    """The height of the legend: its tables', the sources keyed once."""
+    blocks = _legend_blocks(legend, width)
+    height = sum(_table_height(block, width) for block in blocks)
+    return height + (_LEGEND_ROW if height and legend.get("sources") else 0)
+
+
+def _table_height(legend: Mapping[str, Any], width: float) -> float:
     rows = list(legend.get("rows") or ())
     if not rows:
         return 0.0
     label_width, columns = _label_width(legend, width)
     lines = sum(_row_lines(r, label_width, columns) for r in rows)
-    head = (_LEGEND_ROW if legend.get("columns") else 0) + (
-        _LEGEND_ROW if legend.get("sources") else 0
-    )
+    head = _LEGEND_ROW if legend.get("columns") else 0
     return head + lines * _LEGEND_ROW
 
 
@@ -422,6 +454,17 @@ def _sources_header(canvas: _Canvas, legend: Mapping[str, Any], x: float, y: flo
 def _draw_legend(
     canvas: _Canvas, legend: Mapping[str, Any], x: float, top: float, width: float
 ) -> None:
+    if legend.get("sources"):
+        _sources_header(canvas, legend, x, top + 14)
+        top += _LEGEND_ROW
+    for block in _legend_blocks(legend, width):
+        _draw_table(canvas, block, x, top, width)
+        top += _table_height(block, width)
+
+
+def _draw_table(
+    canvas: _Canvas, legend: Mapping[str, Any], x: float, top: float, width: float
+) -> None:
     tokens = canvas.tokens
     rows = list(legend.get("rows") or ())
     label_width, columns = _label_width(legend, width)
@@ -429,9 +472,6 @@ def _draw_legend(
     two = bool(legend.get("sources"))
     key_width = _key_width(legend)
     y = top + 14
-    if two:
-        _sources_header(canvas, legend, x, y)
-        y += _LEGEND_ROW
     if heads:
         cx = x + key_width + 6 + label_width
         for head, w in zip(heads, columns, strict=True):

@@ -200,7 +200,9 @@ negative margin), each phase drawn on the turn of its curve. A curve carries at 
 gain margins, the smallest in the range drawn, and the table lists its 6
 smallest and counts the rest (`+3 more`); for `transient_response`, the minimum or maximum, the
 settling band, the event and settling times and the levels before and after.
-The legend becomes a table of those values, one row per point. The reply's
+The legend becomes a table of those values, one row per point. Where the
+table is wider than the static picture, its value cells wrap and its columns
+go in tables one below another. The reply's
 `marks` holds each recipe's row at each point drawn, in the `analyze_results`
 value shape. What that tool says once beside a recipe's rows, the reply says
 once in its `observations`, by the same rule: each warning

@@ -1384,7 +1384,7 @@ def plot_spec(plot: PlotData, max_points: int, look: look_words.Look) -> tuple[d
         ],
         # Each reading with more gain margins in that range than are drawn.
         "gain_margins_over_limit": [
-            {"point": rd.point, "key": rd.key, "found": found}
+            {"point": rd.point, "signal": rd.signal, "key": rd.key, "found": found}
             for rd in look.readings
             if rd.metric == "stability"
             and (found := look_words.gain_margins_in(rd.value, x_lo, x_hi))
@@ -4605,8 +4605,13 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
         for row in facts["gain_margins_over_limit"]
     ]
     if over_limit:
-        left_out = sum(row["found"] - most for row in facts["gain_margins_over_limit"])
-        curves = f" on {len(over_limit)} curves" if len(over_limit) > 1 else ""
+        # Two recipes on one curve find the same margins.
+        of_curve = {
+            (row["signal"], row["point"]): row["found"] - most
+            for row in facts["gain_margins_over_limit"]
+        }
+        left_out = sum(of_curve.values())
+        curves = f" on {len(of_curve)} curves" if len(of_curve) > 1 else ""
         observations.append(
             {
                 "code": "gain_margins_not_drawn",

@@ -713,8 +713,9 @@ async def test_the_table_lists_each_gain_margin_with_its_sign_and_frequency(
     (row,) = _blob(data)["legend"]["rows"]
     assert row["cells"][2] == "−38.7 dB, 8.9 dB"
     first, second = row["cells"][3].split(", ")
-    assert (first.split()[1], second.split()[1]) == ("kHz", "kHz")
-    assert float(first.split()[0]) == pytest.approx(0.2039, abs=0.001)
+    # Each in its own prefix, so a crossing decades below another keeps its digits.
+    assert (first.split()[1], second.split()[1]) == ("Hz", "kHz")
+    assert float(first.split()[0]) == pytest.approx(203.9, abs=0.2)
     assert float(second.split()[0]) == pytest.approx(1.673, abs=0.004)
 
 
@@ -797,8 +798,9 @@ async def test_the_table_lists_the_six_smallest_gain_margins_inside_the_picture(
     assert row["cells"][2] == (
         "−6.0 dB, −7.0 dB, −8.0 dB, −9.0 dB, −10.0 dB, −11.0 dB, +1 more"
     )
-    crossings = row["cells"][3].split(", ")
-    assert len(crossings) == 7 and crossings[-1] == "+1 more"
+    assert row["cells"][3] == (
+        "5.623 Hz, 17.78 Hz, 56.23 Hz, 177.8 Hz, 562.3 Hz, 1.778 kHz, +1 more"
+    )
     # The curve carries all seven.
     assert len([m for m in spec["panels"][0]["marks"] if m["type"] == "bar"]) == 7
 
@@ -815,6 +817,34 @@ async def test_the_table_lists_the_six_smallest_gain_margins_inside_the_picture(
     # The next row starts below the last line of the wrapped cells.
     following = _of_class(root, "text", "legend-label")[1]
     assert float(following.get("y", "nan")) > max(float(t.get("y", "nan")) for t in texts)
+
+
+async def test_a_table_wider_than_the_picture_is_drawn_in_tables_below_each_other(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """Three recipes over two signals: twelve value columns."""
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": _wavering(13, 8.0, 1.0), "V(out)": LOOPS["both_positive"].h})
+    signals = ["V(loop)", "V(out)"]
+    marks = [_MARK, {**_MARK, "key": "again"}, {**_MARK, "key": "out", "signal": "V(out)"}]
+    data = await _plot(state_no_sim, path=str(raw), signals=signals, marks=marks)
+    # Two recipes read the one curve that is over the limit.
+    (said,) = [o for o in data["observations"] if o["code"] == "gain_margins_not_drawn"]
+    assert said["detail"].startswith("1 gain margin(s) are not drawn")
+
+    spec = _blob(data)
+    root = _svg(spec)
+    width, height = (float(root.get(side, "nan")) for side in ("width", "height"))
+    heads = _of_class(root, "text", "legend-head")
+    assert ["".join(t.itertext()) for t in heads] == spec["legend"]["columns"]
+    assert len({t.get("y") for t in heads}) == 3
+    for text in [*heads, *_of_class(root, "text", "legend-cell")]:
+        _, _, right, bottom = _box(text)
+        assert right <= width and bottom <= height, "".join(text.itertext())
+    _assert_no_overlap(root)
+    # Every value is drawn, and a signal has no row in a table without its values.
+    labels = ["".join(t.itertext()) for t in _of_class(root, "text", "legend-label")]
+    assert labels == ["V(loop)", "V(out)", "V(loop)", "V(out)"]
 
 
 async def test_a_gain_margin_outside_the_range_adds_no_reference_line(

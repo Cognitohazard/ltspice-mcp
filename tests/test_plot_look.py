@@ -602,11 +602,8 @@ class TestStabilityMarks:
             for text, field in ((crossover, "phase_margins"), (crossing, "gain_margins")):
                 number, unit = text.split(" ")
                 scale = {"Hz": 1.0, "kHz": 1e3, "MHz": 1e6}[unit]
-                # A column's numbers share a prefix and decimals: half its last digit.
-                half = 0.5 * 10.0 ** -len(number.partition(".")[2]) * scale
-                assert half <= 500.0
                 assert float(number) * scale == pytest.approx(
-                    case["value"][field][0]["frequency_hz"], rel=1e-9, abs=half
+                    case["value"][field][0]["frequency_hz"], rel=5e-4
                 )
         # A mark draws a value the recipe returned, and only such a value.
         rows = {(r["case_id"]): r for r in data["marks"]}

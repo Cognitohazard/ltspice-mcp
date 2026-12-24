@@ -439,7 +439,13 @@ def _key_cells(
                 [f"+{len(every) - len(margins)} more"] if len(every) > len(margins) else []
                 for every, margins in zip(found, listed, strict=True)
             ]
-            hz = cs.column_format([f for margins in listed for f, _ in margins], "Hz")
+            # The phase crossings of one loop span decades, and a prefix they
+            # shared would print the lowest as zero.
+            hz = (
+                cs.column_format([f for margins in listed for f, _ in margins], "Hz")
+                if most is None
+                else _hertz
+            )
             columns.append(
                 [
                     ", ".join([*(cs.signed(f"{m:.1f}") + unit_text for _, m in margins), *rest])
@@ -515,6 +521,10 @@ def _margins(value: Mapping[str, Any] | None, name: str, margin: str) -> list[tu
 #: hundreds of times, and their marks would hide the curve.
 MAX_GAIN_MARGINS_DRAWN = 12
 MAX_GAIN_MARGINS_LISTED = 6
+
+
+def _hertz(f: float) -> str:
+    return cs.format_value(f, "Hz", 4)
 
 
 def _smallest(margins: Sequence[tuple[float, float]], most: int) -> list[tuple[float, float]]:
