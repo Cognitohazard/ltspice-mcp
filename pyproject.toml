@@ -324,7 +324,16 @@ start_string = "<!-- towncrier release notes start -->\n"
 # order; its directory is the <type> in a fragment's name. A type with
 # showcontent = false renders nothing (the template skips it): `internal` is
 # the fragment for a change with nothing to tell users, which still satisfies
-# `towncrier check` on a pull request.
+# `towncrier check` on a pull request. A type with check = false does not
+# satisfy it: `highlight` says in short what another fragment says in full, so
+# a pull request that adds one adds that other fragment too, unless it is
+# already there; then an `internal` one satisfies the check.
+[[tool.towncrier.type]]
+directory = "highlight"
+name = "Highlights"
+showcontent = true
+check = false
+
 [[tool.towncrier.type]]
 directory = "breaking"
 name = "Breaking"
