@@ -39,7 +39,13 @@ each, beside the world (``calls_of``).
 bridge that hangs. As it stops it writes that tool's name beside the world
 (``silence_of``), so a test can tell that every request before it was answered
 and the session is now waiting on the one that never will be. A replaced
-design is written back to the world. One tool is
+design is written back to the world.
+
+A world's ``lingers`` names a port of this machine, for the tests of what goes
+on while a bridge is still leaving: the program then does not exit when its
+input closes, as the real one was recorded taking about a second to, but
+connects there and exits once it has been sent a byte, which it sends back
+(``tests/_ltspice_window.LeavingBridges``). One tool is
 not the bridge's: ``where_am_i`` answers with the Windows desktop this program
 runs on, for the tests of where the server starts it.
 
@@ -49,6 +55,7 @@ runs on, for the tests of where the server starts it.
 from __future__ import annotations
 
 import json
+import socket
 import sys
 import threading
 from pathlib import Path
@@ -137,6 +144,10 @@ class Bridge:
 
     def _load(self) -> dict[str, Any]:
         return json.loads(self._world.read_text(encoding="utf-8"))
+
+    def lingers(self) -> int | None:
+        """The port to wait at before exiting, where the world names one."""
+        return self._load().get("lingers")
 
     def _windows(self) -> list[dict[str, Any]]:
         return self._load().get("windows", [])
@@ -313,9 +324,17 @@ class Bridge:
         raise _Refused(f"unknown tool {name}")
 
 
+def _linger(port: int) -> None:
+    with socket.create_connection(("127.0.0.1", port)) as gate:
+        if released := gate.recv(1):
+            gate.sendall(released)
+
+
 def main() -> int:
     world = Path(sys.argv[1])
     bridge = Bridge(world)
+    # Read now: once its input is closed, a test may be rewriting the world.
+    lingers = bridge.lingers()
     for line in sys.stdin.buffer:
         request = json.loads(line)
         with calls_of(world).open("ab") as calls:
@@ -343,6 +362,8 @@ def main() -> int:
                 reply["error"] = {"code": -32001, "message": NO_LTSPICE}
         sys.stdout.buffer.write(json.dumps(reply).encode("utf-8") + b"\n")
         sys.stdout.buffer.flush()
+    if lingers is not None:
+        _linger(lingers)
     return 0
 
 

@@ -47,6 +47,7 @@ from tests._ltspice_window import (
     PID,
     FakeFrame,
     FrameWhoseSheetChangesAsItAsks,
+    LeavingBridges,
     LeftOut,
     a_window,
     as_ltspice_reads,
@@ -149,7 +150,8 @@ class Window:
         silent = written(silence_of(self._world), str)
         await await_until(lambda: running.done() or silent(), what="the bridge to go silent")
         if not running.done():
-            [waiting] = [session for session in windows.sessions if not session._ended]
+            # One it has closed may still be leaving.
+            [waiting] = [each for each in windows.sessions if not each._stdin.closed]
             # What the session's watchdog does when its deadline passes.
             await asyncio.to_thread(waiting._expire)
         return await running
@@ -237,6 +239,63 @@ async def test_a_committed_edit_is_shown_in_the_window_that_has_the_sheet_open(
     assert "SYMATTR Value 2.2k" in window.text(asc_file)
     assert "now shows it" in data["hint"]
     assert window_notes(data) == []
+
+
+# LTspice's bridge takes about a second to exit once it is let go (recorded),
+# and an edit asks through two of them.
+
+
+async def test_an_edit_is_answered_while_its_bridges_are_still_leaving(
+    asc_state: SessionState, asc_file: Path, window: Window, leaving_bridges: LeavingBridges
+):
+    window.shows(asc_file, as_ltspice_reads(asc_file), lingers=leaving_bridges.port)
+
+    data = await edit(asc_state, asc_file)
+
+    assert data["commit_state"] == "committed"
+    assert data["open_in_ltspice"] == [{"pid": PID, "version": "26.1.1", "shown": True}]
+    # Each was still there, waiting to be let go.
+    assert leaving_bridges.let_go(2) == [True, True]
+
+
+async def test_the_next_edit_does_not_wait_for_the_bridges_of_the_one_before(
+    asc_state: SessionState, asc_file: Path, window: Window, leaving_bridges: LeavingBridges
+):
+    window.shows(asc_file, as_ltspice_reads(asc_file), lingers=leaving_bridges.port)
+
+    first = await edit(asc_state, asc_file)
+    second = await edit(
+        asc_state,
+        asc_file,
+        [{"op": "set_component_value", "reference": "R1", "value": "3.3k"}],
+    )
+
+    assert [data["commit_state"] for data in (first, second)] == ["committed", "committed"]
+    assert "SYMATTR Value 3.3k" in window.text(asc_file)
+    assert window.text(asc_file) == as_the_server_reads(asc_file)
+    assert leaving_bridges.let_go(4) == [True] * 4
+
+
+async def test_a_change_made_while_a_bridge_leaves_stops_the_next_edit(
+    asc_state: SessionState, asc_file: Path, window: Window, leaving_bridges: LeavingBridges
+):
+    window.shows(asc_file, as_ltspice_reads(asc_file), lingers=leaving_bridges.port)
+    await edit(asc_state, asc_file)
+    committed = file_bytes(asc_file)
+    window.someone_changes(
+        asc_file, window.text(asc_file).replace("SYMATTR Value 2.2k", "SYMATTR Value 9k")
+    )
+
+    data = await edit(
+        asc_state,
+        asc_file,
+        [{"op": "set_component_value", "reference": "R1", "value": "3.3k"}],
+    )
+
+    assert data["error"]["code"] == "open_window_differs"
+    assert file_bytes(asc_file) == committed
+    assert "SYMATTR Value 9k" in window.text(asc_file)
+    assert leaving_bridges.let_go(3) == [True] * 3
 
 
 async def test_an_edit_is_refused_while_the_window_holds_a_different_sheet(

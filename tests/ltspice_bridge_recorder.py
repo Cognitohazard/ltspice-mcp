@@ -82,7 +82,12 @@ from ltspice_mcp.lib.hidden_desktop import (
     window_class,
     window_text,
 )
-from ltspice_mcp.lib.ltspice_bridge import BridgeError, BridgeSession, bridge_command
+from ltspice_mcp.lib.ltspice_bridge import (
+    _LEAVES_S,
+    BridgeError,
+    BridgeSession,
+    bridge_command,
+)
 from ltspice_mcp.lib.ltspice_frame import (
     SAVE,
     VISIBLE_TRACES,
@@ -1390,10 +1395,10 @@ def _leave_facts(
         same_files &= set(files.glob("*")) == before
     _timed(f"exit of a bridge let go {when}", seconds)
     recording.fact(
-        f"let go {when}, a bridge exits by itself within the 2 s the server allows it, "
+        f"let go {when}, a bridge exits by itself within the {_LEAVES_S:g} s the server allows it, "
         "with these exit codes, and neither adds nor removes a file that tells a bridge "
         "where an LTspice is",
-        [max(seconds) < 2.0, sorted(codes), same_files],
+        [max(seconds) < _LEAVES_S, sorted(codes), same_files],
     )
 
 

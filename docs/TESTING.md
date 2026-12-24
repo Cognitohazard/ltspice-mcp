@@ -863,6 +863,21 @@ The recording also covers:
   `-b`, and whether the bridge lists one is not recorded, so they are counted
   as LTspice that can be a window.
 
+- **How a bridge exits** (`bridge-leaving`). The recorder closes a bridge's
+  input and measures how long it takes to exit: about 1 s with a window open.
+  While it exits, the recorder starts another bridge on the same window. The
+  second bridge reads the edit the first one made, and its own edit is taken.
+  A change that another bridge made in the window meanwhile, in place of a
+  person's, is read as well. The recorder also ends a bridge by force, and
+  ends the program that started one, and records that the window keeps its
+  sheet and the bridge is gone. It prints the times and does not record them.
+  So the server answers without waiting for the exit
+  (`ltspice_bridge.Leaving`), and waits for it when it shuts down. The fake
+  bridge exits at once unless the test's world gives it a port under
+  `lingers`; then it waits there until the test lets it go (the
+  `leaving_bridges` fixture), so a test can make the next call while a bridge
+  is still running.
+
 Two behaviours are not recorded. LTspice 26.1.1 stops responding permanently
 when it is given a document that contains a NUL character. The client refuses
 to send such text (`replace_design_text`), and the test checks that it is

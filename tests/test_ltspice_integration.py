@@ -856,6 +856,24 @@ class TestSheetOpenInAWindow:
         (still,) = await asyncio.to_thread(windows.holding, sheet, symbols)
         assert "SYMATTR Value 9k" in still.text
 
+    async def test_ten_edits_with_no_pause_are_each_shown(
+        self, ltspice_state: SessionState, open_sheet
+    ):
+        """The bridges of an edit are still leaving LTspice as the next one asks
+        through bridges of its own."""
+        sheet, pid = open_sheet
+
+        for value in range(1, 11):
+            data = await self._edit(ltspice_state, sheet, f"{value}k")
+            assert data["commit_state"] == "committed", data
+            assert [(row["pid"], row["shown"]) for row in data["open_in_ltspice"]] == [(pid, True)]
+
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(ltspice_state.open_windows.holding, sheet, symbols)
+        assert "SYMATTR Value 10k" in held.text
+        assert "SYMATTR Value 10k" in (await asyncio.to_thread(sheet.read_bytes)).decode("cp1252")
+        await ltspice_state.settled()
+
     async def test_a_window_the_user_agreed_to_keep_is_saved_and_the_edit_then_commits(
         self, ltspice_state: SessionState, open_sheet
     ):

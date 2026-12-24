@@ -1,0 +1,1 @@
+An edit of a sheet that is open in LTspice no longer takes about 2 s longer than other edits: the server answered only after LTspice's bridge program had exited, and now answers first. `inspect(kind="open_in_ltspice")`, `verify_circuit(in_ltspice=true)` and `plot_waveform(in_ltspice=true)` are about 1 s faster for each time they ask LTspice.

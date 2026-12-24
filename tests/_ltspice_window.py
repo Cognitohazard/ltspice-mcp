@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 import shutil
+import socket
 import sys
 import zlib
 from collections.abc import Callable
@@ -147,6 +148,59 @@ def put_windows(
     """
     write_world(world, windows, **extra)
     state.open_windows = stand_in(world, timeout=timeout, frame=FakeFrame(world), start=start)
+
+
+class LeavingBridge:
+    """A stand-in bridge whose input was closed and that has not exited."""
+
+    def __init__(self, gate: socket.socket) -> None:
+        self._gate = gate
+        gate.settimeout(LIVENESS_S)
+
+    def let_go(self) -> bool:
+        """Let it exit, and say whether it was still there: one that was ended
+        meanwhile answers nothing."""
+        with self._gate:
+            try:
+                self._gate.sendall(b".")
+                return self._gate.recv(1) == b"."
+            except ConnectionError:
+                return False
+
+    def ended(self) -> bool:
+        """Wait for it to be ended, and say whether it was, never let go."""
+        with self._gate:
+            try:
+                return self._gate.recv(1) == b""
+            except ConnectionError:
+                return True
+
+
+class LeavingBridges:
+    """The stand-in bridges that wait here before they exit, in the order they
+    came: those whose world gives this ``port`` as ``lingers``."""
+
+    def __init__(self) -> None:
+        self._gates = socket.create_server(("127.0.0.1", 0))
+        self._gates.settimeout(LIVENESS_S)
+        self._came: list[socket.socket] = []
+        self.port: int = self._gates.getsockname()[1]
+
+    def next(self) -> LeavingBridge:
+        """The next bridge to have had its input closed, waited for."""
+        gate, _address = self._gates.accept()
+        self._came.append(gate)
+        return LeavingBridge(gate)
+
+    def let_go(self, count: int = 1) -> list[bool]:
+        """``LeavingBridge.let_go`` of the next ``count``. All of them are there
+        at once before the first is let go."""
+        return [bridge.let_go() for bridge in [self.next() for _ in range(count)]]
+
+    def close(self) -> None:
+        """Let go of whichever is left, as after a test that failed."""
+        for gate in (*self._came, self._gates):
+            gate.close()
 
 
 class FakeStart:
