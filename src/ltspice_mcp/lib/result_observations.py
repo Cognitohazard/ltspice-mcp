@@ -813,6 +813,10 @@ NOT_READ_BY_JOB: Mapping[str, str] = {
         "how ngspice read the deck, which the server's deck models use; the raw's traces "
         "are read as the raw spells them"
     ),
+    "include_mode_not_checked": (
+        "how the server read an included file before the run; the raw holds what ngspice "
+        "made of it, and is read as written"
+    ),
     # Where the deck came from; the staged copy is what ran.
     "circuit_id_derived": "how the circuit was named, not what its run wrote",
     "micro_sign_folded": "how the staged deck spells a suffix, not what its run wrote",
