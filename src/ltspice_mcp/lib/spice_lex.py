@@ -41,7 +41,35 @@ if TYPE_CHECKING:
 #: ``.libfile`` as an include; LTspice 26 reads it as ``.lib`` followed by
 #: the word ``file`` and stops on the file it names
 #: (``deck/card_grid_libfile_lower``).
+#: Which of them a simulator reads is :func:`include_head`'s to say.
 INCLUDE_HEADS = frozenset({".include", ".inc", ".lib", ".libfile"})
+
+#: The starts of the heads ngspice does more for than read the file:
+#: ``.incpslt`` changes the mode the file is read in
+#: (``deck_staging.read_in_another_mode``), and ``.libsave`` also writes the
+#: section it read to a file. A staged copy keeps such a head as written.
+KEPT_INCLUDE_HEADS = (".incpslt", ".libsave")
+
+
+def include_head(head: str, family: str | None) -> str | None:
+    """What a directive that starts with ``head`` (casefolded) is to the
+    simulator ``family``: the include or library head it reads the card as, or
+    None for a card that names no file to read. The one place that says which
+    spellings a simulator reads.
+
+    ngspice goes by how the name starts: ``.inc`` and anything after it
+    (``.incl``, ``.incpslt``) is ``.include``, and ``.lib`` and anything after
+    it (``.library``) is ``.lib`` (measured on ngspice-42 and ngspice-47:
+    ``tests/test_staged_card_names.py``). Every other simulator is held to
+    ``INCLUDE_HEADS``, which the LTspice recordings establish; so is
+    ``family`` None, a reader not told which simulator reads the card.
+    """
+    if family == "ngspice":
+        if head.startswith(".inc"):
+            return ".include"
+        return ".lib" if head.startswith(".lib") else None
+    return head if head in INCLUDE_HEADS else None
+
 
 #: The heads of an options card, casefolded: LTspice 26 and LTspice XVII read
 #: ``.opt`` as ``.options`` (``deck/card_grid_directive_variants_lower`` and
@@ -1683,7 +1711,9 @@ class DefinitionRule:
 #: A rule that keeps no definition of a name given more than once in one
 #: scope, for a reader of a file as written (a structural diff, a components
 #: listing): it asks only which definitions share a scope and a name.
-AS_WRITTEN = DefinitionRule("a reading as written", "unestablished", "unestablished", "unestablished")
+AS_WRITTEN = DefinitionRule(
+    "a reading as written", "unestablished", "unestablished", "unestablished"
+)
 
 
 def definition_rule(producer: Producer) -> DefinitionRule:

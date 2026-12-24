@@ -20,6 +20,7 @@ from ltspice_mcp.lib.encoding import (
 )
 from ltspice_mcp.lib.experiment_types import ManifestEntry
 from ltspice_mcp.lib.ngspice_compat import (
+    compat_flags,
     drops_lib_sections,
     reads_lib_as_includes,
     rejects_lib,
@@ -28,12 +29,14 @@ from ltspice_mcp.lib.pathutil import resolve_safe_path
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.spice_lex import (
     INCLUDE_HEADS,
+    KEPT_INCLUDE_HEADS,
     SpiceCard,
     SpiceLexError,
     Token,
     TokenKind,
     directive_head,
     emit,
+    include_head,
     lex_for_edit,
     tokenize_body,
     unreadable_cards,
@@ -73,7 +76,8 @@ _ROOT_ESCAPE_REMEDY = (
     "Either add its directory to [security] allowed_paths "
     "(LTSPICE_MCP_ALLOWED_PATHS) so it is snapshotted with the deck, or pass "
     "allow_live_includes=true to read it in place — a live include is read at "
-    "run time and its content is not covered by the deck's provenance hash."
+    "run time, and neither its content nor the names on its cards are checked or "
+    "covered by the deck's provenance hash."
 )
 
 
@@ -184,7 +188,7 @@ class IncludeReference:
 
     ``token`` spans the path as written: for LTspice, which reads the rest of
     a ``.lib`` line as one path, every word after ``.lib``. ``head`` is the
-    card's head, folded (``.lib``, ``.include``). ``first_word`` is, for such
+    head the simulator reads the card as (``spice_lex.include_head``). ``first_word`` is, for such
     an LTspice path of more than one word, its first word when that alone
     names a file: what a reader that splits off a section would have read,
     and ``first_word_file`` the file it names. ``source`` is the file that
@@ -288,6 +292,44 @@ def _passed_as_written(raw_path: str, located: Located) -> str:
         f"The server did not find {raw_path!r}, so the card is passed to LTspice as "
         "written. Where LTspice looks for the file is not recorded, so the server did not "
         "check that it exists; which file it reads, and its content, are not known."
+    )
+
+
+def _ngspice_start_folder() -> Path | None:
+    """The folder ngspice is started in for a run that reads a file in place;
+    None when it no longer exists.
+
+    That run's launch names no folder (``runner_base`` passes ``cwd=None``), so
+    ngspice inherits this process's, which the server never changes. The runs
+    that do name one (native statistics, recoverable execution) refuse a file
+    read in place.
+    """
+    try:
+        return Path.cwd()
+    except OSError:
+        return None
+
+
+def _names_not_checked(resolved: Path, *, escaped: bool, start: Path | None) -> str:
+    """What a ``live_include`` observation says, for ngspice, of the names on
+    the cards of ``resolved``, a file read in place.
+
+    ngspice-42 and ngspice-47 both look for a relative name in the folder they
+    were started in before any other; they differ on where they look next
+    (measured), so that is not said. ``escaped`` says the file is outside the
+    allowed folders, which is when adding its folder has it copied."""
+    where = f"{start}, the folder it is started in" if start else "the folder it is started in"
+    ways = "write full paths on its cards"
+    if escaped:
+        ways = (
+            f"add {resolved.parent} to [security] allowed_paths, so that the file is copied "
+            f"with the deck and its names are checked, or {ways}"
+        )
+    return (
+        " The server did not read this file, so the files its cards name are not checked, "
+        "not copied and not in the record. ngspice looks for a relative name on one of its "
+        f"cards first in {where}, and reads a file of that name there in place of the one "
+        f"beside this file. To settle which files are read, {ways}."
     )
 
 
@@ -595,7 +637,7 @@ def stage_deck(
                 if written is not None:
                     replaced.append(written)
 
-            for card, error in unreadable_references(parsed.read):
+            for card, error in unreadable_references(parsed.read, dialect):
                 raise DeckStagingError(
                     "include_unstaged",
                     f"Cannot stage the reference on line {card.line_start} of "
@@ -619,6 +661,20 @@ def stage_deck(
                 # ``named`` is the file as its cards are read, ``target_resolved``
                 # the one the sandbox judges: a link's target.
                 named = located.card_file
+                if (unchecked := read_in_another_mode(reference, reader)) is not None:
+                    observations.append(
+                        {
+                            "code": "include_mode_not_checked",
+                            "kind": "coverage",
+                            "detail": f"{unchecked[:1].upper()}{unchecked[1:]}. Name it with "
+                            ".include to have it read in the run's mode.",
+                            "evidence": {
+                                "file": str(resolved),
+                                "line": reference.card.line_start,
+                                "reference": reference.raw_path,
+                            },
+                        }
+                    )
                 target_resolved = resolve_existing(named) if named is not None else None
                 target_root = None
                 if target_resolved is not None:
@@ -649,7 +705,7 @@ def stage_deck(
                         if missing:
                             raise DeckStagingError(
                                 "include_unstaged",
-                                f"Cannot stage {reference.head} {reference.raw_path} on line "
+                                f"Cannot stage {directive_head(reference.card)} {reference.raw_path} on line "
                                 f"{reference.card.line_start} of {resolved}: {reason}"
                                 + (
                                     ", or pass allow_live_includes: true to pass the card "
@@ -696,6 +752,17 @@ def stage_deck(
                     )
                     if not searched_by_simulator:
                         name_on_card(reference, live_path, copied=False)
+                    start = None
+                    names_unchecked = ""
+                    if (
+                        reader.family == "ngspice"
+                        and target_resolved is not None
+                        and target_resolved.is_file()
+                    ):
+                        start = _ngspice_start_folder()
+                        names_unchecked = _names_not_checked(
+                            target_resolved, escaped=target_root is None, start=start
+                        )
                     observations.append(
                         {
                             "code": "live_include",
@@ -705,11 +772,13 @@ def stage_deck(
                                 if searched_by_simulator
                                 else f"Reference {reference.raw_path!r} will be read live; "
                                 "its content is not covered by the staged snapshot hash."
+                                + names_unchecked
                             ),
                             "evidence": {
                                 "file": str(resolved),
                                 "reference": reference.raw_path,
                                 "reason": reason,
+                                **({"started_in": str(start)} if start is not None else {}),
                                 **(
                                     {"looked": [str(folder) for folder in located.looked]}
                                     if missing
@@ -814,7 +883,10 @@ def stage_deck(
                     stated.extend(of_sheet)
             else:
                 stated.extend(readings)
-            folded = fold_micro_suffix_cards(parsed.read)
+            # Before the fold, which skips the path of a card it knows for an
+            # include.
+            respelled = _write_known_heads(parsed.read, dialect)
+            folded = fold_micro_suffix_cards(parsed.read, dialect)
             # The fold changes what a value means only where the cp1252 reader
             # reads the file's sign otherwise (stored_values).
             if (
@@ -826,7 +898,7 @@ def stage_deck(
             codec = rewrite_codec(encoding)
             if dialect != "ltspice" and not all(path.staged.isascii() for path in replaced):
                 codec = "utf-8"
-            changed = bool(folded or replaced)
+            changed = bool(folded or replaced or respelled)
             staged_text = emit(parsed.cards) if changed else text
             staged_bytes = encode_spice_text(staged_text, codec) if changed else data
             atomic_write_bytes(destination, staged_bytes, durable=True)
@@ -984,32 +1056,42 @@ def stage_deck(
     )
 
 
-#: The family a staged copy's references are split as, by the readers of
-#: staged copies below: every family reads a staged copy alike, since
-#: staging writes an LTspice path of more than one word in quotes
-#: (``stage_deck``) and splits every other family's as ngspice does.
-STAGED_COPY_FAMILY: str | None = None
+def staged_copy_family(family: str | None) -> str | None:
+    """The family a staged copy's references are split as, by the readers of
+    staged copies below, for a run on ``family``.
+
+    Every family's copy is split alike, since staging writes an LTspice path
+    of more than one word in quotes (``stage_deck``) and splits every other
+    family's as ngspice does. What differs is which cards name a file: only
+    ngspice reads one for ``.incpslt`` and ``.libsave``, which its copy keeps
+    (``KEPT_INCLUDE_HEADS``), so a reader of ngspice's copies says so. None, for
+    another simulator or a reader not told which, finds the cards every
+    simulator reads."""
+    return family if family == "ngspice" else None
 
 
-def staged_reference_targets(text: str, source: Path, *, depth: int) -> list[Path]:
-    """Return the resolved paths one staged file's include references name.
+def staged_reference_targets(
+    text: str, source: Path, *, depth: int, family: str | None = None
+) -> list[Path]:
+    """Return the resolved paths one staged file's include references name, in
+    a copy staged for the simulator ``family`` (``staged_copy_family``).
 
     At ``depth`` 0 the file is the deck, and its references are the ones
     staging followed: none in its title or after its ``.END``.
     """
     return staged_card_reference_targets(
-        lex_for_edit(text, deck=depth == 0).read, source, depth=depth
+        lex_for_edit(text, deck=depth == 0).read, source, depth=depth, family=family
     )
 
 
 def staged_card_reference_targets(
-    cards: list[SpiceCard], source: Path, *, depth: int
+    cards: list[SpiceCard], source: Path, *, depth: int, family: str | None = None
 ) -> list[Path]:
     """Resolve staged references from cards already parsed for this file."""
     return [
         staged_reference_target(source, reference.raw_path).resolve()
         for reference in scan_include_references(
-            cards, source, family=STAGED_COPY_FAMILY, depth=depth
+            cards, source, family=staged_copy_family(family), depth=depth
         )
     ]
 
@@ -1020,6 +1102,7 @@ def rewrite_staged_references(
     renames: dict[Path, str],
     *,
     depth: int,
+    family: str | None = None,
 ) -> str:
     """Repoint include references at renamed copies sitting beside the originals.
 
@@ -1034,7 +1117,9 @@ def rewrite_staged_references(
     lexed = lex_for_edit(text, deck=depth == 0)
     return (
         emit(lexed.cards)
-        if rewrite_staged_reference_cards(lexed.read, source, renames, depth=depth)
+        if rewrite_staged_reference_cards(
+            lexed.read, source, renames, depth=depth, family=family
+        )
         else text
     )
 
@@ -1045,6 +1130,7 @@ def rewrite_staged_reference_cards(
     renames: dict[Path, str],
     *,
     depth: int,
+    family: str | None = None,
 ) -> bool:
     """``rewrite_staged_references`` over cards already lexed, in place.
 
@@ -1052,7 +1138,7 @@ def rewrite_staged_reference_cards(
     """
     changed = False
     for reference in scan_include_references(
-        cards, source, family=STAGED_COPY_FAMILY, depth=depth
+        cards, source, family=staged_copy_family(family), depth=depth
     ):
         target = staged_reference_target(source, reference.raw_path).resolve()
         name = renames.get(target)
@@ -1182,7 +1268,7 @@ def scan_include_references(
     ``source`` only.
     """
     probe = reader or _family_reader(family)
-    closed = _closed_sections(cards)
+    closed = _closed_sections(cards, family)
     references: list[IncludeReference] = []
     for card in cards:
         if card.kind != "directive":
@@ -1190,16 +1276,19 @@ def scan_include_references(
         try:
             tokens = tokenize_body(card.body)
         except SpiceLexError:
-            if directive_head(card) in INCLUDE_HEADS:
+            if include_head(directive_head(card), family) is not None:
                 # Which file it names is not known, so the references read
                 # are not all of them. Staging refuses the card by its line
                 # (``unreadable_references``) before reading any.
                 raise
             continue  # a directive that names no file
         tokens = [token for token in tokens if token.kind != TokenKind.COMMENT_TRAIL]
-        if len(tokens) < 2 or tokens[0].text.casefold() not in INCLUDE_HEADS:
+        if len(tokens) < 2:
             continue
-        head = tokens[0].text.casefold()
+        written = tokens[0].text.casefold()
+        head = include_head(written, family)
+        if head is None:
+            continue
         is_lib = head == ".lib"
         path_token = tokens[1]
         raw_path = unquote(path_token.text)
@@ -1406,8 +1495,10 @@ def relative_data_path_established(dialect: str | None, *, in_deck: bool) -> boo
     return in_deck or dialect != "ltspice"
 
 
-def unreadable_references(cards: list[SpiceCard]) -> list[tuple[SpiceCard, SpiceLexError]]:
-    """The include and library cards whose path cannot be read, because the
+def unreadable_references(
+    cards: list[SpiceCard], family: str | None
+) -> list[tuple[SpiceCard, SpiceLexError]]:
+    """The include and library cards of ``family`` whose path cannot be read, because the
     card cannot be split into parts (``spice_lex.unreadable_cards``): an
     unclosed quote, brace or parenthesis, or a closer with nothing open.
     ``scan_include_references`` raises the lexer's error on any of them and
@@ -1416,7 +1507,7 @@ def unreadable_references(cards: list[SpiceCard]) -> list[tuple[SpiceCard, Spice
     return [
         (card, error)
         for card, error in unreadable_cards(cards)
-        if card.kind == "directive" and directive_head(card) in INCLUDE_HEADS
+        if card.kind == "directive" and include_head(directive_head(card), family) is not None
     ]
 
 
@@ -1455,7 +1546,8 @@ def card_sections(
     target that resolves today is refused as ambiguous.
     """
     sections: list[str | None] = []
-    closed = _closed_sections(cards)
+    family = reader.family if reader is not None else None
+    closed = _closed_sections(cards, family)
     stack: list[str] = []
     for card in cards:
         sections.append(stack[-1] if stack else None)
@@ -1465,7 +1557,7 @@ def card_sections(
             body_tokens = tokenize_body(card.body)
         except SpiceLexError:
             head = directive_head(card)
-            if head == ".lib":
+            if include_head(head, family) == ".lib":
                 # Whether it opens a section is not known; staging refuses it
                 # by its line (``unreadable_references``).
                 raise
@@ -1478,7 +1570,7 @@ def card_sections(
         head = tokens[0].text.casefold()
         if head == ".endl" and stack:
             stack.pop()
-        elif head == ".lib" and len(tokens) == 2:
+        elif include_head(head, family) == ".lib" and len(tokens) == 2:
             name = unquote(tokens[1].text)
             if name and looks_like_section_declaration(
                 name, source, depth, closed=id(card) in closed, exists=exists, reader=reader
@@ -1786,15 +1878,16 @@ def _missing_rule(reference: IncludeReference, reader: LibraryReader) -> str | N
     return None
 
 
-def _closed_sections(cards: Sequence[SpiceCard]) -> set[int]:
-    """The ``id`` of each ``.lib`` card of one name that an ``.endl`` closes:
+def _closed_sections(cards: Sequence[SpiceCard], family: str | None) -> set[int]:
+    """The ``id`` of each ``.lib`` card of ``family`` of one name that an ``.endl`` closes:
     the last one open of the name the ``.endl`` gives, or of any name when it
     gives none."""
     closed: set[int] = set()
     opened: list[tuple[str, int]] = []
     for card in cards:
         head = directive_head(card)
-        if head not in (".lib", ".endl"):
+        opens = include_head(head, family) == ".lib"
+        if not opens and head != ".endl":
             continue
         try:
             tokens = tokenize_body(card.body)
@@ -1805,7 +1898,7 @@ def _closed_sections(cards: Sequence[SpiceCard]) -> set[int]:
             for token in tokens[1:]
             if token.kind != TokenKind.COMMENT_TRAIL
         ]
-        if head == ".lib":
+        if opens:
             if len(names) == 1:
                 opened.append((names[0], id(card)))
             continue
@@ -1815,6 +1908,28 @@ def _closed_sections(cards: Sequence[SpiceCard]) -> set[int]:
                 del opened[at:]
                 break
     return closed
+
+
+def read_in_another_mode(reference: IncludeReference, reader: LibraryReader) -> str | None:
+    """Why the content of the file ``reference`` names is not checked as the
+    run reads it, or None when it is: an ``.incpslt`` card on ngspice.
+
+    ngspice-47 reads that file, and each file it includes, with the ``ps`` and
+    ``lt`` flags set whatever the run's mode, and ngspice-42 in the run's mode
+    like any include (measured: ``tests/test_staged_card_names.py``). Every
+    reader here reads it in the run's mode, which is not the same reading
+    where that mode lacks either flag.
+    """
+    if reader.family != "ngspice" or not directive_head(reference.card).startswith(".incpslt"):
+        return None
+    if compat_flags(reader.mode) >= {"ps", "lt"}:
+        return None
+    return (
+        f"the content of {reference.raw_path} was not checked as ngspice reads it: ngspice-47 "
+        "reads a file named by .incpslt, and each file that one includes, in its PSPICE and "
+        f"LTspice modes (ps and lt), and ngspice-42 in the run's mode {reader.mode or ''!r}, "
+        "which is how the server read it"
+    )
 
 
 def looks_like_section_declaration(
@@ -1941,6 +2056,26 @@ def _write_card_path(
     path = _render_absolute(file, windows_paths)
     quoted = dialect != "ltspice" and _needs_quotes(path)
     return _replace_reference(reference, path, quoted=quoted, copied=copied)
+
+
+def _write_known_heads(cards: list[SpiceCard], family: str | None) -> bool:
+    """Spell each include and library card of a staged copy, and each card that
+    opens a library section, as every reader of the copy knows it: ngspice
+    takes ``.incl`` for ``.include`` (``spice_lex.include_head``), and those
+    readers are not told the simulator. A head that does more than read the
+    file stays. Returns whether any card changed."""
+    changed = False
+    for card in cards:
+        written = directive_head(card) if card.kind == "directive" else ""
+        head = include_head(written, family)
+        if (
+            head is not None
+            and written not in INCLUDE_HEADS
+            and not written.startswith(KEPT_INCLUDE_HEADS)
+        ):
+            card.replace_span(0, len(written), head)
+            changed = True
+    return changed
 
 
 def _replace_reference(

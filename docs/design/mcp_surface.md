@@ -1327,7 +1327,10 @@ relative name first. An LTspice card in an included file is the exception: it
 names the copy relative to its own folder, which both recorded builds read
 first, since no recording has a full path on such a card. A file read in place
 (`allow_live_includes`) is not a copy: its cards stay as written, and a relative
-name on one is looked for in ngspice's own order. A copy that names a
+name on one is looked for in ngspice's own order. The server does not read
+such a file, so its `live_include` observation says that those names were not
+checked and gives the folder ngspice is started in (`evidence.started_in`),
+where it looks first. A copy that names a
 path outside ASCII is written in UTF-8 for every simulator but LTspice, since
 ngspice opens such a path only as UTF-8. The manifest
 records `{path, sha256, staged, live, staged_path, reason, section}` for every
@@ -3161,6 +3164,9 @@ A reference that more than one card of one scope carries (compared under
 `equivalent` false, since which card stands for which is not known;
 `repeated_references` names each with its `side`, its lines, inside a
 definition its `subcircuit`, and, when an included file holds it, that `file`.
+A file that ngspice may read in another mode than the server compared it in
+(`.incpslt` in a mode without `ps` and `lt`) is named in `not_compared` with that
+mode; `equivalent` is then null, whatever the lists hold, and a warning says so.
 In either mode `values_read_otherwise` summarizes the values of each side's
 files that an LTspice build the session may run reads as another number than
 the comparison does, one summary per build and kind of reading (see
