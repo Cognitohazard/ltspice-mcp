@@ -59,7 +59,7 @@ from ltspice_mcp.lib.ac_analysis import (
     prepare_ac_arrays,
 )
 from ltspice_mcp.lib.ac_structure import analyze_ac_structure
-from ltspice_mcp.lib.continuation import Unfilled, inspect_call
+from ltspice_mcp.lib.continuation import Unfilled, call_again_with, inspect_call
 from ltspice_mcp.lib.decoded_log import DecodedLog
 from ltspice_mcp.lib.decoded_raw import DecodedPlot, DecodedRaw, declared_unit
 from ltspice_mcp.lib.device_names import (
@@ -950,6 +950,41 @@ def snap_match(requested: float, actual: float) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _bandwidth_on_another_trace(raw: DecodedRaw, used: str | None, step: int) -> str:
+    """The call that reads what ``ac_bandwidth_metrics`` holds on a trace a
+    summary, which takes no signal, did not read: the -3 dB crossing from the
+    gain at the lowest frequency, and the unity-gain frequency. It is the
+    caller's own call with other recipes, so one sentence serves every run and
+    step. It names the first other node voltage, else the first other signal;
+    nothing where that has no AC response to read."""
+    axis = raw.descriptor.axis.name if raw.descriptor.axis is not None else None
+    others = [*node_voltages(raw), *(trace.name for trace in raw.descriptor.signals())]
+    signal = next((name for name in others if name not in (used, axis)), None)
+    if signal is None:
+        return ""
+    try:
+        freqs, _ = prepare_ac_arrays(
+            np.asarray(raw.get_axis(step=step)), np.asarray(raw.get_wave(signal, step=step))
+        )
+    except Exception:
+        return ""
+    recipes = [
+        {
+            "key": "bandwidth_3db",
+            "metric": "bode_crossing",
+            "signal": signal,
+            "level_db": -3.0103,
+            "ref_hz": float(freqs[0]),
+        },
+        {"key": "unity_gain_freq", "metric": "stability", "signal": signal},
+    ]
+    return (
+        f" Read them on {signal!r}, or another trace, with "
+        f"{call_again_with('analyze_results', {'recipes': recipes})}, "
+        "or api.analyze_results in Python."
+    )
+
+
 async def summary(
     source: services.AnalysisSource,
     recipe: SummaryRecipe,
@@ -1081,15 +1116,13 @@ async def summary(
             ac_signal_used = next(iter(node_voltages(raw)), None)
             if ac_signal_used is not None:
                 facts.setdefault("warnings", []).append(
-                    f"AC summary built without an explicit ``signal``; "
-                    f"defaulted to {ac_signal_used!r} for ac_bandwidth_metrics. "
-                    "Pass ``signal=`` to choose a different trace."
+                    f"ac_bandwidth_metrics is read on {ac_signal_used!r}, the plot's first "
+                    f"node voltage.{_bandwidth_on_another_trace(raw, ac_signal_used, step)}"
                 )
             else:
                 facts.setdefault("warnings", []).append(
-                    "AC summary built without an explicit ``signal``, and the plot "
-                    "holds no node voltage to default to, so it has no "
-                    "ac_bandwidth_metrics. Pass ``signal=`` to compute them on a trace."
+                    "The plot holds no node voltage to read ac_bandwidth_metrics on."
+                    f"{_bandwidth_on_another_trace(raw, None, step)}"
                 )
         if ac_signal_used:
             with contextlib.suppress(Exception):

@@ -12,6 +12,7 @@ complex result, so the stepped cases put the cell LTspice printed in
 from __future__ import annotations
 
 import ast
+import asyncio
 import cmath
 import math
 import re
@@ -21,12 +22,20 @@ from typing import Any
 
 import pytest
 
+from ltspice_mcp.lib import experiment_store
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.log_parser import parse_measurements
 from ltspice_mcp.state import SessionState
 from tests import _ltspice_recorded as rec
 from tests._source_scan import modules, scopes
-from tests.conftest import SyncApi, dispatched
+from tests.conftest import (
+    LIVENESS_S,
+    FakeSim,
+    SyncApi,
+    dispatched,
+    replaying_simulator,
+)
+from tests.ltspice_recorder import INPUTS
 
 _PHASOR = "(-3.01029995413dB,-44.9999999835°)"
 
@@ -195,6 +204,83 @@ async def test_a_spec_over_steps_places_each_angle_at_its_step(
     assert entry["spec"]["angle_deg"] == [None, pytest.approx(-44.9999999835)]
     (failed,) = entry["spec"]["fail_cases"]["items"]
     assert (failed["step_index"], failed["angle_deg"]) == (1, [pytest.approx(-44.9999999835)])
+
+
+def _as_version_2_stored_it(value: Any) -> Any:
+    """``value`` without the angles, which that version did not store."""
+    if isinstance(value, dict):
+        return {k: _as_version_2_stored_it(v) for k, v in value.items() if k != "angle_deg"}
+    if isinstance(value, list):
+        return [_as_version_2_stored_it(item) for item in value]
+    return value
+
+
+async def test_an_analysis_stored_without_angles_is_refused_and_computed_again(
+    unpaired_state_with_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """An attached analysis stored at version 2 holds a complex result with no
+    ``angle_deg``, which now says that a result is real. A session that opens
+    its job says that an earlier release stored it, on every route, and
+    ``analyze_results`` over the job with the same recipes gives the angle."""
+    state = unpaired_state_with_sim
+    raw = rec.stage_run("ltspice26", "raw/ac", work_dir / "recorded")
+    replaying_simulator(monkeypatch, raw, raw.with_suffix(".log"))
+    deck = work_dir / "ac.cir"
+    shutil.copyfile(INPUTS / "raw/ac.cir", deck)
+    recipes = [
+        {
+            "key": "m",
+            "metric": "measurements",
+            "field": "gain1k",
+            "spec": {"max": 0.5},
+            "reduce": ["min"],
+        }
+    ]
+    run = {
+        "request_id": "stored-without-angles",
+        "circuits": [{"path": str(deck), "id": "dut"}],
+        "execution": {"wait_s": LIVENESS_S},
+        "lint": "off",
+        "analyze": {"recipes": recipes, "include": {"per_run": True}},
+    }
+    receipt = await dispatched(state, "run_experiments", **run)
+    assert receipt["status"] == "completed", receipt
+    job_id = receipt["job_id"]
+    job = state.job_registry.get_or_load(job_id)
+    assert job is not None and job.analysis is not None
+    job.analysis.result = {**_as_version_2_stored_it(job.analysis.result), "answer_version": 2}
+    await state.settled()
+    await asyncio.to_thread(experiment_store.save_job, job)
+
+    later = SessionState.create(state.config, available={"fake": FakeSim})
+    api = SyncApi(later)
+    replies = {
+        "status": await dispatched(later, "jobs", action="status", job_id=job_id),
+        "wait": await dispatched(later, "jobs", action="wait", job_id=job_id, wait_s=LIVENESS_S),
+        "receipt": await dispatched(later, "run_experiments", **run),
+        "python": await asyncio.to_thread(lambda: api.jobs(action="status", job_id=job_id)),
+    }
+    for route, reply in replies.items():
+        analysis = reply["analysis"]
+        assert "result" not in analysis or not analysis["result"], route
+        assert "was stored by an earlier release" in analysis["error"], route
+        assert "Run analyze_results over the job with the same recipes" in analysis["error"], route
+
+    again = await dispatched(
+        later,
+        "analyze_results",
+        sources=[{"job_id": job_id}],
+        recipes=recipes,
+        include={"per_run": True},
+    )
+    entry = again["results"]["m"]
+    angle = pytest.approx(-44.9999999835)
+    (row,) = entry["per_run"]["items"]
+    assert row["value"]["measured"]["gain1k"] == pytest.approx(10 ** (-3.01029995413 / 20))
+    assert row["value"]["angle_deg"] == {"gain1k": angle}
+    assert entry["spec"]["angle_deg"] == [angle]
+    assert entry["spec"]["fail_cases"]["items"][0]["angle_deg"] == [angle]
+    assert entry["reduced"][0]["angle_deg"] == [angle]
 
 
 # A result line of a run with no .step, printed as dB and angle.

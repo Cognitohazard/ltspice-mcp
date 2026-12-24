@@ -12,6 +12,7 @@ whole value gives. The recordings are ``deck/directive_fourier`` and
 from __future__ import annotations
 
 import ast
+import asyncio
 import dataclasses
 import shutil
 from pathlib import Path
@@ -231,6 +232,68 @@ async def test_a_read_of_every_step_gets_every_step_back(
     answered = await dispatched(state_no_sim, "analyze_results", **_written(reply))
     assert [row["step_index"] for row in _rows(answered)] == steps
     assert all(row["value"]["signals"] for row in _rows(answered))
+
+
+_BANDWIDTH_CALL = "Read them on 'V(out)', or another trace, with "
+
+
+def _own_call_with_the_warnings_recipes(
+    reply: dict[str, Any], request: dict[str, Any], said: str = _BANDWIDTH_CALL
+) -> dict[str, Any]:
+    """``request`` as the warning says to send it again: ``...`` is every
+    argument the caller sent, and the recipes are the ones it writes."""
+    (warning,) = [w for w in reply["results"]["s"]["warnings"] if said in w]
+    call = warning.partition(said)[2].removesuffix(", or api.analyze_results in Python.")
+    assert calls_refused(call) == []
+    written = _arguments(call.partition("(")[2][:-1])
+    assert written.elides_arguments and set(written.arguments) == {"recipes"}
+    return {**request, **written.arguments}
+
+
+@pytest.mark.parametrize("surface", ["tool", "python"])
+@pytest.mark.parametrize("build", rec.BUILDS)
+async def test_the_warning_of_an_ac_summary_names_a_call_that_reads_another_trace(
+    state_no_sim: SessionState, work_dir: Path, build: str, surface: str
+):
+    """The summary takes no signal, so the way to the bandwidth of another
+    trace is the recipes the warning writes: 1 kHz for this RC low-pass, and
+    no unity crossing, since its gain never reaches 0 dB."""
+    raw = rec.stage_run(build, "raw/ac", work_dir)
+
+    async def ask(request: dict[str, Any]) -> dict[str, Any]:
+        if surface == "tool":
+            return await dispatched(state_no_sim, "analyze_results", **request)
+        api = SyncApi(state_no_sim)
+        return await asyncio.to_thread(lambda: api.analyze_results(**request))
+
+    request = {"sources": [{"path": str(raw)}], "recipes": [SUMMARY]}
+    again = _own_call_with_the_warnings_recipes(await ask(request), request)
+    reply = await ask(again)
+    assert "failures" not in reply, reply["failures"]
+    (crossing,) = _rows(reply, "bandwidth_3db")
+    assert crossing["value"]["first_crossing_hz"] == pytest.approx(1000, rel=1e-3)
+    (stability,) = _rows(reply, "unity_gain_freq")
+    assert stability["value"]["stability"] == "no_unity_crossing"
+
+
+async def test_an_ac_plot_with_no_node_voltage_names_a_call_on_a_trace_it_holds(
+    state_no_sim: SessionState, work_dir: Path
+):
+    """The recorded text raw with its two node voltages renamed to currents:
+    the summary has no trace to read a bandwidth on, and names the first."""
+    raw = rec.stage_run("ltspice26", "raw/ac_as_text", work_dir)
+    text = raw.read_bytes().decode("ascii")
+    for voltage, current in (("V(in)\tvoltage", "I(L1)\t"), ("V(out)\tvoltage", "I(L2)\t")):
+        assert text.count(voltage) == 1
+        text = text.replace(voltage, f"{current}device_current")
+    raw.write_bytes(text.encode("ascii"))
+    request = {"sources": [{"path": str(raw)}], "recipes": [SUMMARY]}
+    reply = await dispatched(state_no_sim, "analyze_results", **request)
+    said = "Read them on 'I(L1)', or another trace, with "
+    again = _own_call_with_the_warnings_recipes(reply, request, said)
+    answered = await dispatched(state_no_sim, "analyze_results", **again)
+    assert "failures" not in answered, answered["failures"]
+    assert _rows(answered, "unity_gain_freq")[0]["value"]["signal"] == "I(L1)"
 
 
 def test_one_function_says_what_a_short_row_left_out():
