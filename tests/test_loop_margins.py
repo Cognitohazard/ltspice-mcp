@@ -21,6 +21,7 @@ import numpy as np
 import pytest
 
 from ltspice_mcp.config import ServerConfig
+from ltspice_mcp.lib import plot_look
 from ltspice_mcp.lib.ac_analysis import (
     compute_stability_metrics,
     detect_crossings,
@@ -742,10 +743,10 @@ def _wavering(crossings: int, start_db: float, step_db: float) -> np.ndarray:
     return 10 ** ((start_db + step_db * at) / 20) * np.exp(1j * np.deg2rad(phase))
 
 
-async def test_the_smallest_gain_margins_are_drawn_and_the_others_counted(
+async def test_the_gain_margins_nearest_0_db_are_drawn_and_the_others_counted(
     state_no_sim: SessionState, work_dir: Path
 ):
-    """Thirteen crossings, with margins of -8 to -20 dB, so the first is the largest."""
+    """Thirteen crossings, with margins of -8 to -20 dB, so the last is the farthest."""
     raw = work_dir / "loop.raw"
     _write_ac(raw, {"V(loop)": _wavering(13, 8.0, 1.0)})
     data = await _plot(state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK])
@@ -754,7 +755,7 @@ async def test_the_smallest_gain_margins_are_drawn_and_the_others_counted(
     spec = _blob(data)
     magnitude, phase = spec["panels"]
     bars = [m["y1"] for m in magnitude["marks"] if m["type"] == "bar"]
-    assert bars == pytest.approx([float(gain) for gain in range(9, 21)], abs=0.02)
+    assert bars == pytest.approx([float(gain) for gain in range(8, 20)], abs=0.02)
     assert len([m for m in phase["marks"] if m.get("field") == "gain_margins"]) == 12
     over = [r for r in data["marks_not_drawn"] if r["mark"] == "gain_margins"]
     assert over == [
@@ -772,23 +773,66 @@ async def test_the_smallest_gain_margins_are_drawn_and_the_others_counted(
 async def test_the_limit_counts_only_the_gain_margins_in_the_range_drawn(
     state_no_sim: SessionState, work_dir: Path
 ):
-    """The smallest of the thirteen lies below the range, so the other twelve
-    are all drawn."""
+    """The nearest to 0 dB of the thirteen lies below the range, so the other
+    twelve are all drawn."""
     raw = work_dir / "loop.raw"
-    _write_ac(raw, {"V(loop)": _wavering(13, 20.0, -1.0)})
+    _write_ac(raw, {"V(loop)": _wavering(13, 8.0, 1.0)})
     data = await _plot(
         state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK], t_start="3"
     )
     bars = [m["y1"] for m in _blob(data)["panels"][0]["marks"] if m["type"] == "bar"]
-    assert bars == pytest.approx([float(gain) for gain in range(19, 7, -1)], abs=0.02)
+    assert bars == pytest.approx([float(gain) for gain in range(9, 21)], abs=0.02)
     reasons = {r["reason"] for r in data["marks_not_drawn"] if r["mark"] == "gain_margins"}
     assert reasons == {"outside_window"}
 
 
-async def test_the_table_lists_the_six_smallest_gain_margins_inside_the_picture(
+@pytest.mark.parametrize("t_end", [None, "9.8Meg"])
+async def test_margins_of_both_signs_are_chosen_by_their_distance_from_0_db(
+    state_no_sim: SessionState, work_dir: Path, t_end: str | None
+):
+    """Twenty crossings of a loop whose gain falls from 80 dB to -31 dB: those
+    around its crossover say how near it is to oscillation."""
+    phase = -180 + 40 * np.cos(2 * np.pi * np.log10(_F) * 10 / 7)
+    raw = work_dir / "loop.raw"
+    _write_ac(raw, {"V(loop)": 1e4 / (1 + _F / 30) * np.exp(1j * np.deg2rad(phase))})
+    data = await _plot(
+        state_no_sim, path=str(raw), signals=["V(loop)"], marks=[_MARK], t_end=t_end
+    )
+    every = [
+        (m["frequency_hz"], m["margin_db"]) for m in data["marks"][0]["value"]["gain_margins"]
+    ]
+    assert len(every) == 20 and every == sorted(every)
+    # The gain falls along the sweep, so the nearest are one run of crossings.
+    distance = [abs(margin) for _, margin in every]
+    nearest = {most: every[at : at + most] for most, at in ((12, 8), (6, 13))}
+    for most, kept in nearest.items():
+        assert sorted(abs(margin) for _, margin in kept) == sorted(distance)[:most]
+        assert min(margin for _, margin in kept) < 0 < max(margin for _, margin in kept)
+
+    spec = _blob(data)
+    bars = [(m["x"], -m["y1"]) for m in spec["panels"][0]["marks"] if m["type"] == "bar"]
+    assert bars == nearest[12]
+    margins, crossings = spec["legend"]["rows"][0]["cells"][2:4]
+    assert margins == ", ".join(
+        [f"{m:.1f} dB".replace("-", "−") for _, m in nearest[6]] + ["+14 more"]
+    )
+    assert crossings.split(", ") == [plot_look._hertz(f) for f, _ in nearest[6]] + ["+14 more"]
+    (over,) = [r for r in data["marks_not_drawn"] if r["mark"] == "gain_margins"]
+    assert over["detail"] == "8 of 20 gain margins are not drawn."
+
+
+def test_of_two_gain_margins_as_far_from_0_db_the_lower_frequency_is_kept():
+    margins = [(1.0, 9.0), (2.0, 3.0), (4.0, -3.0), (8.0, -1.0)]
+    assert plot_look._nearest_0_db(margins, 2) == [(2.0, 3.0), (8.0, -1.0)]
+    mirrored = [(f, -margin) for f, margin in margins]
+    assert plot_look._nearest_0_db(mirrored, 2) == [(2.0, -3.0), (8.0, 1.0)]
+    assert plot_look._nearest_0_db(margins, 4) == margins
+
+
+async def test_the_table_lists_the_six_gain_margins_nearest_0_db_inside_the_picture(
     state_no_sim: SessionState, work_dir: Path
 ):
-    """Seven crossings whose gain rises, so the first margin is the largest."""
+    """Seven crossings whose gain rises, so the last margin is the farthest from 0 dB."""
     raw = work_dir / "loop.raw"
     _write_ac(raw, {"V(loop)": _wavering(7, 5.0, 1.0), "V(out)": LOOPS["both_positive"].h})
     signals = ["V(loop)", "V(out)"]
@@ -796,10 +840,10 @@ async def test_the_table_lists_the_six_smallest_gain_margins_inside_the_picture(
     spec = _blob(data)
     row, _ = spec["legend"]["rows"]
     assert row["cells"][2] == (
-        "−6.0 dB, −7.0 dB, −8.0 dB, −9.0 dB, −10.0 dB, −11.0 dB, +1 more"
+        "−5.0 dB, −6.0 dB, −7.0 dB, −8.0 dB, −9.0 dB, −10.0 dB, +1 more"
     )
     assert row["cells"][3] == (
-        "5.623 Hz, 17.78 Hz, 56.23 Hz, 177.8 Hz, 562.3 Hz, 1.778 kHz, +1 more"
+        "1.778 Hz, 5.623 Hz, 17.78 Hz, 56.23 Hz, 177.8 Hz, 562.3 Hz, +1 more"
     )
     # The curve carries all seven.
     assert len([m for m in spec["panels"][0]["marks"] if m["type"] == "bar"]) == 7

@@ -72,7 +72,13 @@ images to the user and pass a PNG only to the model. Each unit gets its own
 chart panel, so volts and amps never share a y-axis. The chart plots every
 sample of a trace up to 100,000 points (the `max_points` argument); above that
 it keeps the minimum and maximum of each interval and reports that it
-downsampled. The PNG is off by default (`[analysis] attach_plot`), costs
+downsampled. A logarithmic x axis has no place for a point at or below 0, such
+as the first of a transient drawn with the `plot` recipe's `log_x: true` or
+the 0 Hz point of a noise sweep: the page, the widget and the PNG leave it out
+alike, and the reply counts those points, `plot_waveform` in the observation
+`off_log_axis` and the `plot` recipe in its `warnings`. With no point above 0
+the chart is refused. The chart of an AC response that holds such a frequency
+is refused, as its analysis is. The PNG is off by default (`[analysis] attach_plot`), costs
 about 1,000 tokens for two panels, and is drawn by `resvg-py`, a dependency.
 The chart needs no plotting dependency; its library is bundled.
 
@@ -196,10 +202,10 @@ dispatch `analyze_results` uses, and the chart marks only the values they
 return: for `stability`, a dot at each unity-gain crossover and a bar for its
 phase margin from the −180° line, and a dot at each crossing of an odd multiple
 of 180° and a bar for its gain margin from the 0 dB line (above the line for a
-negative margin), each phase drawn on the turn of its curve. A curve carries at most 12
-gain margins, the smallest in the range drawn, and the table lists its 6
-smallest and counts the rest (`+3 more`); for `transient_response`, the minimum or maximum, the
-settling band, the event and settling times and the levels before and after.
+negative margin), each phase drawn on the turn of its curve. A curve carries at
+most 12 gain margins, those in the range drawn nearest to 0 dB, negative or
+positive, and the table lists the 6 nearest and counts the rest (`+3 more`);
+for `transient_response`, the minimum or maximum, the settling band, the event and settling times and the levels before and after.
 The legend becomes a table of those values, one row per point. Where the
 table is wider than the static picture, its value cells wrap and its columns
 go in tables one below another. The reply's
@@ -2563,12 +2569,14 @@ the message lists what each source holds and points to the recipe's
   `{path, content_type, sha256, bytes}`. Inline waveform data is always
   decimated to at most `max_points`, with `points_returned` and
   `points_total` reported, and a reply too long for its target thins it
-  further as a series (§1). An inline value is `{format, x, series[{signal, y}],
-  points_returned, points_total}`: every trace of one plot is read at the
-  same points, so the axis is sent once, as `x`. An AC series has
-  `magnitude_db` and `phase_deg` for `y`, and another complex one `real` and
-  `imag`. A 32-bit trace's samples are written in their shortest 32-bit
-  form, which reads back as the same 32-bit value.
+  further as a series (§1). An inline value is `{format, x_scale?, x,
+  series[{signal, y}], points_returned, points_total}`. `x_scale` is `log` for
+  a frequency axis, whose points are thinned in equal ratios of x; any other
+  axis is thinned in equal steps of x and leaves it out. Every trace of one
+  plot is read at the same points, so the axis is sent once, as `x`. An AC
+  series has `magnitude_db` and `phase_deg` for `y`, and another complex one
+  `real` and `imag`. A 32-bit trace's samples are written in their shortest
+  32-bit form, which reads back as the same 32-bit value.
 
 Output: `outcome, coverage {runs_requested, runs_analyzed, runs_running?, missing_cases: Page},
 results {key -> {metric, units, reduced[], groups?, spec?,
