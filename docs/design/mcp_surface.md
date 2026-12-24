@@ -3046,6 +3046,9 @@ A reference that more than one card of one scope carries (compared under
 `equivalent` false, since which card stands for which is not known;
 `repeated_references` names each with its `side`, its lines, inside a
 definition its `subcircuit`, and, when an included file holds it, that `file`.
+A file that ngspice may read in another mode than the server compared it in
+(`.incpslt` in a mode without `ps` and `lt`) is named in `not_compared` with that
+mode; `equivalent` is then null, whatever the lists hold, and a warning says so.
 In either mode `values_read_otherwise` summarizes the values of each side's
 files that an LTspice build the session may run reads as another number than
 the comparison does, one summary per build and kind of reading (see

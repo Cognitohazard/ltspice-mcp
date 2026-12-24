@@ -15,9 +15,9 @@ from typing import Literal
 from ltspice_mcp.errors import NetlistError
 from ltspice_mcp.lib.component_value import apply_value_to_instance
 from ltspice_mcp.lib.deck_staging import (
-    STAGED_COPY_FAMILY,
     rewrite_staged_references,
     scan_include_references,
+    staged_copy_family,
     staged_reference_target,
 )
 from ltspice_mcp.lib.encoding import unmatched_name_note
@@ -353,7 +353,7 @@ class TargetEditor:
         refs = scan_include_references(
             block,
             source,
-            family=STAGED_COPY_FAMILY,
+            family=staged_copy_family(self.profile.library_reader.family),
             depth=1,
             exists=lambda p: p.resolve() in self.original,
         )
@@ -363,7 +363,11 @@ class TargetEditor:
                 raise NetlistError(f"missing cloned include {ref.raw_path}")
             destination = self._clone_fragment(target, owner, mapping, copies)
             rewritten = rewrite_staged_references(
-                emit([ref.card]), source, {target: destination.name}, depth=1
+                emit([ref.card]),
+                source,
+                {target: destination.name},
+                depth=1,
+                family=self.profile.library_reader.family,
             )
             replacement = lex(rewritten).cards[0]
             ref.card.raw_lines = replacement.raw_lines

@@ -2159,7 +2159,9 @@ def _include_referrers(closure: _DeckClosure) -> dict[int, set[int]]:
     by_path = {file.path.resolve(): file.index for file in closure.files}
     referrers: dict[int, set[int]] = {file.index: set() for file in closure.files}
     for file in closure.files:
-        for target in staged_reference_targets(file.text, file.path, depth=file.depth):
+        for target in staged_reference_targets(
+            file.text, file.path, depth=file.depth, family=closure.family
+        ):
             index = by_path.get(target)
             if index is not None and index != file.index:
                 referrers[index].add(file.index)
@@ -2220,9 +2222,9 @@ def _write_case_includes(
         # A card the simulator never reads is neither repointed nor folded, as
         # staging left it.
         rewritten = rewrite_staged_reference_cards(
-            lexed.read, file.path, renames, depth=file.depth
+            lexed.read, file.path, renames, depth=file.depth, family=closure.family
         )
-        if fold_micro_suffix_cards(lexed.read) or rewritten:
+        if fold_micro_suffix_cards(lexed.read, closure.family) or rewritten:
             texts[index] = emit(lexed.cards)
         if index == 0:
             continue

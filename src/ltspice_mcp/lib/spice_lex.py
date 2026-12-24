@@ -71,12 +71,6 @@ def include_head(head: str, family: str | None) -> str | None:
     return head if head in INCLUDE_HEADS else None
 
 
-def names_a_path(head: str) -> bool:
-    """Whether the operand of a directive that starts with ``head`` is a path
-    in a copy staging wrote, whichever simulator reads it."""
-    return head in INCLUDE_HEADS or head.startswith(KEPT_INCLUDE_HEADS)
-
-
 #: The heads of an options card, casefolded: LTspice 26 and LTspice XVII read
 #: ``.opt`` as ``.options`` (``deck/card_grid_directive_variants_lower`` and
 #: ``_upper``). ``is_options_card`` asks it. ngspice takes any directive whose

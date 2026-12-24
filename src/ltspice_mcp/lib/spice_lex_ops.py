@@ -55,9 +55,9 @@ from ltspice_mcp.lib.spice_lex import (
     SpiceLexError,
     SpiceLexErrorCategory,
     find_matching_ends,
+    include_head,
     lex,
     line_break,
-    names_a_path,
 )
 from ltspice_mcp.lib.spice_lex_views import (
     InstanceLine,
@@ -411,33 +411,40 @@ def _unquoted_spans(body: str) -> Iterator[tuple[int, int]]:
         start = closing + 1
 
 
-def _text_spans(card: SpiceCard) -> Iterator[tuple[int, int]]:
+def _text_spans(card: SpiceCard, family: str | None = None) -> Iterator[tuple[int, int]]:
     """The spans of ``card``'s body that hold SPICE text rather than a name.
 
-    An include-family directive's operand is a path, and a double-quoted string
+    The operand of a directive the simulator ``family`` reads a file for
+    (``spice_lex.include_head``) is a path, and a double-quoted string
     is a file name or a label, so neither is yielded. Comments never reach a
     body, and a ``.control`` block has none.
     """
     body = card.body
-    if card.kind == "directive" and names_a_path(body.split(None, 1)[0].casefold()):
+    if card.kind == "directive" and (
+        include_head(body.split(None, 1)[0].casefold(), family) is not None
+    ):
         return
     yield from _unquoted_spans(body)
 
 
-def value_suffix_sites(cards: Iterable[SpiceCard]) -> list[ValueSuffixSite]:
+def value_suffix_sites(
+    cards: Iterable[SpiceCard], family: str | None = None
+) -> list[ValueSuffixSite]:
     """Every number in ``cards`` whose suffix position holds a non-ASCII character.
 
     Comments never reach a card body, and a ``.control`` block has none, so
     neither is scanned. Include-family paths, where a digit-then-µ run is part
     of a file name, and double-quoted strings are skipped. A caller scanning a
     root deck drops its title card first: line 1 is never read as a value.
+    ``family`` is the simulator that reads the cards, None where the caller is
+    not told: ngspice reads a file for more directives than the others.
     """
     sites: list[ValueSuffixSite] = []
     for card in cards:
         body = card.body
         if not body or body.isascii():
             continue
-        for start, end in _text_spans(card):
+        for start, end in _text_spans(card, family):
             for match in _SUFFIX_SITE_RE.finditer(body, start, end):
                 number, suffix, tail = match.groups()
                 sites.append(
@@ -463,14 +470,17 @@ MICRO_SIGN_READERS = (
 )
 
 
-def fold_micro_suffix_cards(cards: list[SpiceCard]) -> tuple[ValueSuffixSite, ...]:
+def fold_micro_suffix_cards(
+    cards: list[SpiceCard], family: str | None
+) -> tuple[ValueSuffixSite, ...]:
     """Spell every micro-sign scale suffix in ``cards`` as ``u``, in place.
 
     Returns the sites folded, whose ``token`` keeps the original spelling.
     Only the suffix character changes: comments, names, paths and every other
-    character of the deck are left as they are. Why: ``MICRO_SIGN_READERS``.
+    character of the deck are left as they are (``family``, the simulator that
+    reads the cards, decides which directives name a path). Why: ``MICRO_SIGN_READERS``.
     """
-    folded = tuple(site for site in value_suffix_sites(cards) if site.micro)
+    folded = tuple(site for site in value_suffix_sites(cards, family) if site.micro)
     for site in folded:
         site.card.replace_span(site.offset, site.offset + 1, "u")
     return folded

@@ -18,6 +18,7 @@ each: the value tells which file ngspice read.
 from __future__ import annotations
 
 import ast
+import asyncio
 import re
 import shutil
 import subprocess
@@ -58,6 +59,7 @@ from ltspice_mcp.state import SessionState
 from tests._source_scan import modules, scopes
 from tests.conftest import (
     LIVENESS_S,
+    SyncApi,
     dispatched,
     fake_artifact_paths,
     needs_controlled_startup,
@@ -487,9 +489,10 @@ async def test_a_file_read_in_place_says_its_names_are_not_checked_and_where_the
     deck = _deck(project, f'.include "{live}"\n', ["i"])
     monkeypatch.chdir(start)
 
-    receipt = await _run(_session(project), deck, allow_live_includes=True)
+    state = _session(project)
+    receipt = await _run(state, deck, allow_live_includes=True)
 
-    assert await _currents(_session(project), receipt, ["i"]) == {"i": [pytest.approx(0.1)]}
+    assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(0.1)]}
     (said,) = [o for o in receipt["observations"] if o["code"] == "live_include"]
     assert said["evidence"]["started_in"] == str(start)
     assert "the files its cards name are not checked, not copied" in said["detail"]
@@ -506,10 +509,8 @@ async def test_a_file_read_in_place_says_its_names_are_not_checked_and_where_the
     assert "live_include" not in [o["code"] for o in receipt.get("observations", [])]
 
     _write(live, f'* live\n.include "{beside}"\n')
-    receipt = await _run(
-        _session(project), deck, allow_live_includes=True, request_id="full-paths"
-    )
-    assert await _currents(_session(project), receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
+    receipt = await _run(state, deck, allow_live_includes=True, request_id="full-paths")
+    assert await _currents(state, receipt, ["i"]) == {"i": [pytest.approx(1.0)]}
 
 
 @pytest.mark.parametrize("dialect", ["ngspice", "ltspice", "qspice", "xyce"])
@@ -1358,7 +1359,7 @@ async def test_a_copy_of_a_deck_with_these_spellings_is_varied(work_dir: Path):
         "k": [pytest.approx(1.0), pytest.approx(1.0)],
     }
     staged = _stage(deck)
-    named = staged_reference_targets(staged.text, staged.staged_deck, depth=0)
+    named = staged_reference_targets(staged.text, staged.staged_deck, depth=0, family="ngspice")
     assert [path.name for path in named] == ["a.i", "b.i"]
 
 
@@ -1458,10 +1459,111 @@ def test_a_micro_sign_in_the_name_of_a_file_is_not_folded(head: str, tmp_path: P
 
     staged = _stage(deck)
 
-    (named,) = staged_reference_targets(staged.text, staged.staged_deck, depth=0)
+    (named,) = staged_reference_targets(staged.text, staged.staged_deck, depth=0, family="ngspice")
     assert named.is_file()
     # The head that changes the mode the file is read in stays.
     assert (".INCPSLT2" in staged.text) is (head == ".INCPSLT2")
+
+
+@pytest.mark.parametrize("dialect", ["ltspice", "qspice", "xyce"])
+@pytest.mark.parametrize("head", [".incpslt", ".libsave", ".incl"])
+def test_only_ngspice_has_a_path_on_a_card_no_other_simulator_reads_a_file_for(
+    head: str, dialect: str, tmp_path: Path
+):
+    """A staged copy keeps ``.incpslt`` as written for every simulator, so its
+    text does not say who reads it: a reader of ngspice's copies says so, and
+    one that does not finds the cards every simulator reads."""
+    project = tmp_path / "proj"
+    named = _write(project / "f", _value("i", BESIDE_THE_CARD))
+    deck = _deck(project, f"{head} 10\N{MICRO SIGN}.i\n{head} {named}\n", [])
+
+    staged = stage_deck(deck, tmp_path / "stage", [project], origin=deck, dialect=dialect)
+
+    # What follows such a head is no path to these, so its micro sign is folded.
+    assert f"{head} 10u.i\n{head} {named}\n" in staged.text
+    assert [entry.path for entry in staged.manifest] == [deck]
+    for family in (dialect, None):
+        assert (
+            staged_reference_targets(staged.text, staged.staged_deck, depth=0, family=family) == []
+        )
+    of_ngspice = staged_reference_targets(
+        staged.text, staged.staged_deck, depth=0, family="ngspice"
+    )
+    assert named in of_ngspice
+
+
+def _read_in_two_modes(work_dir: Path) -> tuple[Path, Path]:
+    """Two decks that differ only in the card that names one file, which
+    ngspice-47 reads in two modes in hsa: the resistor's own ``m`` is
+    multiplied by the call's in one (6 mA) and replaced by it in the other."""
+    _write(work_dir / "s.inc", "* s\n.subckt s a b\nR1 a b 1k m=2\n.ends\n")
+    plain, other = (
+        _write(
+            work_dir / f"{name}.cir",
+            f"* {name}\n{head} s.inc\nVi i 0 1\nX1 i 0 s m=3\n.op\n.end\n",
+        )
+        for name, head in (("a", ".include"), ("b", ".incpslt"))
+    )
+    return plain, other
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+@pytest.mark.parametrize("checks", [None, ["compare"]])
+@pytest.mark.parametrize("swapped", [False, True])
+async def test_two_decks_ngspice_may_read_in_two_modes_are_not_called_equivalent(
+    swapped: bool, checks: list[str] | None, work_dir: Path
+):
+    plain, other = _read_in_two_modes(work_dir)
+    tested, reference = (plain, other) if swapped else (other, plain)
+    state = _session(work_dir, "hsa")
+    asked: dict[str, Any] = {
+        "path": str(tested),
+        "compare": {"reference": str(reference)},
+        **({"checks": checks} if checks else {}),
+    }
+
+    def check(reply: dict[str, Any]) -> None:
+        comparison = reply["comparison"]
+        assert comparison["equivalent"] is None
+        (said,) = comparison["not_compared"]
+        side = "reference" if swapped else "netlist under test"
+        assert said.startswith(f"In the {side}, the content of s.inc was not checked")
+        assert "ngspice-42 in the run's mode 'hsa'" in said
+        assert f"So {work_dir / 's.inc'} was not compared as ngspice reads it." in said
+
+    reply = await dispatched(state, "verify_circuit", **asked)
+    check(reply)
+    assert reply["outcome"] == "partial"
+    assert any("so 'equivalent' is null" in warning for warning in reply["warnings"])
+    check(await asyncio.to_thread(lambda: SyncApi(state).verify_circuit(**asked)))
+
+    # In a mode with both flags the file is read in one way, so it is compared.
+    comparison = (await dispatched(_session(work_dir), "verify_circuit", **asked))["comparison"]
+    assert comparison["equivalent"] is True
+    assert "not_compared" not in comparison
+
+
+@needs_ngspice
+@pytest.mark.asyncio
+async def test_a_file_named_twice_is_not_compared_when_either_card_changes_its_mode(
+    work_dir: Path,
+):
+    plain, _other = _read_in_two_modes(work_dir)
+    both = _write(
+        work_dir / "c.cir", plain.read_text("utf-8").replace("s.inc\n", "s.inc\n.incpslt s.inc\n")
+    )
+
+    reply = await dispatched(
+        _session(work_dir, "hsa"),
+        "verify_circuit",
+        path=str(both),
+        checks=["compare"],
+        compare={"reference": str(plain)},
+    )
+
+    assert reply["comparison"]["equivalent"] is None
+    assert len(reply["comparison"]["not_compared"]) == 1
 
 
 def test_a_section_opened_by_another_spelling_is_one_in_the_copy(tmp_path: Path):

@@ -28,6 +28,7 @@ from ltspice_mcp.lib.ngspice_compat import (
 from ltspice_mcp.lib.pathutil import resolve_safe_path
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.spice_lex import (
+    INCLUDE_HEADS,
     KEPT_INCLUDE_HEADS,
     SpiceCard,
     SpiceLexError,
@@ -37,7 +38,6 @@ from ltspice_mcp.lib.spice_lex import (
     emit,
     include_head,
     lex_for_edit,
-    names_a_path,
     tokenize_body,
     unreadable_cards,
 )
@@ -886,7 +886,7 @@ def stage_deck(
             # Before the fold, which skips the path of a card it knows for an
             # include.
             respelled = _write_known_heads(parsed.read, dialect)
-            folded = fold_micro_suffix_cards(parsed.read)
+            folded = fold_micro_suffix_cards(parsed.read, dialect)
             # The fold changes what a value means only where the cp1252 reader
             # reads the file's sign otherwise (stored_values).
             if (
@@ -1056,32 +1056,42 @@ def stage_deck(
     )
 
 
-#: The family a staged copy's references are split as, by the readers of
-#: staged copies below: every family reads a staged copy alike, since
-#: staging writes an LTspice path of more than one word in quotes
-#: (``stage_deck``) and splits every other family's as ngspice does.
-STAGED_COPY_FAMILY: str | None = None
+def staged_copy_family(family: str | None) -> str | None:
+    """The family a staged copy's references are split as, by the readers of
+    staged copies below, for a run on ``family``.
+
+    Every family's copy is split alike, since staging writes an LTspice path
+    of more than one word in quotes (``stage_deck``) and splits every other
+    family's as ngspice does. What differs is which cards name a file: only
+    ngspice reads one for ``.incpslt`` and ``.libsave``, which its copy keeps
+    (``KEPT_INCLUDE_HEADS``), so a reader of ngspice's copies says so. None, for
+    another simulator or a reader not told which, finds the cards every
+    simulator reads."""
+    return family if family == "ngspice" else None
 
 
-def staged_reference_targets(text: str, source: Path, *, depth: int) -> list[Path]:
-    """Return the resolved paths one staged file's include references name.
+def staged_reference_targets(
+    text: str, source: Path, *, depth: int, family: str | None = None
+) -> list[Path]:
+    """Return the resolved paths one staged file's include references name, in
+    a copy staged for the simulator ``family`` (``staged_copy_family``).
 
     At ``depth`` 0 the file is the deck, and its references are the ones
     staging followed: none in its title or after its ``.END``.
     """
     return staged_card_reference_targets(
-        lex_for_edit(text, deck=depth == 0).read, source, depth=depth
+        lex_for_edit(text, deck=depth == 0).read, source, depth=depth, family=family
     )
 
 
 def staged_card_reference_targets(
-    cards: list[SpiceCard], source: Path, *, depth: int
+    cards: list[SpiceCard], source: Path, *, depth: int, family: str | None = None
 ) -> list[Path]:
     """Resolve staged references from cards already parsed for this file."""
     return [
         staged_reference_target(source, reference.raw_path).resolve()
         for reference in scan_include_references(
-            cards, source, family=STAGED_COPY_FAMILY, depth=depth
+            cards, source, family=staged_copy_family(family), depth=depth
         )
     ]
 
@@ -1092,6 +1102,7 @@ def rewrite_staged_references(
     renames: dict[Path, str],
     *,
     depth: int,
+    family: str | None = None,
 ) -> str:
     """Repoint include references at renamed copies sitting beside the originals.
 
@@ -1106,7 +1117,9 @@ def rewrite_staged_references(
     lexed = lex_for_edit(text, deck=depth == 0)
     return (
         emit(lexed.cards)
-        if rewrite_staged_reference_cards(lexed.read, source, renames, depth=depth)
+        if rewrite_staged_reference_cards(
+            lexed.read, source, renames, depth=depth, family=family
+        )
         else text
     )
 
@@ -1117,6 +1130,7 @@ def rewrite_staged_reference_cards(
     renames: dict[Path, str],
     *,
     depth: int,
+    family: str | None = None,
 ) -> bool:
     """``rewrite_staged_references`` over cards already lexed, in place.
 
@@ -1124,7 +1138,7 @@ def rewrite_staged_reference_cards(
     """
     changed = False
     for reference in scan_include_references(
-        cards, source, family=STAGED_COPY_FAMILY, depth=depth
+        cards, source, family=staged_copy_family(family), depth=depth
     ):
         target = staged_reference_target(source, reference.raw_path).resolve()
         name = renames.get(target)
@@ -1273,15 +1287,6 @@ def scan_include_references(
             continue
         written = tokens[0].text.casefold()
         head = include_head(written, family)
-        if (
-            head is None
-            and family is None
-            and written.startswith(KEPT_INCLUDE_HEADS)
-            and is_absolute_reference(unquote(tokens[1].text))
-        ):
-            # A staged copy for ngspice, which names each file by its full
-            # path; a copy for another simulator leaves such a card as written.
-            head = include_head(written, "ngspice")
         if head is None:
             continue
         is_lib = head == ".lib"
@@ -2063,7 +2068,11 @@ def _write_known_heads(cards: list[SpiceCard], family: str | None) -> bool:
     for card in cards:
         written = directive_head(card) if card.kind == "directive" else ""
         head = include_head(written, family)
-        if head is not None and not names_a_path(written):
+        if (
+            head is not None
+            and written not in INCLUDE_HEADS
+            and not written.startswith(KEPT_INCLUDE_HEADS)
+        ):
             card.replace_span(0, len(written), head)
             changed = True
     return changed

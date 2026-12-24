@@ -417,7 +417,8 @@ STRUCTURAL_DELTA_PROPS: dict[str, Any] = {
         "description": (
             "What the delta did not compare, so an empty list above says nothing "
             "about it: connections (always, in structural_diff mode), a definition "
-            "a deck gives more than once in one scope, included files' cards."
+            "a deck gives more than once in one scope, included files' cards, and in "
+            "equivalence mode a file ngspice may read in another mode."
         ),
     },
 }
@@ -880,7 +881,8 @@ COMPARISON_SCHEMA: dict[str, Any] = {
             "description": (
                 "The overall verdict. In equivalence mode: structurally isomorphic, "
                 "no component, value, parameter, anchor or arity difference, and the "
-                "same directives. In structural_diff mode: the delta is empty; null "
+                "same directives; null when a file was not compared in the mode ngspice "
+                "reads it in (not_compared). In structural_diff mode: the delta is empty; null "
                 "when a deck could not be parsed or a definition or reference was not "
                 "compared (not_compared), and never a statement about connections."
             ),
@@ -2223,17 +2225,35 @@ def compare_equivalence(
         )
     added, removed = circuit_directive_delta(ref_graph, cand_graph, comparison.calls)
     directives_equivalent = not added and not removed
+    # A file ngspice may read in another mode was compared as the server reads
+    # it, so neither a match nor a difference is known to be the simulator's.
+    not_compared = [
+        f"In the {side}, {why}. So {file} was not compared as ngspice reads it."
+        for side, graph in (("reference", ref_graph), ("netlist under test", cand_graph))
+        for file, why in graph.other_mode
+    ]
     payload: dict[str, Any] = {
         "mode": "equivalence",
         **comparison.as_dict(),
-        "equivalent": comparison.equivalent and directives_equivalent,
+        "equivalent": None if not_compared else comparison.equivalent and directives_equivalent,
         "directives_equivalent": directives_equivalent,
         "directives_added": added,
         "directives_removed": removed,
+        **({"not_compared": not_compared} if not_compared else {}),
     }
+    warnings = (
+        [
+            "ngspice may read a file that one of the decks includes in another mode than "
+            "the server compared it in, so 'equivalent' is null; comparison.not_compared "
+            "names the file and the mode. Name the file with .include to have it read in "
+            "the run's mode."
+        ]
+        if not_compared
+        else []
+    )
     if readings_out is not None:
         readings_out.extend((*ref_graph.readings, *cand_graph.readings))
-    return payload, findings, None, []
+    return payload, findings, None, warnings
 
 
 def _read_side(

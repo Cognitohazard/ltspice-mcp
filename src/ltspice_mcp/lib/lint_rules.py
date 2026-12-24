@@ -1634,7 +1634,7 @@ def _value_suffix_findings(
     for path, text, cards, _codec in context.files:
         sites = [
             site
-            for site in value_suffix_sites(cards)
+            for site in value_suffix_sites(cards, context.reader.family)
             if not site.micro and site.mojibake == mojibake
         ]
         if not sites:

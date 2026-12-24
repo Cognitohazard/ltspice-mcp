@@ -100,6 +100,7 @@ from ltspice_mcp.lib.deck_staging import (
     closure_depth,
     library_read,
     locate_reference,
+    read_in_another_mode,
     scan_include_references,
 )
 from ltspice_mcp.lib.device_names import fold_name, path_text
@@ -368,6 +369,11 @@ class NetlistGraph:
     #: Each value of the files read that a recorded LTspice build reads as
     #: another number than the graph holds (``stored_values``).
     readings: tuple[OtherReading, ...] = ()
+    #: Each included file whose content the reader may read in another mode
+    #: than it was read in here, and why
+    #: (``deck_staging.read_in_another_mode``), so what the graph holds of it
+    #: is not known to be what the simulator reads.
+    other_mode: tuple[tuple[Path, str], ...] = ()
     #: Each reference more than one instance card of one scope carries
     #: (``spice_lex_views.repeated_references``), in the deck's own text (file
     #: None) or in a subcircuit body of a file it includes (that file).
@@ -916,6 +922,7 @@ def parse_netlist_graph(
         directives=directives,
         definition_includes=tuple(card for card in registry.definitions_only if id(card) in held),
         readings=tuple(registry.readings),
+        other_mode=tuple(registry.other_mode.items()),
         repeated_references=(
             *((None, repeat) for repeat in repeated_references(cards)),
             *registry.repeats,
@@ -952,6 +959,8 @@ class _SubcktRegistry:
     files: dict[tuple[Path, str | None], bool] = field(default_factory=dict)
     #: The readings of the values of every file read (``stored_values``).
     readings: list[OtherReading] = field(default_factory=list)
+    #: ``NetlistGraph.other_mode``, by file.
+    other_mode: dict[Path, str] = field(default_factory=dict)
     #: Each reference repeated in a subcircuit body of an included file, with
     #: that file (``spice_lex_views.repeated_references``).
     repeats: list[tuple[str, RepeatedReference]] = field(default_factory=list)
@@ -1270,6 +1279,11 @@ def _follow_include(
         key = named.resolve() if located.path is None else named
     except OSError:
         return missing("unresolvable path")
+    # Before the file is looked up among those read: it may have been read for
+    # a card that does not change the mode.
+    unchecked = read_in_another_mode(reference, registry.reader.library_reader)
+    if unchecked is not None and located.refused is None and path.is_file():
+        registry.other_mode.setdefault(named, unchecked)
     selected = (key, section.casefold() if section is not None else None)
     if selected in seen:
         # Already contributed; revisiting is how an include cycle stops. One
