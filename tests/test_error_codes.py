@@ -532,6 +532,7 @@ FROZEN_ERROR_CODES = (
     "idempotency_conflict",
     "identical_samples",
     "image_unavailable",
+    "include_mode_not_checked",
     "include_unstaged",
     "instance_parameter_not_taken",
     "instance_parameter_unestablished",

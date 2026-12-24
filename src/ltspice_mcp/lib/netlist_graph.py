@@ -116,6 +116,7 @@ from ltspice_mcp.lib.spice_lex import (
     SpiceLexError,
     copies_by_name,
     directive_head,
+    include_head,
     iter_by_kind,
     lex_deck,
     settle_definitions,
@@ -1180,7 +1181,7 @@ def _collect_subckts(
             continue
         included = references.get(id(card))
         if included is None:
-            if not card.scope and not _definition_neutral(card):
+            if not card.scope and not _definition_neutral(card, library_reader.family):
                 only_definitions = False
             continue
         defines_only = _follow_include(
@@ -1201,13 +1202,14 @@ def _collect_subckts(
     return only_definitions
 
 
-def _definition_neutral(card: SpiceCard) -> bool:
+def _definition_neutral(card: SpiceCard, family: str | None) -> bool:
     """Whether a card outside every definition, and no include, says nothing
     about the circuit: a blank, a comment, ``.end``, or a library's section
     marker (``.lib <name>`` declaring one, ``.endl`` closing it)."""
     if card.kind in ("blank", "comment", "end", "subckt", "ends"):
         return True
-    return directive_head(card) in (".lib", ".endl")
+    head = directive_head(card)
+    return head == ".endl" or include_head(head, family) == ".lib"
 
 
 def _follow_include(

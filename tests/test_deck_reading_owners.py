@@ -644,6 +644,29 @@ def _keys_a_card_by_reference(function: ast.AST) -> bool:
     )
 
 
+#: The modules that name the include heads themselves, each with why it does
+#: not ask ``spice_lex.include_head`` which of them a simulator reads.
+_INCLUDE_HEAD_USERS: dict[str, str] = {
+    "lib/spice_lex.py": "defines them, and splits a library a person wrote for LTspice",
+    "lib/deck_staging.py": "keeps the head of a staged copy that every reader of it knows",
+    "lib/spice_lex_ops.py": "skips a path when it looks for numbers, whichever simulator reads it",
+    "lib/experiment_inputs.py": "reads frozen copies, whose heads staging wrote",
+}
+
+
+def test_which_heads_a_simulator_reads_a_file_for_is_asked_in_one_place():
+    found = {
+        path
+        for path, tree in modules().items()
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id in ("INCLUDE_HEADS", "KEPT_INCLUDE_HEADS")
+    }
+    assert found == _INCLUDE_HEAD_USERS.keys(), (
+        "Ask spice_lex.include_head whether a card names a file to its simulator; an entry "
+        "here says why a module need not"
+    )
+
+
 def test_a_card_keyed_by_its_reference_is_keyed_in_its_scope():
     found = {
         f"{path}:{name}"

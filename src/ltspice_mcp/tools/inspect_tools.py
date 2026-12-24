@@ -253,11 +253,11 @@ from ltspice_mcp.lib.simulator_build import (
 )
 from ltspice_mcp.lib.spice_lex import (
     AS_WRITTEN,
-    INCLUDE_HEADS,
     LexResult,
     SpiceCard,
     SpiceLexError,
     directive_head,
+    include_head,
     lex_deck,
     subckt_definitions,
 )
@@ -1603,7 +1603,11 @@ def _deck_node(
             f"does not read: it lists the deck's own cards. {HIERARCHY_CALL} "
             "lists the nodes of each subcircuit instance."
         )
-    included = sum(1 for card in cards if not card.scope and directive_head(card) in INCLUDE_HEADS)
+    included = sum(
+        1
+        for card in cards
+        if not card.scope and include_head(directive_head(card), reader.simulator)
+    )
     if included:
         message += (
             f" The deck reads {included} more file{'s' if included > 1 else ''} through "

@@ -2236,7 +2236,9 @@ def compare_equivalence(
     return payload, findings, None, []
 
 
-def _read_side(source: str | Path | StoredDeck, label: str) -> tuple[str, Deck, str | None]:
+def _read_side(
+    source: str | Path | StoredDeck, label: str, family: str | None
+) -> tuple[str, Deck, str | None]:
     """``(name, deck, parse_error)`` for one side of a structural diff.
 
     ``label`` names a side given as text. An unreadable side is an empty deck and
@@ -2246,13 +2248,15 @@ def _read_side(source: str | Path | StoredDeck, label: str) -> tuple[str, Deck, 
     where = source.path if isinstance(source, StoredDeck) else source
     name = where.name if isinstance(where, Path) else label
     try:
-        return name, read_deck(source), None
+        return name, read_deck(source, family), None
     except Exception as e:  # unreadable for any reason: reported, never raised
         return name, Deck(), f"{name} could not be parsed ({e})"
 
 
 def _structural_diff(
-    reference: str | Path | StoredDeck, candidate: str | Path | StoredDeck
+    reference: str | Path | StoredDeck,
+    candidate: str | Path | StoredDeck,
+    family: str | None = None,
 ) -> tuple[dict[str, Any], list[str], bool, bool, tuple[OtherReading, ...]]:
     """Added/removed/changed component and directive delta between two netlists.
 
@@ -2269,8 +2273,8 @@ def _structural_diff(
     of one scope carries, was left out (``read_deck``), which the delta's
     ``not_compared`` states.
     """
-    name_a, ref, err_a = _read_side(reference, "the reference netlist text")
-    name_b, cand, err_b = _read_side(candidate, "the netlist under test")
+    name_a, ref, err_a = _read_side(reference, "the reference netlist text", family)
+    name_b, cand, err_b = _read_side(candidate, "the netlist under test", family)
     warnings = parse_failure_warnings([(name_a, err_a), (name_b, err_b)])
     both_parsed = err_a is None and err_b is None
     return (
@@ -2286,9 +2290,11 @@ def compare_structural(
     reference: str | Path | StoredDeck,
     candidate: str | Path | StoredDeck,
     *,
+    family: str | None = None,
     readings_out: list[OtherReading] | None = None,
 ) -> CompareResult:
-    """structural_diff mode over two netlists, each given as a path or as text.
+    """structural_diff mode over two netlists, each given as a path or as text,
+    which the simulator ``family`` reads.
 
     A schematic path is refused rather than read: its attributes and TEXT blocks
     are not the cards its export holds, so diffing one against a netlist reports
@@ -2303,7 +2309,9 @@ def compare_structural(
             )
             return None, [], _failure("compare", error, where=str(side)), []
     try:
-        diff, warnings, both_parsed, unread, readings = _structural_diff(reference, candidate)
+        diff, warnings, both_parsed, unread, readings = _structural_diff(
+            reference, candidate, family
+        )
         # The readings of the two sides' stored bytes (a side given as text has
         # none), for the caller to state; diff_vs_prior compares server
         # exports and states none.
@@ -2367,7 +2375,12 @@ def compare_netlists(
     """
     readings: list[OtherReading] = []
     if spec.mode == "structural_diff":
-        compared = compare_structural(reference, candidate, readings_out=readings)
+        compared = compare_structural(
+            reference,
+            candidate,
+            family=session_reader(state).library_reader.family,
+            readings_out=readings,
+        )
     else:
         compared = compare_equivalence(
             reference,

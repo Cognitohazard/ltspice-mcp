@@ -20,6 +20,7 @@ from ltspice_mcp.lib.encoding import (
 )
 from ltspice_mcp.lib.experiment_types import ManifestEntry
 from ltspice_mcp.lib.ngspice_compat import (
+    compat_flags,
     drops_lib_sections,
     reads_lib_as_includes,
     rejects_lib,
@@ -28,12 +29,14 @@ from ltspice_mcp.lib.pathutil import resolve_safe_path
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.spice_lex import (
     INCLUDE_HEADS,
+    KEPT_INCLUDE_HEADS,
     SpiceCard,
     SpiceLexError,
     Token,
     TokenKind,
     directive_head,
     emit,
+    include_head,
     lex_for_edit,
     tokenize_body,
     unreadable_cards,
@@ -184,7 +187,7 @@ class IncludeReference:
 
     ``token`` spans the path as written: for LTspice, which reads the rest of
     a ``.lib`` line as one path, every word after ``.lib``. ``head`` is the
-    card's head, folded (``.lib``, ``.include``). ``first_word`` is, for such
+    head the simulator reads the card as (``spice_lex.include_head``). ``first_word`` is, for such
     an LTspice path of more than one word, its first word when that alone
     names a file: what a reader that splits off a section would have read,
     and ``first_word_file`` the file it names. ``source`` is the file that
@@ -594,8 +597,9 @@ def stage_deck(
                 )
                 if written is not None:
                     replaced.append(written)
+                _write_head(reference)
 
-            for card, error in unreadable_references(parsed.read):
+            for card, error in unreadable_references(parsed.read, dialect):
                 raise DeckStagingError(
                     "include_unstaged",
                     f"Cannot stage the reference on line {card.line_start} of "
@@ -619,6 +623,20 @@ def stage_deck(
                 # ``named`` is the file as its cards are read, ``target_resolved``
                 # the one the sandbox judges: a link's target.
                 named = located.card_file
+                if (unchecked := read_in_another_mode(reference, reader)) is not None:
+                    observations.append(
+                        {
+                            "code": "include_mode_not_checked",
+                            "kind": "coverage",
+                            "detail": f"{unchecked[:1].upper()}{unchecked[1:]}. Name it with "
+                            ".include to have it read in the run's mode.",
+                            "evidence": {
+                                "file": str(resolved),
+                                "line": reference.card.line_start,
+                                "reference": reference.raw_path,
+                            },
+                        }
+                    )
                 target_resolved = resolve_existing(named) if named is not None else None
                 target_root = None
                 if target_resolved is not None:
@@ -649,7 +667,7 @@ def stage_deck(
                         if missing:
                             raise DeckStagingError(
                                 "include_unstaged",
-                                f"Cannot stage {reference.head} {reference.raw_path} on line "
+                                f"Cannot stage {directive_head(reference.card)} {reference.raw_path} on line "
                                 f"{reference.card.line_start} of {resolved}: {reason}"
                                 + (
                                     ", or pass allow_live_includes: true to pass the card "
@@ -1182,7 +1200,7 @@ def scan_include_references(
     ``source`` only.
     """
     probe = reader or _family_reader(family)
-    closed = _closed_sections(cards)
+    closed = _closed_sections(cards, family)
     references: list[IncludeReference] = []
     for card in cards:
         if card.kind != "directive":
@@ -1190,16 +1208,28 @@ def scan_include_references(
         try:
             tokens = tokenize_body(card.body)
         except SpiceLexError:
-            if directive_head(card) in INCLUDE_HEADS:
+            if include_head(directive_head(card), family) is not None:
                 # Which file it names is not known, so the references read
                 # are not all of them. Staging refuses the card by its line
                 # (``unreadable_references``) before reading any.
                 raise
             continue  # a directive that names no file
         tokens = [token for token in tokens if token.kind != TokenKind.COMMENT_TRAIL]
-        if len(tokens) < 2 or tokens[0].text.casefold() not in INCLUDE_HEADS:
+        if len(tokens) < 2:
             continue
-        head = tokens[0].text.casefold()
+        written = tokens[0].text.casefold()
+        head = include_head(written, family)
+        if (
+            head is None
+            and family is None
+            and written in KEPT_INCLUDE_HEADS
+            and is_absolute_reference(unquote(tokens[1].text))
+        ):
+            # A staged copy for ngspice, which names each file by its full
+            # path; a copy for another simulator leaves such a card as written.
+            head = include_head(written, "ngspice")
+        if head is None:
+            continue
         is_lib = head == ".lib"
         path_token = tokens[1]
         raw_path = unquote(path_token.text)
@@ -1406,8 +1436,10 @@ def relative_data_path_established(dialect: str | None, *, in_deck: bool) -> boo
     return in_deck or dialect != "ltspice"
 
 
-def unreadable_references(cards: list[SpiceCard]) -> list[tuple[SpiceCard, SpiceLexError]]:
-    """The include and library cards whose path cannot be read, because the
+def unreadable_references(
+    cards: list[SpiceCard], family: str | None
+) -> list[tuple[SpiceCard, SpiceLexError]]:
+    """The include and library cards of ``family`` whose path cannot be read, because the
     card cannot be split into parts (``spice_lex.unreadable_cards``): an
     unclosed quote, brace or parenthesis, or a closer with nothing open.
     ``scan_include_references`` raises the lexer's error on any of them and
@@ -1416,7 +1448,7 @@ def unreadable_references(cards: list[SpiceCard]) -> list[tuple[SpiceCard, Spice
     return [
         (card, error)
         for card, error in unreadable_cards(cards)
-        if card.kind == "directive" and directive_head(card) in INCLUDE_HEADS
+        if card.kind == "directive" and include_head(directive_head(card), family) is not None
     ]
 
 
@@ -1455,7 +1487,8 @@ def card_sections(
     target that resolves today is refused as ambiguous.
     """
     sections: list[str | None] = []
-    closed = _closed_sections(cards)
+    family = reader.family if reader is not None else None
+    closed = _closed_sections(cards, family)
     stack: list[str] = []
     for card in cards:
         sections.append(stack[-1] if stack else None)
@@ -1465,7 +1498,7 @@ def card_sections(
             body_tokens = tokenize_body(card.body)
         except SpiceLexError:
             head = directive_head(card)
-            if head == ".lib":
+            if include_head(head, family) == ".lib":
                 # Whether it opens a section is not known; staging refuses it
                 # by its line (``unreadable_references``).
                 raise
@@ -1478,7 +1511,7 @@ def card_sections(
         head = tokens[0].text.casefold()
         if head == ".endl" and stack:
             stack.pop()
-        elif head == ".lib" and len(tokens) == 2:
+        elif include_head(head, family) == ".lib" and len(tokens) == 2:
             name = unquote(tokens[1].text)
             if name and looks_like_section_declaration(
                 name, source, depth, closed=id(card) in closed, exists=exists, reader=reader
@@ -1786,15 +1819,16 @@ def _missing_rule(reference: IncludeReference, reader: LibraryReader) -> str | N
     return None
 
 
-def _closed_sections(cards: Sequence[SpiceCard]) -> set[int]:
-    """The ``id`` of each ``.lib`` card of one name that an ``.endl`` closes:
+def _closed_sections(cards: Sequence[SpiceCard], family: str | None) -> set[int]:
+    """The ``id`` of each ``.lib`` card of ``family`` of one name that an ``.endl`` closes:
     the last one open of the name the ``.endl`` gives, or of any name when it
     gives none."""
     closed: set[int] = set()
     opened: list[tuple[str, int]] = []
     for card in cards:
         head = directive_head(card)
-        if head not in (".lib", ".endl"):
+        opens = include_head(head, family) == ".lib"
+        if not opens and head != ".endl":
             continue
         try:
             tokens = tokenize_body(card.body)
@@ -1805,7 +1839,7 @@ def _closed_sections(cards: Sequence[SpiceCard]) -> set[int]:
             for token in tokens[1:]
             if token.kind != TokenKind.COMMENT_TRAIL
         ]
-        if head == ".lib":
+        if opens:
             if len(names) == 1:
                 opened.append((names[0], id(card)))
             continue
@@ -1815,6 +1849,28 @@ def _closed_sections(cards: Sequence[SpiceCard]) -> set[int]:
                 del opened[at:]
                 break
     return closed
+
+
+def read_in_another_mode(reference: IncludeReference, reader: LibraryReader) -> str | None:
+    """Why the content of the file ``reference`` names is not checked as the
+    run reads it, or None when it is: an ``.incpslt`` card on ngspice.
+
+    ngspice-47 reads that file, and each file it includes, with the ``ps`` and
+    ``lt`` flags set whatever the run's mode, and ngspice-42 in the run's mode
+    like any include (measured: ``tests/test_staged_card_names.py``). Every
+    reader here reads it in the run's mode, which is not the same reading
+    where that mode lacks either flag.
+    """
+    if reader.family != "ngspice" or not directive_head(reference.card).startswith(".incpslt"):
+        return None
+    if compat_flags(reader.mode) >= {"ps", "lt"}:
+        return None
+    return (
+        f"the content of {reference.raw_path} was not checked as ngspice reads it: ngspice-47 "
+        "reads a file named by .incpslt, and each file that one includes, in its PSPICE and "
+        f"LTspice modes (ps and lt), and ngspice-42 in the run's mode {reader.mode or ''!r}, "
+        "which is how the server read it"
+    )
 
 
 def looks_like_section_declaration(
@@ -1941,6 +1997,16 @@ def _write_card_path(
     path = _render_absolute(file, windows_paths)
     quoted = dialect != "ltspice" and _needs_quotes(path)
     return _replace_reference(reference, path, quoted=quoted, copied=copied)
+
+
+def _write_head(reference: IncludeReference) -> None:
+    """Spell the head of a card that names a staged file as every reader of the
+    staged copy knows it: ngspice takes ``.incl`` for ``.include``
+    (``spice_lex.include_head``), and those readers are not told the simulator.
+    A head that does more than read the file stays."""
+    head = directive_head(reference.card)
+    if head not in INCLUDE_HEADS and head not in KEPT_INCLUDE_HEADS:
+        reference.card.replace_span(0, len(head), reference.head)
 
 
 def _replace_reference(

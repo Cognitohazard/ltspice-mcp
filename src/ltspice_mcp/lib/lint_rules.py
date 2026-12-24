@@ -37,12 +37,12 @@ from ltspice_mcp.lib.simulator import (
 )
 from ltspice_mcp.lib.simulator_build import Producer
 from ltspice_mcp.lib.spice_lex import (
-    INCLUDE_HEADS,
     DefinitionRule,
     SpiceCard,
     SpiceLexError,
     definition_rule,
     directive_head,
+    include_head,
     lex,
     lex_deck,
     subckt_definitions,
@@ -1118,7 +1118,7 @@ def _models_from_staged_dependencies(context: _LintContext) -> _ReachedModels:
         nonlocal complete, staged_only
         if live:
             staged_only = False
-        if blocked := unreadable_references(cards):
+        if blocked := unreadable_references(cards, reader.family):
             # Which sections it opens is not known, so the file's models are
             # all counted, as before; what it pulls in is not.
             declared.update(_declared_models(cards))
@@ -2065,7 +2065,7 @@ def save_list(
     return SaveList(
         tuple((entry.text, entry.read) for entry in coverage.saves),
         tuple(coverage.patterns),
-        includes=any(directive_head(card) in INCLUDE_HEADS for card in cards),
+        includes=any(include_head(directive_head(card), reader.family) for card in cards),
     )
 
 

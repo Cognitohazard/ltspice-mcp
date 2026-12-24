@@ -374,7 +374,7 @@ def _deck_has_sectioned_lib(netlist: Path) -> bool:
         return False
     # An include or library card that cannot be read names no section; the
     # others are read as staging reads them, as the lint rule reads them.
-    unread = {id(card) for card, _error in unreadable_references(cards)}
+    unread = {id(card) for card, _error in unreadable_references(cards, "ngspice")}
     readable = [card for card in cards if id(card) not in unread]
     try:
         references = scan_include_references(readable, netlist, family="ngspice")

@@ -31,7 +31,6 @@ from ltspice_mcp.lib.device_names import fold_name
 from ltspice_mcp.lib.format import parse_spice_value
 from ltspice_mcp.lib.redirect import same_location
 from ltspice_mcp.lib.spice_lex import (
-    INCLUDE_HEADS,
     SpiceCard,
     SpiceLexError,
     SpiceLexErrorCategory,
@@ -1335,7 +1334,7 @@ def _included_path(card: SpiceCard, holder: Path | None) -> Path | None:
     card, and for a relative path in the deck: a staged deck names each
     include by its whole path. An LTspice include may name another relative to
     itself."""
-    if card.kind != "directive" or directive_head(card) not in INCLUDE_HEADS:
+    if card.kind != "directive":
         return None
     try:
         (reference,) = scan_include_references(
