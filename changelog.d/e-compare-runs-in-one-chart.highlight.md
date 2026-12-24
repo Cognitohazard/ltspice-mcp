@@ -1,0 +1,1 @@
+**Compare runs in one chart.** `plot_waveform` draws several cases of a job with `runs`, or two runs over each other with `sources`. With `marks`, it shows crossovers, margins and settling on the curves and lists the values in a table.

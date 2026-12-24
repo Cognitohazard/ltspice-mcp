@@ -1,0 +1,1 @@
+**A run says what is wrong with the circuit and what is missing from the results.** `run_experiments` reports open pins, loose wire ends and floating nets in `circuit_checks`, and the checks never stop a run. The reply also names each `.meas` that LTspice printed as failed and each `.save` entry the results do not hold.
