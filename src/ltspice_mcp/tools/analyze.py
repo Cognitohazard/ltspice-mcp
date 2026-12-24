@@ -1444,11 +1444,13 @@ async def _sweep_values_missing(
         ):
             return None
         with contextlib.suppress(ResultError):
-            # Read into a map of its own: a call over many sweeps does not hold
-            # every raw until its last run is read.
-            read_source = await _captured_source(source, state, dict(captures), require_raw=True)
-            assert read_source.captured is not None
-            raw = services.select_raw(read_source.captured, source.plot_index)
+            # The run's first read was kept before it was given its snapshot. A
+            # raw it did not read is not kept: a call over many sweeps does not
+            # hold every raw until its last run is read.
+            read_first = captures.get(_capture_key(replace(source, identity=None)))
+            if read_first is None or read_first.raw is None:
+                read_first = await services.load_artifacts(source, state, require_raw=True)
+            raw = services.select_raw(read_first, source.plot_index)
     return await services.sweep_values_without_a_point(source, logs, state, read, raw=raw)
 
 
