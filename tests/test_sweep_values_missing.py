@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 
 from ltspice_mcp.config import ServerConfig
-from ltspice_mcp.lib import experiment_store
+from ltspice_mcp.lib import experiment_store, services
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.parser_service import select_raw
 from ltspice_mcp.lib.result_observations import (
@@ -75,6 +75,15 @@ def _how_many(count: int, why: str) -> str:
         f"hold no point there. Which values is not known, because {why}. Compare the points "
         "with the deck's .dc card."
     )
+
+
+def _given_up_lines(build: str) -> list[str]:
+    """The line ``build`` wrote of each of the five values it gave up on."""
+    last_rung = {LT26: "Pseudo Transient level 2 failed", XVII: "Pseudo Transient failed"}[build]
+    failed = read_spice_text(rec.recorded(build, f"{_FAILS}.log")).splitlines()
+    lines = [line for line in failed if line.startswith(last_rung)]
+    assert len(lines) == 5
+    return lines
 
 
 def _missing(observations: Any) -> list[dict[str, Any]]:
@@ -175,6 +184,108 @@ async def test_a_read_of_a_cases_log_alone_says_how_many(
     alone = work_dir / "alone.log"
     shutil.copyfile(rec.recorded(build, f"{_FAILS}.log"), alone)
     assert _missing((await _api(state, "measurements", str(alone))).observations) == []
+
+
+async def _measured(state: SessionState, **where: Any) -> dict[str, list[dict[str, Any]]]:
+    """What each reader of a log says of the values with no point."""
+    analyzed = await dispatched(
+        state,
+        "analyze_results",
+        sources=[{**where, "label": "run"}],
+        recipes=[{"key": "m", "metric": "measurements"}],
+    )
+    inspected = await dispatched(
+        state, "inspect", queries=[{"kind": "results", "view": "measurements", **where}]
+    )
+    (entry,) = inspected["results"]
+    path = where.get("path")
+    read = await _api(state, "measurements", *([path] if path else []), job_id=where.get("job_id"))
+    return {
+        "analyze_results": _missing(analyzed.get("observations", [])),
+        "inspect": _missing(entry["data"].get("observations", [])),
+        "measurements": _missing(read.observations),
+    }
+
+
+@pytest.mark.parametrize("results", ["present", "deleted", "unreadable"])
+@pytest.mark.parametrize("build", _BUILDS)
+async def test_every_reader_of_a_cases_log_says_how_many(
+    config: ServerConfig, work_dir: Path, build: str, results: str
+):
+    """``analyze_results``' measurements recipe reads the log, as ``inspect``
+    and the Python API do, and says what they say, whatever became of the
+    results file: the case's deck says its run was a sweep."""
+    state, job, _, raw = await _case_of(config, work_dir, build, _FAILS)
+    assert raw is not None
+    if results == "deleted":
+        raw.unlink()
+    elif results == "unreadable":
+        raw.write_bytes(b"not a results file")
+    for route, (entry,) in (await _measured(state, job_id=job.job_id)).items():
+        assert entry["detail"] == _how_many(5, "this read did not read the results file"), route
+        assert entry["evidence"]["total"] == 5, route
+        assert entry["evidence"]["reason"] == "results_not_read", route
+
+
+@pytest.mark.parametrize("case", ["raw/dc", _FAILS])
+@pytest.mark.parametrize("build", _BUILDS)
+async def test_no_results_file_is_read_for_the_statement_alone(
+    state_no_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    build: str,
+    case: str,
+):
+    """A measurements recipe reads a sweep's log and no raw: to capture it, to
+    check it before and after the recipe, and to evaluate it. A call that says
+    nothing of missing values makes the same four."""
+    reads: list[bool] = []
+    parse = services._parse_artifacts_sync
+
+    def counted(source: Any, state: Any, *, require_raw: bool, **more: Any) -> Any:
+        reads.append(require_raw)
+        return parse(source, state, require_raw=require_raw, **more)
+
+    monkeypatch.setattr(services, "_parse_artifacts_sync", counted)
+    analyzed = await dispatched(
+        state_no_sim,
+        "analyze_results",
+        sources=[{"path": str(_stage(work_dir, build, case))}],
+        recipes=[{"key": "m", "metric": "measurements"}],
+    )
+    assert len(_missing(analyzed.get("observations", []))) == (case == _FAILS)
+    assert reads == [False] * 4
+
+
+async def test_a_call_that_reads_a_log_and_a_raw_says_it_once_with_the_values(
+    config: ServerConfig, work_dir: Path
+):
+    """The measurements recipe can give only the count, and the summary the
+    values: the run is said once, by the read that knows more."""
+    state, job, _, _ = await _case_of(config, work_dir, LT26, _FAILS)
+    analyzed = await dispatched(
+        state,
+        "analyze_results",
+        sources=[{"job_id": job.job_id}],
+        recipes=[{"key": "m", "metric": "measurements"}, {"key": "s", "metric": "summary"}],
+    )
+    (entry,) = _missing(analyzed["observations"])
+    assert entry["detail"] == _WHICH
+
+
+@pytest.mark.parametrize("build", _BUILDS)
+async def test_a_transient_that_ended_says_nothing_of_a_sweep_on_any_route(
+    state_no_sim: SessionState, work_dir: Path, build: str
+):
+    """A finished transient's own log with two of the lines the sweep's log
+    holds of a value given up on: the plot is no sweep, by the decoded raw
+    and, for a read of the log, by the file's header."""
+    raw = _stage(work_dir, build, "raw/tran")
+    log = raw.with_suffix(".log")
+    text = "\n".join([*_given_up_lines(build)[:2], read_spice_text(log)])
+    log.write_text(text, encoding="utf-8")
+    assert await _said(state_no_sim, "V(out)", path=raw) == {route: [] for route in _ROUTES}
+    assert set(map(len, (await _measured(state_no_sim, path=str(raw))).values())) == {0}
 
 
 @pytest.mark.parametrize("build", _BUILDS)
@@ -442,10 +553,7 @@ async def test_a_stepped_sweep_that_lacks_values_does_not_name_them(
     deck = (INPUTS / "raw/step_dc.cir").read_text(encoding="utf-8")
     assert deck.count(".dc V1 0 4 1\n") == 1
     raw = _stage(work_dir, build, "raw/step_dc")
-    last_rung = {LT26: "Pseudo Transient level 2 failed", XVII: "Pseudo Transient failed"}[build]
-    failed = read_spice_text(rec.recorded(build, f"{_FAILS}.log")).splitlines()
-    lines = [line for line in failed if line.startswith(last_rung)]
-    assert len(lines) == 5
+    lines = _given_up_lines(build)
     log = raw.with_suffix(".log")
     text = read_spice_text(log)
     log.write_text("\n".join([*lines[:given_up], text]), encoding="utf-8")
