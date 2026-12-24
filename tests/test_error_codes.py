@@ -600,6 +600,7 @@ FROZEN_ERROR_CODES = (
     "not_found",
     "not_ltspice",
     "not_recoverable",
+    "off_log_axis",
     "op_failed",
     "open_failed",
     "open_window_differs",

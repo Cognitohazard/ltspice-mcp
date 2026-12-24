@@ -69,7 +69,7 @@ from ltspice_mcp.lib.ac_analysis import (
 )
 from ltspice_mcp.lib.ac_structure import AcStructureResult, analyze_ac_structure
 from ltspice_mcp.lib.asc_document import is_asc
-from ltspice_mcp.lib.continuation import Unfilled
+from ltspice_mcp.lib.continuation import Unfilled, mcp_call
 from ltspice_mcp.lib.decoded_raw import (
     DecodedRaw,
     PlotDescriptor,
@@ -1035,6 +1035,25 @@ def extract_cases(
             )
         )
 
+    # Points with no place on a logarithmic axis, counted once per step however
+    # many signals are drawn over it, and the steps that hold no other point.
+    off_axis = 0
+    wholly_off_axis: list[str] = []
+    if plan.x_scale == "log":
+        for case, held in zip(cases, windows, strict=True):
+            for step, (axis_w, _, _) in held.items():
+                off = int(np.count_nonzero(~(axis_w > 0)))
+                off_axis += off
+                if off == len(axis_w):
+                    of = case.case_id if case.case_id is not None else case.source_label
+                    wholly_off_axis.append(f"{'' if of is None else f'{of} '}step {step}")
+        if len(wholly_off_axis) == drawn_steps:
+            raise ResultError(
+                f"No point to draw has a {plan.x_label} above 0, and a logarithmic axis has a "
+                "place for no other. Draw a range that holds one, or a linear axis with "
+                "analyze_results' plot recipe and log_x=false."
+            )
+
     def first_wave(sig: services.Signal) -> np.ndarray:
         """``sig`` at the first windowed step of the first case that holds it."""
         for case, held in zip(cases, windows, strict=True):
@@ -1110,6 +1129,13 @@ def extract_cases(
                     at=f"{'' if named_as is None else f'in {named_as} '}at step {step}, ",
                     way_on=pointers.say("chart_singular_ratio"),
                 )
+                # The points this trace draws: on a logarithmic axis those above
+                # 0, and the reply counts the others. A time axis starts at 0 and
+                # a noise sweep may, and the rest of the curve is as good without
+                # that point. An AC response is refused instead, by
+                # prepare_ac_arrays: its margins and corners are interpolated in
+                # log frequency, so its sweep must hold no such point.
+                shown = axis_w > 0 if plan.x_scale == "log" else np.ones(len(axis_w), dtype=bool)
                 if response:
                     x, h = prepare_ac_arrays(axis_w, wave)
                     phase, warns = unwrap_phase_safe(h)
@@ -1119,15 +1145,16 @@ def extract_cases(
                         annotations, nmp = _ac_annotations(x, h)
                 else:
                     x, ys = axis_w, (np.real(wave) if np.iscomplexobj(wave) else wave,)
-                    if np.iscomplexobj(wave):
+                    if np.iscomplexobj(wave) and shown.any():
                         traces.append(
                             _Trace(
                                 f"{case.label(col.name, step)} (imag)",
-                                x,
-                                (np.imag(wave),),
+                                x[shown],
+                                (np.imag(wave)[shown],),
                                 **identity(case, f"{col.name} (imag)", step),
                             )
                         )
+                    if np.iscomplexobj(wave):
                         non_finite += int(np.count_nonzero(~np.isfinite(np.imag(wave))))
                 non_finite += sum(int(np.count_nonzero(~np.isfinite(y))) for y in ys)
                 label = case.label(col.name, step)
@@ -1137,6 +1164,10 @@ def extract_cases(
                     summaries.append(_trace_summary(plan, case, col, step, label, panel, x, ys))
                     summarized_cases.add((case.source, case.case_id))
                 total += 1
+                if not shown.any():
+                    continue
+                if not response and not shown.all():
+                    x, ys = x[shown], tuple(y[shown] for y in ys)
                 traces.append(
                     _Trace(
                         label,
@@ -1149,13 +1180,16 @@ def extract_cases(
                         ),
                     )
                 )
-        groups.append((rows, traces))
+        if traces:
+            groups.append((rows, traces))
 
     everything = [t for _, traces in groups for t in traces]
     facts: dict[str, Any] = {
         "empty_steps": empty_steps,
         "non_finite": non_finite,
         "phase_warnings": phase_warnings,
+        "off_log_axis": off_axis,
+        "wholly_off_log_axis": wholly_off_axis,
         "window_used": [
             min(float(t.x[0]) for t in everything),
             max(float(t.x[-1]) for t in everything),
@@ -1183,6 +1217,20 @@ def extract_cases(
             and not any(bool(values) for values in case.step_dicts)
         ]
     return PlotData(plan, groups, annotations, nmp, facts, "cases" if named else "steps")
+
+
+def off_log_axis_text(facts: Mapping[str, Any]) -> str | None:
+    """What a chart's reply says of the points its logarithmic axis has no
+    place for, from :func:`extract_cases`' facts; None where every point has one."""
+    count = facts["off_log_axis"]
+    if not count:
+        return None
+    whole = facts["wholly_off_log_axis"]
+    return (
+        f"{count} point(s) at or below 0 on the x axis are not drawn: a logarithmic axis has "
+        "no place for them."
+        + (f" No other point is held by {', '.join(whole)}." if whole else "")
+    )
 
 
 def _trace_summary(
@@ -4560,6 +4608,31 @@ async def _deliver(args: PlotWaveformInput, state: SessionState, chart: _Chart):
                 "detail": (
                     f"{facts['non_finite']} non-finite sample(s) are present; they render as "
                     "gaps in the plot and are left out of the trace summaries."
+                ),
+            }
+        )
+    if (off_axis := off_log_axis_text(facts)) is not None:
+        linear = mcp_call(
+            "analyze_results",
+            {
+                "sources": [{"path": Unfilled("the results file")}],
+                "recipes": [
+                    {
+                        "key": "linear",
+                        "metric": "plot",
+                        "signals": [plan.signals[0].name],
+                        "log_x": False,
+                    }
+                ],
+            },
+        )
+        observations.append(
+            {
+                "code": "off_log_axis",
+                "kind": "coverage",
+                "detail": (
+                    f"{off_axis} The trace summaries read them, and "
+                    f"{linear} draws them on a linear axis."
                 ),
             }
         )

@@ -2622,6 +2622,8 @@ async def _plot(
         min(100_000, WAVEFORM_MAX_POINTS_CAP),
         pending,
     )
+    # A record's warnings become its recipe's, with how many runs said it.
+    off_axis = an.off_log_axis_text(facts)
     return (
         {
             "artifact": {
@@ -2632,6 +2634,7 @@ async def _plot(
             },
             "series_count": facts["series_count"],
             "palette": facts["palette"],
+            **({"warnings": [off_axis]} if off_axis is not None else {}),
             **point_identity(
                 run.source,
                 steps[0][0] if len(steps) == 1 else None,

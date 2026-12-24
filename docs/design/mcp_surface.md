@@ -72,7 +72,13 @@ images to the user and pass a PNG only to the model. Each unit gets its own
 chart panel, so volts and amps never share a y-axis. The chart plots every
 sample of a trace up to 100,000 points (the `max_points` argument); above that
 it keeps the minimum and maximum of each interval and reports that it
-downsampled. The PNG is off by default (`[analysis] attach_plot`), costs
+downsampled. A logarithmic x axis has no place for a point at or below 0, such
+as the first of a transient drawn with the `plot` recipe's `log_x: true` or
+the 0 Hz point of a noise sweep: the page, the widget and the PNG leave it out
+alike, and the reply counts those points, `plot_waveform` in the observation
+`off_log_axis` and the `plot` recipe in its `warnings`. With no point above 0
+the chart is refused. The chart of an AC response that holds such a frequency
+is refused, as its analysis is. The PNG is off by default (`[analysis] attach_plot`), costs
 about 1,000 tokens for two panels, and is drawn by `resvg-py`, a dependency.
 The chart needs no plotting dependency; its library is bundled.
 

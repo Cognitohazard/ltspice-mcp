@@ -1068,6 +1068,7 @@ _ERRORS: Final[Mapping[str, tuple[Way, str]]] = {
     "not_found": _own("name one of the listed items"),
     "not_ltspice": _ends("Only an LTspice run's results are placed beside its sheet."),
     "not_recoverable": _pointer("not_recoverable"),
+    "off_log_axis": _own("draw it on a linear axis with the plot recipe's log_x=false"),
     "op_failed": _own("correct the op the message names"),
     "open_failed": _own("open the file the message names yourself"),
     "open_window_differs": _own("choose the window's copy or the file's with open_window"),

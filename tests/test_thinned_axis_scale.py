@@ -9,7 +9,10 @@ formula, so the curve its points must follow is known.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import shutil
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -17,6 +20,8 @@ from typing import Any
 import numpy as np
 import pytest
 
+from ltspice_mcp.errors import ResultError
+from ltspice_mcp.lib.plot_html import TICK_JS
 from ltspice_mcp.lib.result_kinds import AC_SHAPED, Analysis, axis_scale
 from ltspice_mcp.lib.signal_analysis import downsample_minmax, downsample_minmax_traces
 from ltspice_mcp.state import SessionState
@@ -25,8 +30,9 @@ from ltspice_mcp.tools.analyze import (
     handle_analyze_results,
     redraw_series,
 )
-from tests.conftest import stage_recorded_fixture
+from tests.conftest import ngspice_binary_raw, stage_recorded_fixture
 from tests.test_plot_look import _blob, _plot_result, _ui_caps, _widget_spec
+from tests.test_plot_two_sources import _node_with_playwright
 
 #: 200 points a decade over seven decades, 1 Hz to 10 MHz.
 _F = np.geomspace(1.0, 1e7, 1401)
@@ -391,3 +397,192 @@ async def test_the_plot_recipe_draws_noise_in_the_scale_it_asks_for(
     assert data is not None
     ((row,),) = [entry["values"] for entry in data["results"].values()]
     assert _blob({"path": row["value"]["artifact"]["path"]})["x"]["scale"] == scale
+
+
+# --- points a logarithmic axis has no place for --------------------------------
+
+
+def _noise_from(path: Path, *start: float) -> Path:
+    """A noise result whose sweep starts with ``start``, then 100 Hz to 100 kHz."""
+    f = np.concatenate((start, np.geomspace(100.0, 1e5, 301)))
+    y = 1e-6 / np.sqrt(1 + (f / 3e3) ** 2)
+    return _write(path, "Noise Spectral Density Curves", f, {"v(out)": y})
+
+
+def _transient(path: Path) -> Path:
+    """1,001 points of a transient from t = 0."""
+    t = np.linspace(0.0, 1e-3, 1001)
+    path.write_bytes(
+        ngspice_binary_raw(
+            list(zip(t.tolist(), (1 - np.exp(-t / 1e-4)).tolist(), strict=True)),
+            ["time", "v(out)"],
+            declared=len(t),
+        )
+    )
+    return path
+
+
+async def _plot_recipe(state: SessionState, raw: Path, **recipe: Any) -> dict[str, Any]:
+    args = AnalyzeResultsInput.model_validate(
+        {
+            "sources": [{"path": str(raw), "dialect": "ngspice"}],
+            "recipes": [{"key": "p", "metric": "plot", "signals": ["v(out)"], **recipe}],
+        }
+    )
+    data = (await handle_analyze_results(args, state)).structured_content
+    assert data is not None
+    return data
+
+
+async def _off_axis_page(state: SessionState, work_dir: Path, source: str) -> tuple[Path, str]:
+    """The page drawn for ``source`` and what its reply says of the points left out."""
+    if source == "transient":
+        data = await _plot_recipe(state, _transient(work_dir / "t.raw"), log_x=True)
+        entry = data["results"]["p"]
+        (said,) = entry["warnings"]
+        return Path(entry["values"][0]["value"]["artifact"]["path"]), said
+    reply = await _chart(state, path=str(_noise_from(work_dir / "n.raw", 0.0)), dialect="ngspice")
+    (said,) = [o["detail"] for o in reply["observations"] if o["code"] == "off_log_axis"]
+    return Path(reply["path"]), said
+
+
+async def _chart(state: SessionState, **kwargs: Any) -> dict[str, Any]:
+    data = (await _plot_result(state, signals=["v(out)"], **kwargs)).structured_content
+    assert data is not None
+    return data
+
+
+@pytest.mark.parametrize(("source", "drawn"), [("transient", 1000), ("noise", 301)])
+async def test_a_chart_on_a_logarithmic_axis_draws_the_points_above_zero_and_counts_the_rest(
+    state_no_sim: SessionState, work_dir: Path, source: str, drawn: int
+):
+    page, said = await _off_axis_page(state_no_sim, work_dir, source)
+    spec = _blob({"path": str(page)})
+    assert spec["x"]["scale"] == "log"
+    ((x, y),) = [panel["tables"][0] for panel in spec["panels"]]
+    assert len(x) == len(y) == drawn and min(x) > 0
+    assert said.startswith("1 point(s) at or below 0 on the x axis are not drawn")
+
+    # The limits the page takes from those points give its ticks.
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed: the page's tick functions are not run")
+    script = work_dir / "ticks.js"
+    script.write_text(
+        f"{TICK_JS}\nprocess.stdout.write(JSON.stringify("
+        f"[logTicks({min(x)!r}, {max(x)!r}), logMinorTicks({min(x)!r}, {max(x)!r})]));\n",
+        encoding="utf-8",
+    )
+    done = await asyncio.to_thread(
+        subprocess.run, [node, str(script)], capture_output=True, check=True, timeout=60
+    )
+    major, minor = json.loads(done.stdout)
+    assert len(major) >= 3 and len(minor) > len(major)
+    assert all(min(x) <= tick <= max(x) * (1 + 1e-9) for tick in (*major, *minor))
+
+
+@pytest.mark.parametrize("source", ["transient", "noise"])
+async def test_the_page_of_a_chart_with_a_point_at_zero_holds_a_chart(
+    state_no_sim: SessionState, work_dir: Path, source: str
+):
+    node = _node_with_playwright()
+    page, _ = await _off_axis_page(state_no_sim, work_dir, source)
+    script = work_dir / "open.js"
+    script.write_text(
+        """
+const { chromium } = require('playwright');
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(process.argv[2]);
+  await page.waitForFunction(() => document.querySelectorAll('.legend').length > 0);
+  const inked = await page.evaluate(() => {
+    const canvas = document.querySelector('.u-wrap canvas');
+    if (!canvas) return 0;
+    const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let count = 0;
+    for (let i = 3; i < px.length; i += 4) if (px[i]) count += 1;
+    return count;
+  });
+  await browser.close();
+  process.stdout.write(JSON.stringify({ errors, inked }));
+})();
+""",
+        encoding="utf-8",
+    )
+    done = await asyncio.to_thread(
+        subprocess.run,
+        [node, str(script), page.as_uri()],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=120,
+    )
+    found = json.loads(done.stdout)
+    assert found["errors"] == []
+    assert found["inked"] > 1000
+
+
+async def test_the_picture_draws_the_points_the_page_draws(
+    state_no_sim: SessionState, work_dir: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A point at 0 Hz changes no byte of the picture, and no point of the page
+    or the widget: each is that of the same sweep without it."""
+    monkeypatch.setattr("ltspice_mcp.server.get_client_capabilities", _ui_caps)
+    drawn = []
+    for name, start in (("with", (0.0,)), ("without", ())):
+        folder = work_dir / name
+        folder.mkdir()
+        raw = _noise_from(folder / "n.raw", *start)
+        result = await _plot_result(
+            state_no_sim, path=str(raw), dialect="ngspice", signals=["v(out)"], attach_plot=True
+        )
+        data = result.structured_content
+        assert data is not None and data["image_path"]
+        assert ("off_log_axis" in {o["code"] for o in data.get("observations", [])}) == bool(start)
+        page = _blob(data)
+        assert _widget_spec(result) == page
+        drawn.append((await asyncio.to_thread(Path(data["image_path"]).read_bytes), page))
+    assert drawn[0] == drawn[1]
+
+
+async def test_a_chart_on_a_logarithmic_axis_with_no_point_above_zero_is_refused(
+    state_no_sim: SessionState, work_dir: Path
+):
+    f = np.array([-3.0, -2.0, -1.0, 0.0])
+    raw = _write(work_dir / "n.raw", "Noise Spectral Density Curves", f, {"v(out)": f + 9})
+    with pytest.raises(ResultError, match=r"No point to draw has a .* above 0"):
+        await _chart(state_no_sim, path=str(raw), dialect="ngspice")
+    data = await _plot_recipe(state_no_sim, raw, log_x=False)
+    page = data["results"]["p"]["values"][0]["value"]["artifact"]["path"]
+    assert _blob({"path": page})["panels"][0]["tables"][0][0] == f.tolist()
+
+
+async def test_a_source_with_no_point_above_zero_is_named_and_the_other_drawn(
+    state_no_sim: SessionState, work_dir: Path
+):
+    f = np.array([-2.0, -1.0, 0.0])
+    below = _write(work_dir / "b.raw", "Noise Spectral Density Curves", f, {"v(out)": f + 9})
+    sources = [
+        {"path": str(raw), "dialect": "ngspice", "label": label}
+        for raw, label in ((below, "below"), (_noise_from(work_dir / "n.raw"), "above"))
+    ]
+    data = await _chart(state_no_sim, sources=sources)
+    (said,) = [o["detail"] for o in data["observations"] if o["code"] == "off_log_axis"]
+    assert said.startswith("3 point(s)") and "No other point is held by below step 0." in said
+    (panel,) = _blob(data)["panels"]
+    assert len(panel["series"]) == 1 and min(panel["tables"][0][0]) == 100.0
+
+
+async def test_an_ac_chart_refuses_a_point_at_zero_that_a_transient_and_a_noise_chart_leave_out(
+    state_no_sim: SessionState, work_dir: Path
+):
+    f = np.concatenate(([0.0], np.geomspace(1.0, 1e5, 101)))
+    raw = _write(work_dir / "ac.raw", "AC Analysis", f, {"v(out)": _low_pass(f)})
+    with pytest.raises(ResultError, match="zero or negative frequencies"):
+        await _chart(state_no_sim, path=str(raw), dialect="ngspice")
+    for source in ("transient", "noise"):
+        page, _ = await _off_axis_page(state_no_sim, work_dir, source)
+        assert _blob({"path": str(page)})["panels"][0]["tables"][0][0][0] > 0
