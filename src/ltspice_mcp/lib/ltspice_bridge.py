@@ -17,9 +17,9 @@ window and the bridge"):
   first request that needs one, even a read, and even when it was told which
   instance to use and that instance has gone. Two things stand between that
   and whoever is at the machine. The bridge is started on the server's hidden
-  desktop, in a job that ends with the session: whatever it launches has its
-  windows there, where they cannot take the keyboard focus, and does not
-  outlive the session. That holds whatever the bridge does. It is also started
+  desktop, in a job that ends once the bridge has left: whatever it launches
+  has its windows there, where they cannot take the keyboard focus, and does
+  not outlive the bridge. That holds whatever the bridge does. It is also started
   with ``--ltspice-path`` naming a file that does not exist, which makes the
   launch itself fail, so that as a rule nothing is started at all; that is a
   failure the bridge reports and not a mode it offers (it still describes
@@ -45,6 +45,12 @@ The bridge is third-party code on a path that can hold an edit lock, so a
 session is bounded as a whole: past its deadline the process is ended, which
 is also what unblocks a write it stopped reading. The calls block; a caller on
 the event loop makes them through ``asyncio.to_thread``.
+
+A bridge exits about 1 s after its input is closed. Whoever closes a session
+need not wait for that: meanwhile the next bridge attaches to the same window,
+reads what it holds and has an edit taken (recorded: ``bridge-leaving``). So a
+session given a ``Leaving`` hands its bridge to that when it is closed, and
+the bridge is seen out on a thread of its own.
 """
 
 from __future__ import annotations
@@ -56,6 +62,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -72,6 +79,11 @@ DEFAULT_TIMEOUT_S = 5.0
 """How long one session may take in all. A session that finds a window is a
 handful of loopback calls, each a few milliseconds; this is a cap on a bridge
 that has stopped answering, never an estimate."""
+
+_LEAVES_S = 2.0
+"""How long a bridge has to exit once its input is closed, before it is ended,
+and Windows to end it. LTspice 26.1.1's was recorded exiting by itself, about
+1 s after its input closed (``bridge-leaving`` in the recorded inputs)."""
 
 _PROTOCOL_VERSION = "2025-03-26"
 _CREATE_NO_WINDOW = 0x08000000
@@ -187,17 +199,75 @@ def _start_plain(
     return process, process.stdin, process.stdout, release
 
 
+LEAVING_THREAD = "ltspice-bridge-leaving"
+"""The name of each thread that waits for a bridge to exit."""
+
+
+class Leaving:
+    """The bridges whose session was closed and that have not exited yet.
+
+    Each is waited for on a thread of its own, and ended there when it takes
+    too long, so no caller is held up. The threads are daemon threads: where
+    this process ends before they do, Windows closes the jobs of the bridges
+    with it, which ends them.
+    """
+
+    def __init__(self) -> None:
+        self._threads: list[threading.Thread] = []
+        self._lock = threading.Lock()
+
+    def see_out(self, until_gone: Callable[[], None]) -> None:
+        """Call ``until_gone``, which waits for a bridge that was let go and ends
+        it if need be, on a thread; or here, where none can be started."""
+        thread = threading.Thread(target=until_gone, name=LEAVING_THREAD, daemon=True)
+        with self._lock:
+            self._threads = [each for each in self._threads if each.is_alive()]
+            try:
+                thread.start()
+            except RuntimeError:
+                pass
+            else:
+                self._threads.append(thread)
+                return
+        until_gone()
+
+    def settle(self, timeout: float | None = None) -> bool:
+        """Wait until every bridge has left, and say whether they have.
+
+        By default for longer than one that has to be ended takes. False is
+        then a bridge that Windows did not end.
+        """
+        deadline = time.monotonic() + (2 * _LEAVES_S + 1.0 if timeout is None else timeout)
+        while True:
+            with self._lock:
+                waiting = next((each for each in self._threads if each.is_alive()), None)
+            if waiting is None:
+                return True
+            waiting.join(max(0.0, deadline - time.monotonic()))
+            if waiting.is_alive():
+                return False
+
+
 class BridgeSession:
     """One conversation with the bridge, ended by ``close`` or by its deadline.
 
     On Windows the bridge runs on the server's hidden desktop
-    (``hidden_desktop.shared``), in a job this session ends: see the module
-    docstring for why that matters for a program that can start LTspice.
+    (``hidden_desktop.shared``), in a job that is ended once it has exited: see
+    the module docstring for why that matters for a program that can start
+    LTspice. With ``leaving``, ``close`` hands the bridge to it and does not
+    wait for the exit.
     """
 
-    def __init__(self, command: Sequence[str], *, timeout: float = DEFAULT_TIMEOUT_S) -> None:
+    def __init__(
+        self,
+        command: Sequence[str],
+        *,
+        timeout: float = DEFAULT_TIMEOUT_S,
+        leaving: Leaving | None = None,
+    ) -> None:
         self._name = Path(command[0]).name
         self._timeout = timeout
+        self._leaving = leaving
         self._expired = False
         self._requests = 0
         self._ended = False
@@ -261,7 +331,7 @@ class BridgeSession:
             with contextlib.suppress(OSError):
                 self._process.kill()
             with contextlib.suppress(subprocess.TimeoutExpired, OSError):
-                self._process.wait(timeout=2.0)
+                self._process.wait(timeout=_LEAVES_S)
             with contextlib.suppress(OSError):
                 self._release()
 
@@ -464,13 +534,28 @@ class BridgeSession:
         return self._path_or_none("get_raw_info")
 
     def close(self) -> None:
-        """End the bridge. It leaves the LTspice window it was attached to running."""
+        """End the conversation. The LTspice window it was attached to goes on running.
+
+        The bridge has exited when this returns, unless the session was given
+        a ``Leaving``: it is then still exiting, and that waits for it.
+        """
+        self._let_go()
+        if self._leaving is None:
+            self._see_out()
+        else:
+            self._leaving.see_out(self._see_out)
+
+    def _let_go(self) -> None:
+        """Ask nothing more of the bridge and close its input, on which it takes
+        its leave of LTspice and exits."""
         self._watchdog.cancel()
         with contextlib.suppress(OSError, ValueError):
             self._stdin.close()
-        # Its input closed, the bridge takes its leave of LTspice and exits.
+
+    def _see_out(self) -> None:
+        """Wait for a bridge that was let go to exit, and end one that does not."""
         with contextlib.suppress(subprocess.TimeoutExpired, OSError):
-            self._process.wait(timeout=2.0)
+            self._process.wait(timeout=_LEAVES_S)
         self._end()
         with contextlib.suppress(OSError, ValueError):
             self._stdout.close()

@@ -107,6 +107,7 @@ from ltspice_mcp.lib.ltspice_bridge import (
     BridgeError,
     BridgeSession,
     Instance,
+    Leaving,
     bridge_command,
 )
 from ltspice_mcp.lib.ltspice_frame import SAVE, VISIBLE_TRACES, LtspiceFrame, SaveQuestion
@@ -756,6 +757,7 @@ class OpenWindows:
         #: The last look at each sheet open in a process, by process and path.
         self._looks: dict[tuple[int, str], _Look] = {}
         self._looking = threading.Lock()
+        self._leaving = Leaving()
 
     @property
     def starts_ltspice(self) -> bool:
@@ -808,7 +810,8 @@ class OpenWindows:
             raise WindowsUnavailable(f"LTspice windows cannot be reached here: {self.unavailable}")
 
     def _session(self, waits: float = 0.0) -> BridgeSession:
-        """A bridge session, ended after the deadline plus ``waits``.
+        """A bridge session, ended after the deadline plus ``waits``. Closing it
+        does not wait for the bridge to exit (``settle`` does).
 
         The deadline is for a bridge that stopped answering. ``waits`` is the
         longest a caller waits inside the session on the window itself, for
@@ -817,7 +820,13 @@ class OpenWindows:
         """
         self.check()
         assert self._command is not None
-        return BridgeSession(self._command, timeout=self._timeout + waits)
+        return BridgeSession(self._command, timeout=self._timeout + waits, leaving=self._leaving)
+
+    def settle(self) -> bool:
+        """Wait until every bridge asked here has exited, and say whether they
+        have. One that does not exit is ended, so False is one that Windows did
+        not end. Blocks."""
+        return self._leaving.settle()
 
     def _possible_windows(self) -> frozenset[int]:
         """``running``'s answer. Not being able to list the programs running

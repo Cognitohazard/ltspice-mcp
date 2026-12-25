@@ -50,6 +50,7 @@ from tests._ltspice_window import (
     FakeFrame,
     FakeStart,
     FrameWhoseSheetChangesAsItAsks,
+    LeavingBridges,
     a_window,
     as_ltspice_reads,
     follow_open_window_referral,
@@ -173,6 +174,18 @@ async def test_the_run_is_opened_in_ltspice_with_its_traces_named(
     # The chart and its numbers are made all the same.
     assert was_written(data["path"])
     assert data["traces"]
+
+
+async def test_the_plot_is_answered_while_its_bridge_is_still_leaving(
+    state_no_sim: SessionState, work_dir: Path, tmp_path: Path, leaving_bridges: LeavingBridges
+):
+    raw = stage_recorded_fixture(work_dir, "ltspice_tran_rc")
+    put_windows(state_no_sim, tmp_path / "world.json", [a_window()], lingers=leaving_bridges.port)
+
+    data = await plot(state_no_sim, path=str(raw), signals=["V(out)"], in_ltspice=True)
+
+    assert data["ltspice"]["shown"] is True
+    assert leaving_bridges.let_go() == [True]
 
 
 REOPENED = (
@@ -537,6 +550,20 @@ async def plot_the_job(state: SessionState) -> dict[str, Any]:
 
 def exists(path: Path) -> bool:
     return path.exists()
+
+
+async def test_a_sheets_plot_is_opened_while_the_bridges_asked_before_are_still_leaving(
+    state_no_sim: SessionState, work_dir: Path, tmp_path: Path, leaving_bridges: LeavingBridges
+):
+    """The sheet's own command is sent right after the second bridge is let go:
+    LTspice was recorded finding it enabled and opening the results then."""
+    a_job_of(state_no_sim, a_sheet(work_dir), work_dir)
+    put_windows(state_no_sim, tmp_path / "world.json", [a_window()], lingers=leaving_bridges.port)
+
+    data = await plot_the_job(state_no_sim)
+
+    assert (data["ltspice"]["shown"], data["ltspice"]["tied"]) == (True, True)
+    assert leaving_bridges.let_go(2) == [True, True]
 
 
 async def test_a_sheets_run_is_opened_from_the_sheet(

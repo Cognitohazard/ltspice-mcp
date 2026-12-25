@@ -27,6 +27,7 @@ from tests._ltspice_window import (
     PID,
     STARTED_PID,
     FakeStart,
+    LeavingBridges,
     a_window,
     as_ltspice_reads,
     follow_open_window_referral,
@@ -76,6 +77,17 @@ async def test_the_sheet_is_opened_in_the_window_and_put_in_front(
     assert data["hint"].endswith("In front in LTspice.")
     # The checks are made all the same.
     assert data["checks_run"] == ["layout"]
+
+
+async def test_the_check_is_answered_while_its_bridge_is_still_leaving(
+    asc_state: SessionState, asc_file: Path, tmp_path: Path, leaving_bridges: LeavingBridges
+):
+    put_windows(asc_state, tmp_path / "world.json", [a_window()], lingers=leaving_bridges.port)
+
+    data = await check(asc_state, asc_file, in_ltspice=True)
+
+    assert data["ltspice"]["shown"] is True
+    assert leaving_bridges.let_go() == [True]
 
 
 async def test_a_sheet_the_window_already_has_is_put_in_front_as_it_holds_it(

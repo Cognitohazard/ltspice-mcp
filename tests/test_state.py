@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from ltspice_mcp.config import ServerConfig
-from ltspice_mcp.lib import experiment_store, now
+from ltspice_mcp.lib import experiment_store, hidden_desktop, now
 from ltspice_mcp.lib.cache import FileCache
 from ltspice_mcp.lib.experiment_types import (
     Completeness,
@@ -21,6 +21,8 @@ from ltspice_mcp.lib.runner_manager import RunnerManager
 from ltspice_mcp.lib.store import Store
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import get_tools
+from tests._ltspice_window import LeavingBridges, a_window, put_windows
+from tests.conftest import await_until
 
 
 def _experiment(
@@ -121,6 +123,68 @@ class TestSessionStateShutdown:
         await state.shutdown()
         assert len(state.editors) == 0
         assert state.results.entry_count == state.results.byte_count == 0
+
+
+@pytest.mark.asyncio
+class TestBridgesStillLeaving:
+    """A bridge to an LTspice window exits about a second after its session is
+    closed, and no caller waits for that but the ones that end the work."""
+
+    @pytest.fixture
+    def state(self, config: ServerConfig, tmp_path: Path, leaving_bridges: LeavingBridges):
+        state = SessionState.create(config, {})
+        put_windows(state, tmp_path / "world.json", [a_window()], lingers=leaving_bridges.port)
+        state.open_windows.designs()
+        return state
+
+    @pytest.mark.parametrize("ending", ["shutdown", "settled"])
+    async def test_ending_the_work_waits_for_them(
+        self,
+        state: SessionState,
+        leaving_bridges: LeavingBridges,
+        monkeypatch: pytest.MonkeyPatch,
+        ending: str,
+    ):
+        happened: list[str] = []
+        settle, close_shared = state.open_windows.settle, hidden_desktop.close_shared
+
+        def settling() -> bool:
+            happened.append("waits")
+            settled = settle()
+            happened.append("gone")
+            return settled
+
+        def closing() -> None:
+            happened.append("desktop closed")
+            close_shared()
+
+        monkeypatch.setattr(state.open_windows, "settle", settling)
+        monkeypatch.setattr(hidden_desktop, "close_shared", closing)
+        bridge = leaving_bridges.next()
+        running = asyncio.create_task(getattr(state, ending)())
+        await await_until(lambda: happened, what="the bridge to be waited for")
+        assert happened == ["waits"]
+        assert not running.done()
+
+        assert bridge.let_go()
+        await running
+
+        assert happened == ["waits", "gone", *(["desktop closed"] if ending == "shutdown" else [])]
+
+    async def test_one_that_does_not_end_is_logged_at_shutdown(
+        self,
+        state: SessionState,
+        leaving_bridges: LeavingBridges,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ):
+        leaving = state.open_windows._leaving
+        monkeypatch.setattr(state.open_windows, "settle", lambda: leaving.settle(0))
+
+        await state.shutdown()
+
+        assert "bridge to an LTspice window has not ended" in caplog.text
+        assert leaving_bridges.let_go() == [True]
 
 
 class TestPersistDuringInterpreterTeardown:

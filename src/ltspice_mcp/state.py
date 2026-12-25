@@ -440,19 +440,24 @@ class SessionState:
         """Wait until the work this session started has finished.
 
         That is every job coordinator it owns, the follow-ups those leave
-        behind, the record writes queued for them, and its own background
-        tasks, until none is left, counting the ones started while this
-        waits. Nothing outside the process is waited on: a simulator that has
-        not exited is not this session's work until its exit is reported.
+        behind, the record writes queued for them, its own background tasks,
+        and the bridges to LTspice windows that are still exiting, until none
+        is left, counting the ones started while this waits. No other program
+        is waited on: a simulator that has not exited is not this session's
+        work until its exit is reported.
         A running job is this session's work, so this waits for it to finish;
         to wait only for the record writes queued so far, use
         ``job_registry.drain_pending``.
         """
-        while pending := self.pending():
-            await asyncio.wait(pending)
+        while True:
+            while pending := self.pending():
+                await asyncio.wait(pending)
+            await asyncio.to_thread(self.open_windows.settle)
+            if not self.pending():
+                return
 
     def pending(self) -> list[asyncio.Task[Any]]:
-        """The work ``settled()`` waits for that has not finished yet."""
+        """The tasks ``settled()`` waits for that have not finished yet."""
         return [
             *self.background.pending(),
             *self.job_registry.pending_writes(),
@@ -472,8 +477,10 @@ class SessionState:
             await self.code_worker.close()
         await self.job_registry.cancel_running(self.runners, self)
         await self.job_registry.drain_pending()
-        # After the runs it held have been stopped: the desktop LTspice was
-        # started on goes with the session that made it.
+        if not await asyncio.to_thread(self.open_windows.settle):
+            logger.warning("A bridge to an LTspice window has not ended")
+        # After the runs and bridges it held have been stopped: the desktop
+        # they were started on goes with the session that made it.
         hidden_desktop.close_shared()
 
 

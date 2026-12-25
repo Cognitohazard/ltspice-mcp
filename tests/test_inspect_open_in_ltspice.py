@@ -20,6 +20,7 @@ from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
 from tests._ltspice_window import (
     PID,
     FakeStart,
+    LeavingBridges,
     a_window,
     as_ltspice_reads,
     digest,
@@ -66,6 +67,23 @@ async def ask(state: SessionState, budget: int | None = None, **query: Any) -> d
         arguments["budget"] = budget
     (item,) = (await dispatched(state, "inspect", **arguments))["results"]
     return item
+
+
+@pytest.mark.parametrize("one_sheet", [False, True], ids=["every document", "one sheet"])
+async def test_it_is_answered_while_its_bridge_is_still_leaving(
+    asc_state: SessionState,
+    asc_file: Path,
+    tmp_path: Path,
+    leaving_bridges: LeavingBridges,
+    one_sheet: bool,
+):
+    held = a_window({str(asc_file): as_ltspice_reads(asc_file)})
+    put_windows(asc_state, tmp_path / "world.json", [held], lingers=leaving_bridges.port)
+
+    item = await (ask(asc_state, path=str(asc_file)) if one_sheet else ask(asc_state))
+
+    assert item["ok"] is True
+    assert leaving_bridges.let_go() == [True]
 
 
 async def test_it_lists_what_is_open_and_which_document_is_in_front(

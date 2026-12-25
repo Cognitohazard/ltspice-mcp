@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -23,9 +24,11 @@ from ltspice_mcp.lib import hidden_desktop, ltspice_bridge, ltspice_window, wind
 from ltspice_mcp.lib.encoding import decode_spice_bytes
 from ltspice_mcp.lib.ltspice_bridge import (
     BRIDGE_NAME,
+    LEAVING_THREAD,
     BridgeError,
     BridgeSession,
     Instance,
+    Leaving,
     bridge_command,
 )
 from ltspice_mcp.lib.ltspice_window import (
@@ -47,13 +50,15 @@ from ltspice_mcp.lib.symbol_library import SymbolLibrary
 from tests._ltspice_window import (
     STARTED_PID,
     FakeStart,
+    LeavingBridge,
+    LeavingBridges,
     a_window,
     fake_command,
     read_world,
     stand_in,
     write_world,
 )
-from tests.conftest import LIVENESS_S
+from tests.conftest import LIVENESS_S, wait_until
 from tests.fake_ltspice_bridge import calls_of
 from tests.ltspice_bridge_recorder import (
     FIXTURES,
@@ -125,6 +130,12 @@ class TestRecording:
         assert manifest["symbols"] == {
             symbol.name: sha256_bytes(symbol.read_bytes()) for symbol in input_symbols()
         }
+
+    def test_a_bridge_has_the_time_to_exit_that_was_recorded_as_enough(self, build: str):
+        exits = [fact for fact in observed(build) if "a bridge exits by itself" in fact]
+        allowed = f"within the {ltspice_bridge._LEAVES_S:g} s the server allows it"
+        assert exits
+        assert [fact for fact in exits if allowed not in fact] == []
 
     def test_what_the_recording_observed(self, build: str):
         """The facts the server relies on, as LTspice showed them."""
@@ -315,6 +326,45 @@ class TestRecording:
                 True,
             ],
             "no LTspice was started in its place": True,
+            # What a bridge does once its input is closed, and what the next one finds meanwhile.
+            "let go with no LTspice running, a bridge exits by itself within the 2 s the "
+            "server allows it, with these exit codes, and neither adds nor removes a file that "
+            "tells a bridge where an LTspice is": [True, [0], True],
+            "let go with a window open and not attached to it, a bridge exits by itself within "
+            "the 2 s the server allows it, with these exit codes, and neither adds nor removes "
+            "a file that tells a bridge where an LTspice is": [True, [0], True],
+            "let go after an attach, a bridge exits by itself within the 2 s the server allows "
+            "it, with these exit codes, and neither adds nor removes a file that tells a "
+            "bridge where an LTspice is": [True, [0], True],
+            "let go after an attach and a read, a bridge exits by itself within the 2 s the "
+            "server allows it, with these exit codes, and neither adds nor removes a file that "
+            "tells a bridge where an LTspice is": [True, [0], True],
+            "let go after an attach, a read and an edit, a bridge exits by itself within the 2 "
+            "s the server allows it, with these exit codes, and neither adds nor removes a "
+            "file that tells a bridge where an LTspice is": [True, [0], True],
+            "while a bridge that read the sheet is leaving, the next one attaches and reads "
+            "the same, its edit is taken, and once the first has gone it still answers and the "
+            "window still holds the edit": [True, True, True],
+            "while a bridge that edited the sheet is leaving, the next one reads that edit, "
+            "and the window still holds it once the first has gone": [True, True],
+            "a change made in the window while a bridge is leaving is what the next one reads": [
+                True
+            ],
+            "of 10 pairs of bridges let go with no pause between them, each reads what the one "
+            "before it left in the window": True,
+            "of 30 pairs of bridges let go with no pause between them, each reads what the one "
+            "before it left in the window": True,
+            "after bridges ended by force right after an attach, a read and an edit, the next "
+            "one attaches and reads what the window was last handed, LTspice still runs, and "
+            "no file that tells a bridge where an LTspice is came or went": [True, True, True],
+            "when a server exits with its bridge leaving, the bridge ends too, no other "
+            "LTspice is left, and the window takes the next attach": [True, True, True],
+            "when a server is ended by force with its bridge leaving, the bridge ends too, no "
+            "other LTspice is left, and the window takes the next attach": [True, True, True],
+            "as the bridge that put a sheet in front is leaving, the sheet's Visible Traces is "
+            "enabled and opens the results beside it": [True, True],
+            "as the bridge that opened a closed sheet again is leaving, the sheet's Visible "
+            "Traces is enabled and opens the results put beside it meanwhile": [True, True],
         }
 
 
@@ -759,6 +809,130 @@ class TestSession:
         session = BridgeSession(fake_command(world), timeout=LIVENESS_S)
         session.close()
         assert session._process.wait(timeout=LIVENESS_S) is not None
+
+
+class TestLeaving:
+    """A bridge takes about a second to exit once its input is closed (recorded:
+    ``bridge-leaving``), and whoever closed the session is not kept for it."""
+
+    @pytest.fixture
+    def lingering(self, world: Path, leaving_bridges: LeavingBridges) -> list[str]:
+        """The command of a bridge that waits to be let go before it exits."""
+        write_world(world, [a_window()], lingers=leaving_bridges.port)
+        return fake_command(world)
+
+    def test_closing_returns_while_the_bridge_is_still_leaving(
+        self, lingering: list[str], leaving_bridges: LeavingBridges
+    ):
+        leaving = Leaving()
+        released: list[bool] = []
+        with BridgeSession(lingering, timeout=LIVENESS_S, leaving=leaving) as session:
+            session.instances()
+            release = session._release
+            session._release = lambda: (release(), released.append(True))[0]
+
+        assert not released
+        assert leaving_bridges.let_go() == [True]
+        assert leaving.settle()
+        # It exited by itself, and its process and job were let go of.
+        assert session._process.wait(timeout=0) == 0
+        assert released == [True]
+
+    def test_settling_waits_for_every_bridge_that_is_leaving(
+        self, lingering: list[str], leaving_bridges: LeavingBridges
+    ):
+        def waited_for() -> int:
+            return sum(each.name == LEAVING_THREAD for each in threading.enumerate())
+
+        leaving = Leaving()
+        sessions: list[BridgeSession] = []
+        bridges: list[LeavingBridge] = []
+        for _ in range(3):
+            sessions.append(BridgeSession(lingering, timeout=LIVENESS_S, leaving=leaving))
+            sessions[-1].close()
+            bridges.append(leaving_bridges.next())
+        oldest, middle, newest = bridges
+
+        # The newest has gone, and the ones before it are still there.
+        assert newest.let_go()
+        wait_until(lambda: waited_for() == 2, what="the newest to have gone")
+        assert not leaving.settle(0)
+
+        found: list[tuple[bool, list[bool]]] = []
+        settling = threading.Thread(
+            target=lambda: found.append((leaving.settle(), [each._ended for each in sessions]))
+        )
+        settling.start()
+        assert oldest.let_go()
+        wait_until(lambda: waited_for() == 1, what="the oldest to have gone")
+        assert middle.let_go()
+        settling.join(LIVENESS_S)
+        assert found == [(True, [True, True, True])]
+
+    def test_a_bridge_that_does_not_exit_is_ended(
+        self,
+        lingering: list[str],
+        leaving_bridges: LeavingBridges,
+        monkeypatch: pytest.MonkeyPatch,
+    ):
+        leaving = Leaving()
+        session = BridgeSession(lingering, timeout=LIVENESS_S, leaving=leaving)
+        # Let go, and there, before its time starts.
+        session._let_go()
+        bridge = leaving_bridges.next()
+        # timing: the limit under test
+        monkeypatch.setattr(ltspice_bridge, "_LEAVES_S", 0.2)
+        session.close()
+
+        assert bridge.ended()
+        monkeypatch.setattr(ltspice_bridge, "_LEAVES_S", LIVENESS_S)
+        assert leaving.settle()
+        assert session._ended
+
+    def test_where_no_thread_can_be_started_the_caller_waits(
+        self, world: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        start = threading.Thread.start
+
+        def refused(thread: threading.Thread) -> None:
+            if thread.name == LEAVING_THREAD:
+                raise RuntimeError("can't start new thread")
+            start(thread)
+
+        leaving = Leaving()
+        session = BridgeSession(fake_command(world), timeout=LIVENESS_S, leaving=leaving)
+        monkeypatch.setattr(threading.Thread, "start", refused)
+        session.close()
+
+        assert session._ended
+        assert session._process.wait(timeout=0) == 0
+        assert leaving.settle(0)
+
+    @windows_only
+    def test_one_still_leaving_ends_with_the_server(
+        self, lingering: list[str], leaving_bridges: LeavingBridges
+    ):
+        """However the server ends: the job the bridge is in ends with it."""
+        server = (
+            "import os, sys\n"
+            "from ltspice_mcp.lib import ltspice_bridge as bridge\n"
+            f"bridge._LEAVES_S = {LIVENESS_S}\n"
+            "leaving = bridge.Leaving()\n"
+            "bridge.BridgeSession(sys.argv[1:], leaving=leaving).close()\n"
+            "print(os.getpid(), flush=True)\n"
+            "sys.stdin.read()\n"
+        )
+        with subprocess.Popen(
+            [sys.executable, "-c", server, *lingering],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        ) as started:
+            assert started.stdout is not None
+            # Its own word for its process: what was started may be a launcher.
+            process = psutil.Process(int(started.stdout.readline()))
+            bridge = leaving_bridges.next()
+            process.kill()
+            assert bridge.ended()
 
 
 @windows_only

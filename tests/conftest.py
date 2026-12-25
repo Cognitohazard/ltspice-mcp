@@ -51,6 +51,7 @@ from ltspice_mcp.lib.experiment_types import (
 from ltspice_mcp.lib.hierarchy import SemanticProfile
 from ltspice_mcp.lib.job_lifecycle import WaitFor
 from ltspice_mcp.lib.job_registry import JobRegistry
+from ltspice_mcp.lib.ltspice_bridge import LEAVING_THREAD
 from ltspice_mcp.lib.runner_base import RunnerBase, RunOutcome, _raw_completion_outcome
 from ltspice_mcp.lib.simulator import platform_key
 from ltspice_mcp.lib.simulator_build import reported_build
@@ -82,6 +83,9 @@ def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.register(parser_refusal, "parser-refusal")
     config.pluginmanager.register(reply_check, "reply-check")
 
+
+if typing.TYPE_CHECKING:
+    from tests._ltspice_window import LeavingBridges
 
 _T = typing.TypeVar("_T")
 
@@ -1575,9 +1579,24 @@ def fresh_parser() -> Iterator[None]:
     replaced()
 
 
+@pytest.fixture
+def leaving_bridges(monkeypatch: pytest.MonkeyPatch) -> Iterator["LeavingBridges"]:
+    """Where stand-in bridges wait to be let go, in a world that ``lingers`` at
+    its port. Each has ``LIVENESS_S`` to exit, so that none is ended by the
+    limit the server gives a real one while a slow test gets to it."""
+    from ltspice_mcp.lib import ltspice_bridge
+    from tests._ltspice_window import LeavingBridges
+
+    monkeypatch.setattr(ltspice_bridge, "_LEAVES_S", LIVENESS_S)
+    bridges = LeavingBridges()
+    yield bridges
+    bridges.close()
+
+
 @pytest.fixture(autouse=True)
 def _close_hidden_desktop() -> Iterator[None]:
-    """Close the desktop a test's simulator launches were made on.
+    """Close the desktop a test's simulator launches were made on, once each
+    bridge the test had started there has exited (``Leaving``).
 
     A session closes it when it shuts down, which a test's session usually
     never does, and detection takes the ``hidden_desktop`` setting from
@@ -1585,8 +1604,14 @@ def _close_hidden_desktop() -> Iterator[None]:
     choice is not the next one's.
     """
     yield
-    hidden_desktop.configure(enabled=True)
-    hidden_desktop.close_shared()
+    try:
+        for thread in threading.enumerate():
+            if thread.name == LEAVING_THREAD:
+                thread.join(LIVENESS_S)
+                assert not thread.is_alive(), "a bridge the test had started did not end"
+    finally:
+        hidden_desktop.configure(enabled=True)
+        hidden_desktop.close_shared()
 
 
 @pytest.hookimpl(wrapper=True)
