@@ -836,7 +836,8 @@ class TestSheetOpenInAWindow:
         data = await self._edit(ltspice_state, sheet, "2.2k")
 
         assert data["commit_state"] == "committed"
-        assert "observations" not in data
+        # How the sheet's 8-bit text is read, and nothing about the window.
+        assert [said for said in data["observations"] if "8-bit text" not in said] == []
         assert [(row["pid"], row["shown"]) for row in data["open_in_ltspice"]] == [(pid, True)]
         symbols = ltspice_state.symbols.for_sheet(sheet)
         (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
