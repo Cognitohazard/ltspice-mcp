@@ -84,7 +84,10 @@ def _ltspice_integration_skip_reason() -> str | None:
 
 # Skip entire module unless real LTspice tests are explicitly requested.
 _skip_reason = _ltspice_integration_skip_reason()
-pytestmark = pytest.mark.skipif(_skip_reason is not None, reason=_skip_reason or "")
+pytestmark = [
+    pytest.mark.skipif(_skip_reason is not None, reason=_skip_reason or ""),
+    pytest.mark.installed_simulators,
+]
 
 
 @pytest.fixture

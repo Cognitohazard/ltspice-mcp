@@ -355,7 +355,12 @@ def test_python_api_collects_hierarchy_pages(state_no_sim, hierarchy_deck):
 
 @pytest.mark.parametrize(
     ("backend", "ngbehavior"),
-    [("ngspice", "hsa"), ("ngspice", "kiltpsa"), ("ngspice", ""), ("ltspice", None)],
+    [
+        ("ngspice", "hsa"),
+        ("ngspice", "kiltpsa"),
+        ("ngspice", ""),
+        pytest.param("ltspice", None, marks=pytest.mark.installed_simulators),
+    ],
 )
 async def test_discovery_to_real_device_operating_point(
     work_dir, backend, ngbehavior, monkeypatch
