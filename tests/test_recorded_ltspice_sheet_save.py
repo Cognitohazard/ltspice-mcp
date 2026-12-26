@@ -180,6 +180,7 @@ def test_the_shapes_in_the_recording_are_the_ones_the_document_types():
 COSMETIC = {"DATAFLAG"}
 
 
+@pytest.mark.installed_simulators
 def test_every_sheet_an_installed_build_ships_is_read_and_written_back():
     """The example library of each build installed here: thousands of sheets
     LTspice wrote over many years, in every line ending and encoding it has

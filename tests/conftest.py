@@ -87,8 +87,8 @@ def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.register(reply_check, "reply-check")
     config.addinivalue_line(
         "markers",
-        "installed_simulators: the test runs a simulator installed on this machine, "
-        "so the suite does not hide it (_no_installed_simulator).",
+        "installed_simulators: the test runs a simulator installed on this machine or "
+        "reads its library, so the suite does not hide it (_no_installed_simulator).",
     )
 
 
@@ -1462,7 +1462,7 @@ def _no_installed_simulator(
     installed on the machine, and otherwise where none is. A test that needs a
     build gives itself one: ``_ltspice_recorded.launcher`` for a recorded build,
     ``installed_simulator`` for a library. A test that runs the installed
-    program is marked ``installed_simulators``.
+    program or reads its library is marked ``installed_simulators``.
 
     It does not reach a process that the test starts, nor what is looked for on
     WSL through the Windows user's folders.

@@ -128,7 +128,16 @@ def test_every_other_recorded_letter_numbers_its_open_pins(build: str, case_id: 
 def test_the_stock_and_gate_groups_as_ltspice_exported_it(build: str):
     """The build's own AND gate, whose symbol is not committed: eight pins of
     an A-device, pin 1 labelled a and pin 7 labelled y, the rest open."""
-    points = [(64, 96), (64, 112), (64, 128), (64, 144), (64, 160), (128, 96), (128, 112), (128, 128)]
+    points = [
+        (64, 96),
+        (64, 112),
+        (64, 128),
+        (64, 144),
+        (64, 160),
+        (128, 96),
+        (128, 112),
+        (128, 128),
+    ]
     pins = [(point, ("a1", str(order)), "A") for order, point in enumerate(points, start=1)]
     drawn = signature(pins, [((64, 96), "a"), ((128, 112), "y")], [])
     groups = {frozenset(f"{ref}.{name}" for ref, name in on_net) for on_net, _ in drawn.groups}
@@ -140,6 +149,7 @@ def test_the_stock_and_gate_groups_as_ltspice_exported_it(build: str):
     assert groups == exported_groups(build, "export/adevice_open_pin_stock_and")
 
 
+@pytest.mark.installed_simulators
 @pytest.mark.parametrize("build", rec.BUILDS)
 def test_the_stock_and_gate_against_the_build(build: str, tmp_path: Path):
     """The same sheet, its AND gate read from the installed build's library."""
@@ -190,9 +200,7 @@ def test_a_prefix_no_recording_establishes_leaves_the_pins_uncompared(tmp_path: 
     open pins, so each is floating with the reason, and the signature leaves
     all four out of its groups."""
     shutil.copyfile(INPUTS / "export/cell4.asy", tmp_path / "cell4.asy")
-    sheet = _sheet(
-        tmp_path, "SYMBOL cell4 320 64 R0\nSYMATTR InstName N1\nSYMATTR Prefix N\n"
-    )
+    sheet = _sheet(tmp_path, "SYMBOL cell4 320 64 R0\nSYMATTR InstName N1\nSYMATTR Prefix N\n")
     nets = sheet_nets(_editor(sheet)).nets
     assert all(nets.open_node(pin).unknown for pin in nets.pins)  # type: ignore[union-attr]
     for found in _both_tools(sheet):
@@ -228,9 +236,7 @@ def test_a_prefix_no_recording_establishes_leaves_the_pins_uncompared(tmp_path: 
     ],
     ids=["open", "all-wired", "labelled", "labelled-ground"],
 )
-def test_one_finding_names_the_open_pins(
-    tmp_path: Path, extra: str, open_pins: Any, node_0: str
-):
+def test_one_finding_names_the_open_pins(tmp_path: Path, extra: str, open_pins: Any, node_0: str):
     """Every pin off node 0 is a node of its own; the open pins share node 0
     with pin 5, which is on ground."""
     sheet = _sheet(tmp_path, OPEN_PIN + extra)
@@ -330,8 +336,11 @@ async def test_wiring_an_open_pin_to_another_net_neither_shorts_nor_grounds_it(
     )
     assert data["outcome"] == "complete", data
     assert [w for w in data.get("warnings", []) if w.startswith("A1 has 3 pins")], data
-    assert not any("short" in w or "ground" in w for w in data.get("warnings", [])
-                   if not w.startswith("A1 has")), data["warnings"]
+    assert not any(
+        "short" in w or "ground" in w
+        for w in data.get("warnings", [])
+        if not w.startswith("A1 has")
+    ), data["warnings"]
     found = sheet_findings(load_editor(state_no_sim, sheet))
     assert _open_pins(found) == {"A1": ("A1.4", "A1.6", "A1.8")}
     nets = sheet_nets(load_editor(state_no_sim, sheet))
@@ -381,7 +390,9 @@ async def test_labelling_an_open_pin_ground_puts_it_on_ground(
     nets = sheet_nets(load_editor(state_no_sim, sheet))
     third = next(pin for pin in nets.pins if pin.name == "3")
     assert "0" in nets.texts(nets.of_pin(third))
-    assert _open_pins(sheet_findings(load_editor(state_no_sim, sheet))) == {"A1": ("A1.4", "A1.6", "A1.8")}
+    assert _open_pins(sheet_findings(load_editor(state_no_sim, sheet))) == {
+        "A1": ("A1.4", "A1.6", "A1.8")
+    }
 
 
 async def test_replacing_a_resistor_with_an_a_device_bridges_nothing(
@@ -395,12 +406,20 @@ async def test_replacing_a_resistor_with_an_a_device_bridges_nothing(
     )
     before = sheet_nets(load_editor(state_no_sim, sheet)).nets
     data = await apply_ops(
-        state_no_sim, sheet.name, [{"op": "replace_component", "reference": "R1", "symbol": "a8", "pins": {"A": "1", "B": "2"}}]
+        state_no_sim,
+        sheet.name,
+        [
+            {
+                "op": "replace_component",
+                "reference": "R1",
+                "symbol": "a8",
+                "pins": {"A": "1", "B": "2"},
+            }
+        ],
     )
     assert data["outcome"] == "complete", data
     after = sheet_nets(load_editor(state_no_sim, sheet)).nets
     assert not net_change(before, after).joined
-
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
@@ -417,6 +436,7 @@ def test_the_numbered_letters_are_the_ones_the_recordings_number(build: str):
                 numbered.add(name[0].upper())
     assert "A" not in numbered
     assert numbered == NUMBERED_OPEN_PIN_LETTERS
+
 
 # --------------------------------------------------------------------------
 # Every reader names the same pins
@@ -447,10 +467,14 @@ async def _verify_rows(state: SessionState, sheet: Path) -> list[str]:
 
 
 async def _edit_rows(state: SessionState, sheet: Path) -> list[str]:
-    data = await apply_ops(state, sheet.name, [], dry_run=True, return_views=["pin_legend", "preexisting"])
+    data = await apply_ops(
+        state, sheet.name, [], dry_run=True, return_views=["pin_legend", "preexisting"]
+    )
     legend = data["views"]["pin_legend"]["items"][0]["pins"]
     named = [f"A1.{pin['name']}" for pin in legend if pin.get("open_node") == "0"]
-    rows = [r for r in data["views"]["preexisting"]["items"] if r.get("kind") == "a_device_open_pins"]
+    rows = [
+        r for r in data["views"]["preexisting"]["items"] if r.get("kind") == "a_device_open_pins"
+    ]
     assert [row["message"] for row in rows] == [DETAIL], rows
     assert [row["pins"] for row in rows] == [named], rows
     return named
@@ -484,9 +508,7 @@ async def _python_api(state: SessionState, sheet: Path) -> list[str]:
     """The Python API's ``verify_circuit``, ``inspect`` and ``edit_schematic``
     each name the same four pins as their tools."""
     api = SyncApi(state)
-    data = await asyncio.to_thread(
-        lambda: api.verify_circuit(path=str(sheet), checks=["layout"])
-    )
+    data = await asyncio.to_thread(lambda: api.verify_circuit(path=str(sheet), checks=["layout"]))
     rows = [f for f in data["findings"] if f["rule_id"] == "a_device_open_pins"]
     assert [row["evidence"]["detail"] for row in rows] == [DETAIL]
     named = _named_by(rows[0]["evidence"]["coords"])
@@ -547,9 +569,7 @@ async def test_a_trace_of_ground_names_ten_open_pins_and_counts_the_rest(
         "draws no connection to them."
     )
     verified = await run_verify_circuit(state_no_sim, path=str(sheet), checks=["layout"])
-    listed = [
-        f for f in verified["findings"] if f["rule_id"] == "a_device_open_pins"
-    ]
+    listed = [f for f in verified["findings"] if f["rule_id"] == "a_device_open_pins"]
     assert sum(len(f["evidence"]["coords"]) for f in listed) == 20
 
 
@@ -571,8 +591,10 @@ async def test_the_legend_and_the_export_agree_on_node_0(
         for pin in data["views"]["pin_legend"]["items"][0]["pins"]
         if "open_node" in pin
     }
-    assert said == {name: nodes["A1", name] for name in ("3", "4", "6", "8")} == dict.fromkeys(
-        ("3", "4", "6", "8"), "0"
+    assert (
+        said
+        == {name: nodes["A1", name] for name in ("3", "4", "6", "8")}
+        == dict.fromkeys(("3", "4", "6", "8"), "0")
     )
 
 
@@ -593,7 +615,6 @@ def test_an_open_input_simulates_as_a_grounded_one(build: str, tmp_path: Path):
     for form in ("open", "grounded"):
         point = rec.operating_point(build, f"export/adevice_and_{form}_input", tmp_path / form)
         assert point["v(y)"] == pytest.approx(0.999001, abs=1e-6)
-
 
 
 async def test_a_numbered_open_pin_carries_open_node_nc_nn(
