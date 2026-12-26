@@ -1159,6 +1159,17 @@ committed.
   this doc describe a bug by its behavior in plain technical terms, with no
   internal severity codes, codenames or pass numbers.
 - **Tables** use minimal separators (`|-|-|`); no box-drawing characters.
+- **Installed simulators.** A test gives the same result whichever simulators
+  the machine has. spicelib looks for them when it is imported, and
+  `_no_installed_simulator` in `tests/conftest.py` hides the LTspice, QSPICE
+  and Xyce it found from every test. A test that needs a build gives itself
+  one: `launcher` in `tests/_ltspice_recorded.py` stands in for a recorded
+  LTspice. A test that runs the installed program or reads its library carries
+  the mark `installed_simulators`, and `tests/test_no_installed_simulator.py`
+  fails for a test that looks for an installed build without it. ngspice is not
+  hidden, because the tests that run it use the one on PATH and skip without
+  it. A test whose runs are replaced with `fake_simulator` gets a stand-in
+  ngspice.
 - **A test that fails only on Windows** usually waits on a side effect or a
   fixed time instead of the value it reads; `tests/test_test_hygiene.py`
   checks part of that rule. To reproduce one on Linux, run it with

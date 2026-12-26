@@ -576,6 +576,7 @@ def test_both_generations_are_recorded():
 GROUPS = sorted({case.case_id.split("/", 1)[0] for case in CASES.cases})
 
 
+@pytest.mark.installed_simulators
 @pytest.mark.parametrize("group", GROUPS)
 @pytest.mark.parametrize("label", BUILDS)
 def test_an_installed_build_still_behaves_as_recorded(label: str, group: str, tmp_path: Path):

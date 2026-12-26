@@ -14,6 +14,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import typing
@@ -25,6 +26,8 @@ import psutil
 import pytest
 import pytest_asyncio
 from spicelib import AscEditor
+from spicelib.sim.simulator import Simulator
+from spicelib.simulators.ltspice_simulator import LTspice
 from spicelib.simulators.ngspice_simulator import NGspiceSimulator
 
 from ltspice_mcp.api import RawResult, _detach
@@ -53,7 +56,7 @@ from ltspice_mcp.lib.job_lifecycle import WaitFor
 from ltspice_mcp.lib.job_registry import JobRegistry
 from ltspice_mcp.lib.ltspice_bridge import LEAVING_THREAD
 from ltspice_mcp.lib.runner_base import RunnerBase, RunOutcome, _raw_completion_outcome
-from ltspice_mcp.lib.simulator import platform_key
+from ltspice_mcp.lib.simulator import SIMULATORS, platform_key
 from ltspice_mcp.lib.simulator_build import reported_build
 from ltspice_mcp.state import SessionState
 from tests import parser_refusal, reply_check, schedule_jitter, sheet_edit_record
@@ -82,6 +85,11 @@ def pytest_configure(config: pytest.Config) -> None:
     config.pluginmanager.register(sheet_edit_record, "sheet-edit-record")
     config.pluginmanager.register(parser_refusal, "parser-refusal")
     config.pluginmanager.register(reply_check, "reply-check")
+    config.addinivalue_line(
+        "markers",
+        "installed_simulators: the test runs a simulator installed on this machine or "
+        "reads its library, so the suite does not hide it (_no_installed_simulator).",
+    )
 
 
 if typing.TYPE_CHECKING:
@@ -396,6 +404,17 @@ def stand_in_program(path: Path, content: bytes) -> Path:
     return path
 
 
+def stand_in_ngspice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ngspice is a stand-in file, whether or not this machine has ngspice.
+
+    For a test whose runs are replaced: the server still identifies the program
+    a run would start, and refuses a recoverable run without one.
+    """
+    folder = Path(tempfile.gettempdir()) / "ltspice-mcp-launchers" / str(os.getpid())
+    program = stand_in_program(folder / "ngspice", b"a stand-in for ngspice")
+    monkeypatch.setattr(NGspiceSimulator, "spice_exe", [str(program)])
+
+
 async def submit_experiment(
     state: SessionState, payload: dict[str, typing.Any]
 ) -> tuple[bool, dict[str, typing.Any]]:
@@ -565,7 +584,10 @@ def fake_simulator(
     a simulator writes other files; the outcome is read off the files by the
     server's own completion check. Returns the list run filenames are appended
     to, so a caller that passed none can still read what was submitted.
+
+    The ngspice such a run would start is a stand-in too (``stand_in_ngspice``).
     """
+    stand_in_ngspice(monkeypatch)
     recorded = [] if submissions is None else submissions
 
     def submit(self, _netlist: Path, run_filename: str, callback, **_kwargs):
@@ -1383,6 +1405,70 @@ def _no_window_on_the_desktop(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(desktop, "open_in_desktop", opener)
     if sys.platform == "win32":
         monkeypatch.setattr(os, "startfile", start_nothing)
+
+
+#: The simulator classes whose program spicelib looked for on this machine when
+#: it was imported. ngspice is not among them: the tests that run it find it
+#: through this class, and each says so with a skip of its own.
+_HIDDEN_SIMULATORS: tuple[type[Simulator], ...] = tuple(
+    {LTspice, *SIMULATORS.values()} - {NGspiceSimulator}
+)
+
+
+def library_folder(path: str) -> str:
+    """``path`` in the one spelling two names of a library folder are compared in."""
+    return os.path.normcase(os.path.normpath(path))
+
+
+#: The library folders of the simulators installed here, read before a test
+#: puts another folder in place of the user's own.
+_INSTALLED_LIBRARIES = frozenset(
+    library_folder(path)
+    for simulator in _HIDDEN_SIMULATORS
+    for path in simulator.get_default_library_paths()
+)
+
+
+def hide_installed_simulators(
+    monkeypatch: pytest.MonkeyPatch, libraries: frozenset[str] = _INSTALLED_LIBRARIES
+) -> None:
+    """spicelib's classes name no program, and find none of ``libraries``.
+
+    A program that a test then gives a class, and a library that it makes in
+    another folder, are found.
+    """
+    for simulator in _HIDDEN_SIMULATORS:
+        # A subclass that names no program of its own reads its base's, so a
+        # test that sets the base's is seen through both.
+        if "spice_exe" in vars(simulator):
+            monkeypatch.setattr(simulator, "spice_exe", [])
+            monkeypatch.setattr(simulator, "process_name", None)
+    found = Simulator.get_default_library_paths.__func__  # type: ignore[attr-defined]
+
+    def not_installed(cls: type[Simulator]) -> list[str]:
+        return [path for path in found(cls) if library_folder(path) not in libraries]
+
+    monkeypatch.setattr(Simulator, "get_default_library_paths", classmethod(not_installed))
+
+
+@pytest.fixture(autouse=True)
+def _no_installed_simulator(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A test sees no LTspice, QSPICE or Xyce of the machine that runs it.
+
+    spicelib looks for each program as it is imported and keeps it on its
+    class. A test that names the class would then be answered for the build
+    installed on the machine, and otherwise where none is. A test that needs a
+    build gives itself one: ``_ltspice_recorded.launcher`` for a recorded build,
+    ``installed_simulator`` for a library. A test that runs the installed
+    program or reads its library is marked ``installed_simulators``.
+
+    It does not reach a process that the test starts, nor what is looked for on
+    WSL through the Windows user's folders.
+    """
+    if request.node.get_closest_marker("installed_simulators") is None:
+        hide_installed_simulators(monkeypatch)
 
 
 _spawned: dict[int, psutil.Process] = {}

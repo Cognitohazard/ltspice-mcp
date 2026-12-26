@@ -28,7 +28,7 @@ from ltspice_mcp.lib.schematic_ops import blank_sheet
 from ltspice_mcp.state import SessionState
 
 from ._asc_ops import build_sheet
-from ._schematic_fixtures import SUITE_SHEETS, TESTS, suite_name
+from ._schematic_fixtures import SUITE_SHEETS, TESTS, suite_name, suite_resolver
 from ._schematic_fixtures import formatted as _formatted
 
 #: Kinds a sheet's connectivity and parts are made of. One of these kept as
@@ -538,7 +538,7 @@ class TestTheEditorHoldsWhatTheSheetHolds:
 
         editor: object = None
         try:
-            editor = make_editor(path)
+            editor = make_editor(path, suite_resolver(path))
         except (NetlistError, SymbolResolutionError, ValueError) as refused:
             refusal = str(refused)
         else:
