@@ -281,9 +281,7 @@ def _not_recoverable(simulator: str | None = None, **_facts: Any) -> str:
 _RETRIED_BY: Final = {"retry_failed": "failed", "retry_cancelled": "cancelled"}
 
 
-def _resume_call(
-    job_id: str | Unfilled, flags: Iterable[str], control_token: bool
-) -> str:
+def _resume_call(job_id: str | Unfilled, flags: Iterable[str], control_token: bool) -> str:
     """The resume of ``job_id`` again with ``flags`` set, under a new request id."""
     arguments: dict[str, Any] = {
         "action": "resume",
@@ -1398,6 +1396,7 @@ _SHEET_RULES: Final[Mapping[str, tuple[Way, str]]] = {
     "joined_at_crossing": _ends(_INTENT),
     "label_island": _ends(_INTENT),
     "label_over_component": _ends(_DRAWING),
+    "labels_on_one_point": _remedy("labels_on_one_point"),
     "net_with_two_names": _ends(_INTENT),
     "pin_inside_wire": _ends(_INTENT),
     "shared_reference": _remedy("shared_reference"),

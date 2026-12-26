@@ -1085,6 +1085,7 @@ async def test_a_reply_lists_every_rule_that_ran_with_what_it_found(asc_state):
         "duplicate_parameter": 0,
         "subcircuit_value_slot": 0,
         "net_with_two_names": 0,
+        "labels_on_one_point": 0,
         "joined_at_crossing": 0,
         "pin_inside_wire": 0,
         "unjoined_crossing": 0,

@@ -233,6 +233,37 @@ def named_labels(labels: Iterable[str]) -> set[str]:
     return {label for label in labels if not is_ground(label)}
 
 
+class LabelNotKept(NamedTuple):
+    """A label LTspice leaves out as it opens a file, and the one it keeps there."""
+
+    label: LabelAt
+    kept: LabelAt
+
+
+def labels_not_kept(labels: Iterable[LabelAt]) -> list[LabelNotKept]:
+    """The labels of a sheet, given in file order, that LTspice 26.1.1 leaves out
+    when it opens the file: of the labels on one point it keeps the last, so each
+    earlier one of another text is lost, in the order given.
+
+    Ground flags count as one text, since LTspice writes ``GND`` as ``0``. Names
+    that differ only in case are one node and two texts, and the earlier is lost
+    (the ``open-window-copy`` recording: ``labels_on_one_point``).
+    """
+    by_point: dict[Point, list[LabelAt]] = {}
+    for label in labels:
+        by_point.setdefault(label.point, []).append(label)
+
+    def text(label: LabelAt) -> str:
+        return GROUND if is_ground(label.text) else label.text
+
+    return [
+        LabelNotKept(label, there[-1])
+        for there in by_point.values()
+        for label in there
+        if text(label) != text(there[-1])
+    ]
+
+
 class Joined(NamedTuple):
     """What a pin or a label put on a point of a sheet would make one node."""
 

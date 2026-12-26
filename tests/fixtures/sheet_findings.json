@@ -1259,189 +1259,6 @@
    {
     "at": {
      "file": "labels_on_one_point.asc",
-     "x": 96,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       96
-      ],
-      [
-       96,
-       96
-      ],
-      [
-       96,
-       96
-      ]
-     ],
-     "detail": "One net carries labels ['one', 'three', 'two']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "one",
-      "three",
-      "two"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,96)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 224,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
-      [
-       224,
-       96
-      ],
-      [
-       352,
-       96
-      ]
-     ],
-     "detail": "One net carries labels ['after_ground', 'before_ground']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "after_ground",
-      "before_ground"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(224,96)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 352,
-     "y": 224
-    },
-    "evidence": {
-     "coords": [
-      [
-       352,
-       224
-      ],
-      [
-       352,
-       224
-      ]
-     ],
-     "detail": "One net carries labels ['plain_last', 'port_first']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "plain_last",
-      "port_first"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(352,224)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 480,
-     "y": 224
-    },
-    "evidence": {
-     "coords": [
-      [
-       480,
-       224
-      ],
-      [
-       480,
-       224
-      ]
-     ],
-     "detail": "One net carries labels ['plain_first', 'port_last']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "plain_first",
-      "port_last"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(480,224)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 96,
-     "y": 352
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       352
-      ],
-      [
-       96,
-       352
-      ],
-      [
-       96,
-       352
-      ]
-     ],
-     "detail": "One net carries labels ['again', 'between']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "again",
-      "between"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,352)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 96,
-     "y": 512
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       512
-      ],
-      [
-       96,
-       512
-      ]
-     ],
-     "detail": "One net carries labels ['pin_one', 'pin_two']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "pin_one",
-      "pin_two"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,512)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
      "x": 320,
      "y": 512
     },
@@ -1473,135 +1290,6 @@
    "warnings": [
     {
      "kind": "net_with_two_names",
-     "message": "One net carries labels ['one', 'three', 'two']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "one",
-      "three",
-      "two"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 96,
-       "y": 96
-      }
-     ],
-     "x": 96,
-     "y": 96
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['after_ground', 'before_ground']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "after_ground",
-      "before_ground"
-     ],
-     "points": [
-      {
-       "x": 224,
-       "y": 96
-      },
-      {
-       "x": 352,
-       "y": 96
-      }
-     ],
-     "x": 224,
-     "y": 96
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['plain_last', 'port_first']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "plain_last",
-      "port_first"
-     ],
-     "points": [
-      {
-       "x": 352,
-       "y": 224
-      },
-      {
-       "x": 352,
-       "y": 224
-      }
-     ],
-     "x": 352,
-     "y": 224
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['plain_first', 'port_last']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "plain_first",
-      "port_last"
-     ],
-     "points": [
-      {
-       "x": 480,
-       "y": 224
-      },
-      {
-       "x": 480,
-       "y": 224
-      }
-     ],
-     "x": 480,
-     "y": 224
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['again', 'between']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "again",
-      "between"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 352
-      },
-      {
-       "x": 96,
-       "y": 352
-      },
-      {
-       "x": 96,
-       "y": 352
-      }
-     ],
-     "x": 96,
-     "y": 352
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['pin_one', 'pin_two']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "pin_one",
-      "pin_two"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 512
-      },
-      {
-       "x": 96,
-       "y": 512
-      }
-     ],
-     "x": 96,
-     "y": 512
-    },
-    {
-     "kind": "net_with_two_names",
      "message": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
      "names": [
       "wire_end",
@@ -1618,6 +1306,106 @@
       }
      ],
      "x": 320,
+     "y": 512
+    },
+    {
+     "kept": "three",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'one', 'two' and 'three' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'three', when it opens the sheet.",
+     "names": [
+      "one",
+      "two",
+      "three"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kept": "after_ground",
+     "kind": "labels_on_one_point",
+     "message": "Labels '0' and 'after_ground' are on one point, (224,96); LTspice 26.1.1 keeps only the last in the file, 'after_ground', when it opens the sheet.",
+     "names": [
+      "0",
+      "after_ground"
+     ],
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kept": "0",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'before_ground' and '0' are on one point, (352,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "names": [
+      "before_ground",
+      "0"
+     ],
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kept": "b",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'B' and 'b' are on one point, (480,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "names": [
+      "B",
+      "b"
+     ],
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kept": "C",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'c' and 'C' are on one point, (608,96); LTspice 26.1.1 keeps only the last in the file, 'C', when it opens the sheet.",
+     "names": [
+      "c",
+      "C"
+     ],
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kept": "plain_last",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'port_first' and 'plain_last' are on one point, (352,224); LTspice 26.1.1 keeps only the last in the file, 'plain_last', when it opens the sheet.",
+     "names": [
+      "port_first",
+      "plain_last"
+     ],
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kept": "port_last",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'plain_first' and 'port_last' are on one point, (480,224); LTspice 26.1.1 keeps only the last in the file, 'port_last', when it opens the sheet.",
+     "names": [
+      "plain_first",
+      "port_last"
+     ],
+     "x": 480,
+     "y": 224
+    },
+    {
+     "kept": "again",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'again' and 'between' are on one point, (96,352); LTspice 26.1.1 keeps only the last in the file, 'again', when it opens the sheet.",
+     "names": [
+      "again",
+      "between"
+     ],
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kept": "pin_two",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'pin_one' and 'pin_two' are on one point, (96,512); LTspice 26.1.1 keeps only the last in the file, 'pin_two', when it opens the sheet.",
+     "names": [
+      "pin_one",
+      "pin_two"
+     ],
+     "x": 96,
      "y": 512
     },
     {
@@ -1938,6 +1726,241 @@
    }
   },
   "verify": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'one', 'two' and 'three' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'three', when it opens the sheet.",
+     "kept": "three",
+     "names": [
+      "one",
+      "two",
+      "three"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Labels '0' and 'after_ground' are on one point, (224,96); LTspice 26.1.1 keeps only the last in the file, 'after_ground', when it opens the sheet.",
+     "kept": "after_ground",
+     "names": [
+      "0",
+      "after_ground"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Labels 'before_ground' and '0' are on one point, (352,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "kept": "0",
+     "names": [
+      "before_ground",
+      "0"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(352,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Labels 'B' and 'b' are on one point, (480,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "kept": "b",
+     "names": [
+      "B",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Labels 'c' and 'C' are on one point, (608,96); LTspice 26.1.1 keeps only the last in the file, 'C', when it opens the sheet.",
+     "kept": "C",
+     "names": [
+      "c",
+      "C"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(608,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Labels 'port_first' and 'plain_last' are on one point, (352,224); LTspice 26.1.1 keeps only the last in the file, 'plain_last', when it opens the sheet.",
+     "kept": "plain_last",
+     "names": [
+      "port_first",
+      "plain_last"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Labels 'plain_first' and 'port_last' are on one point, (480,224); LTspice 26.1.1 keeps only the last in the file, 'port_last', when it opens the sheet.",
+     "kept": "port_last",
+     "names": [
+      "plain_first",
+      "port_last"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(480,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Labels 'again' and 'between' are on one point, (96,352); LTspice 26.1.1 keeps only the last in the file, 'again', when it opens the sheet.",
+     "kept": "again",
+     "names": [
+      "again",
+      "between"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ]
+     ],
+     "detail": "Labels 'pin_one' and 'pin_two' are on one point, (96,512); LTspice 26.1.1 keeps only the last in the file, 'pin_two', when it opens the sheet.",
+     "kept": "pin_two",
+     "names": [
+      "pin_one",
+      "pin_two"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,512)"
+   },
    {
     "at": {
      "file": "labels_on_one_point.asc",
@@ -5098,55 +5121,16 @@
   ]
  },
  "fixtures/ltspice_bridge_recorded/inputs/two_labels_on_a_point.asc": {
-  "dropped_wire": [
-   {
-    "at": {
-     "file": "two_labels_on_a_point.asc",
-     "x": 96,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       96
-      ],
-      [
-       96,
-       96
-      ]
-     ],
-     "detail": "One net carries labels ['first', 'second']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "first",
-      "second"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,96)"
-   }
-  ],
+  "dropped_wire": [],
   "edit": {
    "warnings": [
     {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['first', 'second']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "kept": "second",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'first' and 'second' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'second', when it opens the sheet.",
      "names": [
       "first",
       "second"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 96,
-       "y": 96
-      }
      ],
      "x": 96,
      "y": 96
@@ -5200,6 +5184,32 @@
    }
   },
   "verify": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'first' and 'second' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'second', when it opens the sheet.",
+     "kept": "second",
+     "names": [
+      "first",
+      "second"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
    {
     "at": {
      "file": "two_labels_on_a_point.asc",
@@ -24918,6 +24928,17 @@
   "edit": {
    "warnings": [
     {
+     "kept": "b",
+     "kind": "labels_on_one_point",
+     "message": "Labels '0' and 'b' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "names": [
+      "0",
+      "b"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
      "kind": "label_island",
      "message": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
      "net": "b",
@@ -24954,6 +24975,32 @@
       [
        96,
        96
+      ]
+     ],
+     "detail": "Labels '0' and 'b' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "kept": "b",
+     "names": [
+      "0",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "point_ground_then_label.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
       ],
       [
        288,
@@ -24975,6 +25022,17 @@
   "dropped_wire": [],
   "edit": {
    "warnings": [
+    {
+     "kept": "0",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'b' and '0' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "names": [
+      "b",
+      "0"
+     ],
+     "x": 96,
+     "y": 96
+    },
     {
      "kind": "label_island",
      "message": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
@@ -25001,6 +25059,32 @@
    }
   },
   "verify": [
+   {
+    "at": {
+     "file": "point_label_then_ground.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'b' and '0' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "kept": "0",
+     "names": [
+      "b",
+      "0"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
    {
     "at": {
      "file": "point_label_then_ground.asc",
@@ -25044,10 +25128,6 @@
        96
       ],
       [
-       96,
-       96
-      ],
-      [
        288,
        96
       ]
@@ -25080,13 +25160,20 @@
        "y": 96
       },
       {
-       "x": 96,
-       "y": 96
-      },
-      {
        "x": 288,
        "y": 96
       }
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kept": "b",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'a' and 'b' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "names": [
+      "a",
+      "b"
      ],
      "x": 96,
      "y": 96
@@ -25128,6 +25215,32 @@
       [
        96,
        96
+      ]
+     ],
+     "detail": "Labels 'a' and 'b' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "kept": "b",
+     "names": [
+      "a",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "point_two_labels_shared_first.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
       ],
       [
        288,
@@ -25146,63 +25259,16 @@
   ]
  },
  "fixtures/ltspice_recorded/inputs/connectivity/point_two_labels_shared_last.asc": {
-  "dropped_wire": [
-   {
-    "at": {
-     "file": "point_two_labels_shared_last.asc",
-     "x": 96,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       96
-      ],
-      [
-       96,
-       96
-      ],
-      [
-       288,
-       96
-      ]
-     ],
-     "detail": "One net carries labels ['a', 'b']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "a",
-      "b"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,96)"
-   }
-  ],
+  "dropped_wire": [],
   "edit": {
    "warnings": [
     {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['a', 'b']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "kept": "a",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'b' and 'a' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'a', when it opens the sheet.",
      "names": [
-      "a",
-      "b"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 288,
-       "y": 96
-      }
+      "b",
+      "a"
      ],
      "x": 96,
      "y": 96
@@ -25233,6 +25299,32 @@
    }
   },
   "verify": [
+   {
+    "at": {
+     "file": "point_two_labels_shared_last.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'b' and 'a' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'a', when it opens the sheet.",
+     "kept": "a",
+     "names": [
+      "b",
+      "a"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
    {
     "at": {
      "file": "point_two_labels_shared_last.asc",
@@ -128953,189 +129045,6 @@
    {
     "at": {
      "file": "labels_on_one_point.asc",
-     "x": 96,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       96
-      ],
-      [
-       96,
-       96
-      ],
-      [
-       96,
-       96
-      ]
-     ],
-     "detail": "One net carries labels ['one', 'three', 'two']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "one",
-      "three",
-      "two"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,96)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 224,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
-      [
-       224,
-       96
-      ],
-      [
-       352,
-       96
-      ]
-     ],
-     "detail": "One net carries labels ['after_ground', 'before_ground']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "after_ground",
-      "before_ground"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(224,96)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 352,
-     "y": 224
-    },
-    "evidence": {
-     "coords": [
-      [
-       352,
-       224
-      ],
-      [
-       352,
-       224
-      ]
-     ],
-     "detail": "One net carries labels ['plain_last', 'port_first']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "plain_last",
-      "port_first"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(352,224)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 480,
-     "y": 224
-    },
-    "evidence": {
-     "coords": [
-      [
-       480,
-       224
-      ],
-      [
-       480,
-       224
-      ]
-     ],
-     "detail": "One net carries labels ['plain_first', 'port_last']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "plain_first",
-      "port_last"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(480,224)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 96,
-     "y": 352
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       352
-      ],
-      [
-       96,
-       352
-      ],
-      [
-       96,
-       352
-      ]
-     ],
-     "detail": "One net carries labels ['again', 'between']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "again",
-      "between"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,352)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
-     "x": 96,
-     "y": 512
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       512
-      ],
-      [
-       96,
-       512
-      ]
-     ],
-     "detail": "One net carries labels ['pin_one', 'pin_two']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "pin_one",
-      "pin_two"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,512)"
-   },
-   {
-    "at": {
-     "file": "labels_on_one_point.asc",
      "x": 320,
      "y": 512
     },
@@ -129167,135 +129076,6 @@
    "warnings": [
     {
      "kind": "net_with_two_names",
-     "message": "One net carries labels ['one', 'three', 'two']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "one",
-      "three",
-      "two"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 96,
-       "y": 96
-      }
-     ],
-     "x": 96,
-     "y": 96
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['after_ground', 'before_ground']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "after_ground",
-      "before_ground"
-     ],
-     "points": [
-      {
-       "x": 224,
-       "y": 96
-      },
-      {
-       "x": 352,
-       "y": 96
-      }
-     ],
-     "x": 224,
-     "y": 96
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['plain_last', 'port_first']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "plain_last",
-      "port_first"
-     ],
-     "points": [
-      {
-       "x": 352,
-       "y": 224
-      },
-      {
-       "x": 352,
-       "y": 224
-      }
-     ],
-     "x": 352,
-     "y": 224
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['plain_first', 'port_last']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "plain_first",
-      "port_last"
-     ],
-     "points": [
-      {
-       "x": 480,
-       "y": 224
-      },
-      {
-       "x": 480,
-       "y": 224
-      }
-     ],
-     "x": 480,
-     "y": 224
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['again', 'between']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "again",
-      "between"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 352
-      },
-      {
-       "x": 96,
-       "y": 352
-      },
-      {
-       "x": 96,
-       "y": 352
-      }
-     ],
-     "x": 96,
-     "y": 352
-    },
-    {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['pin_one', 'pin_two']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "pin_one",
-      "pin_two"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 512
-      },
-      {
-       "x": 96,
-       "y": 512
-      }
-     ],
-     "x": 96,
-     "y": 512
-    },
-    {
-     "kind": "net_with_two_names",
      "message": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
      "names": [
       "wire_end",
@@ -129312,6 +129092,106 @@
       }
      ],
      "x": 320,
+     "y": 512
+    },
+    {
+     "kept": "three",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'one', 'two' and 'three' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'three', when it opens the sheet.",
+     "names": [
+      "one",
+      "two",
+      "three"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kept": "after_ground",
+     "kind": "labels_on_one_point",
+     "message": "Labels '0' and 'after_ground' are on one point, (224,96); LTspice 26.1.1 keeps only the last in the file, 'after_ground', when it opens the sheet.",
+     "names": [
+      "0",
+      "after_ground"
+     ],
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kept": "0",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'before_ground' and '0' are on one point, (352,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "names": [
+      "before_ground",
+      "0"
+     ],
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kept": "b",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'B' and 'b' are on one point, (480,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "names": [
+      "B",
+      "b"
+     ],
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kept": "C",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'c' and 'C' are on one point, (608,96); LTspice 26.1.1 keeps only the last in the file, 'C', when it opens the sheet.",
+     "names": [
+      "c",
+      "C"
+     ],
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kept": "plain_last",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'port_first' and 'plain_last' are on one point, (352,224); LTspice 26.1.1 keeps only the last in the file, 'plain_last', when it opens the sheet.",
+     "names": [
+      "port_first",
+      "plain_last"
+     ],
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kept": "port_last",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'plain_first' and 'port_last' are on one point, (480,224); LTspice 26.1.1 keeps only the last in the file, 'port_last', when it opens the sheet.",
+     "names": [
+      "plain_first",
+      "port_last"
+     ],
+     "x": 480,
+     "y": 224
+    },
+    {
+     "kept": "again",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'again' and 'between' are on one point, (96,352); LTspice 26.1.1 keeps only the last in the file, 'again', when it opens the sheet.",
+     "names": [
+      "again",
+      "between"
+     ],
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kept": "pin_two",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'pin_one' and 'pin_two' are on one point, (96,512); LTspice 26.1.1 keeps only the last in the file, 'pin_two', when it opens the sheet.",
+     "names": [
+      "pin_one",
+      "pin_two"
+     ],
+     "x": 96,
      "y": 512
     },
     {
@@ -129632,6 +129512,241 @@
    }
   },
   "verify": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'one', 'two' and 'three' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'three', when it opens the sheet.",
+     "kept": "three",
+     "names": [
+      "one",
+      "two",
+      "three"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Labels '0' and 'after_ground' are on one point, (224,96); LTspice 26.1.1 keeps only the last in the file, 'after_ground', when it opens the sheet.",
+     "kept": "after_ground",
+     "names": [
+      "0",
+      "after_ground"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Labels 'before_ground' and '0' are on one point, (352,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "kept": "0",
+     "names": [
+      "before_ground",
+      "0"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(352,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Labels 'B' and 'b' are on one point, (480,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "kept": "b",
+     "names": [
+      "B",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Labels 'c' and 'C' are on one point, (608,96); LTspice 26.1.1 keeps only the last in the file, 'C', when it opens the sheet.",
+     "kept": "C",
+     "names": [
+      "c",
+      "C"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(608,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Labels 'port_first' and 'plain_last' are on one point, (352,224); LTspice 26.1.1 keeps only the last in the file, 'plain_last', when it opens the sheet.",
+     "kept": "plain_last",
+     "names": [
+      "port_first",
+      "plain_last"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Labels 'plain_first' and 'port_last' are on one point, (480,224); LTspice 26.1.1 keeps only the last in the file, 'port_last', when it opens the sheet.",
+     "kept": "port_last",
+     "names": [
+      "plain_first",
+      "port_last"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(480,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Labels 'again' and 'between' are on one point, (96,352); LTspice 26.1.1 keeps only the last in the file, 'again', when it opens the sheet.",
+     "kept": "again",
+     "names": [
+      "again",
+      "between"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ]
+     ],
+     "detail": "Labels 'pin_one' and 'pin_two' are on one point, (96,512); LTspice 26.1.1 keeps only the last in the file, 'pin_two', when it opens the sheet.",
+     "kept": "pin_two",
+     "names": [
+      "pin_one",
+      "pin_two"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,512)"
+   },
    {
     "at": {
      "file": "labels_on_one_point.asc",
@@ -130564,55 +130679,16 @@
   ]
  },
  "fixtures/ltspice_recorded/inputs/save/two_labels_on_a_point.asc": {
-  "dropped_wire": [
-   {
-    "at": {
-     "file": "two_labels_on_a_point.asc",
-     "x": 96,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       96
-      ],
-      [
-       96,
-       96
-      ]
-     ],
-     "detail": "One net carries labels ['first', 'second']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "first",
-      "second"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,96)"
-   }
-  ],
+  "dropped_wire": [],
   "edit": {
    "warnings": [
     {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['first', 'second']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "kept": "second",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'first' and 'second' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'second', when it opens the sheet.",
      "names": [
       "first",
       "second"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 96,
-       "y": 96
-      }
      ],
      "x": 96,
      "y": 96
@@ -130666,6 +130742,32 @@
    }
   },
   "verify": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'first' and 'second' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'second', when it opens the sheet.",
+     "kept": "second",
+     "names": [
+      "first",
+      "second"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
    {
     "at": {
      "file": "two_labels_on_a_point.asc",

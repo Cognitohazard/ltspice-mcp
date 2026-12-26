@@ -44,19 +44,21 @@ from functools import cached_property
 from typing import Any, Literal
 
 from ltspice_mcp.lib.connectivity import (
+    LabelNotKept,
     NamedNets,
     build_on_wire_predicate,
     build_wire_counter,
     crossing_points,
     fold_case,
     is_ground,
+    labels_not_kept,
     name_key,
     nets_by_ltspice,
     point_on_segment,
 )
 from ltspice_mcp.lib.geometry import BBox
 from ltspice_mcp.lib.nets import LabelAt, Nets, OpenNode, PinAt
-from ltspice_mcp.lib.sheet import UNRESOLVED_REMEDY, UnresolvedSymbol, parts_named
+from ltspice_mcp.lib.sheet import UNRESOLVED_REMEDY, UnresolvedSymbol, and_list, parts_named
 from ltspice_mcp.lib.spice_lex import copies_by_name, key_value_tokens
 
 Point = tuple[int, int]
@@ -148,6 +150,18 @@ _RULES = (
         "A net carrying labels of two or more names; LTspice gives its node one of them.",
         check="export",
         provenance="net-naming",
+    ),
+    Rule(
+        "labels_on_one_point",
+        "electrical",
+        "point",
+        "Labels of two or more names on one point, of which LTspice 26.1.1 keeps only "
+        "the last in the file when it opens the sheet.",
+        check="layout",
+        provenance="sheet-saved-without-what-is-lost",
+        severity="warning",
+        remedy="In one batch, remove the labels on the point (remove_net_label takes all "
+        "of them) and add the one the net is to carry (add_net_label).",
     ),
     Rule(
         "joined_at_crossing",
@@ -465,6 +479,11 @@ class _Index:
         ]
 
     @cached_property
+    def not_kept(self) -> list[LabelNotKept]:
+        """The labels LTspice leaves out as it opens the sheet (``labels_not_kept``)."""
+        return labels_not_kept(self.marks)
+
+    @cached_property
     def nets(self) -> Nets:
         """The sheet's nets as LTspice netlists them (``connectivity.nets_by_ltspice``)."""
         return nets_by_ltspice(self.pins, self.marks, self.every_wire)
@@ -668,9 +687,13 @@ def _subcircuit_value_slots(ix: _Index) -> list[Finding]:
 @_finds("net_with_two_names")
 def _nets_with_two_names(ix: _Index) -> list[Finding]:
     # One node per label-folded net, names compared as LTspice compares them,
-    # ground no name. Each name is given in the spelling LTspice gives it.
+    # ground no name. Each name is given in the spelling LTspice gives it. A label
+    # that LTspice leaves out for a later one on its point is labels_on_one_point's.
+    left_out = {lost.label for lost in ix.not_kept}
     named = [
-        (label, name) for label in ix.marks if (name := label.text.strip()) and not is_ground(name)
+        (label, name)
+        for label in ix.marks
+        if (name := label.text.strip()) and not is_ground(name) and label not in left_out
     ]
     if len({name_key(name) for _label, name in named}) < 2:
         return []
@@ -692,6 +715,25 @@ def _nets_with_two_names(ix: _Index) -> list[Finding]:
                 "names, so a directive or probe that uses another may not find it",
                 points=points,
                 facts={"names": names},
+            )
+        )
+    return found
+
+
+@_finds("labels_on_one_point")
+def _labels_on_one_point(ix: _Index) -> list[Finding]:
+    kept = {lost.kept.point: lost.kept.text for lost in ix.not_kept}
+    found: list[Finding] = []
+    for point, last in kept.items():
+        names = tuple(dict.fromkeys(mark.text for mark in ix.marks if mark.point == point))
+        named = and_list([f"'{name}'" for name in names])
+        found.append(
+            Finding(
+                "labels_on_one_point",
+                f"Labels {named} are on one point, {_at(point)}; LTspice 26.1.1 keeps only "
+                f"the last in the file, '{last}', when it opens the sheet.",
+                points=(point,),
+                facts={"names": names, "kept": last},
             )
         )
     return found
@@ -902,9 +944,7 @@ def _dangling_labels(ix: _Index) -> list[Finding]:
         # export/label_on_nothing). A label whose name another label shares,
         # a ground flag and a port are not recorded, so nothing is claimed
         # for them.
-        return (
-            names[text.casefold()] == 1 and not is_ground(text) and (x, y, text) not in ports
-        )
+        return names[text.casefold()] == 1 and not is_ground(text) and (x, y, text) not in ports
 
     return [
         Finding(
@@ -1342,7 +1382,11 @@ def findings(view: SheetView, rules: Collection[str] | None = None) -> list[Find
       level or the part's model comes from SpiceModel.
     - ``net_with_two_names``: a net, labels of one name being one node, whose
       labels carry two or more names, compared as LTspice compares them, ground
-      no name. LTspice gives the node one of them.
+      no name. LTspice gives the node one of them. A label that is left out for
+      another on its point is ``labels_on_one_point``'s.
+    - ``labels_on_one_point``: labels of two or more texts on one point, of
+      which LTspice 26.1.1 keeps the last in the file when it opens the sheet
+      (``connectivity.labels_not_kept``).
     - ``joined_at_crossing``: a pin or label on a point where two or more wires
       cross, none ending there, which joins nets that are apart without it,
       nets that share a name being one.
@@ -1468,7 +1512,9 @@ def _folded(rule: str, found: list[Finding], unknown: tuple[str, ...], ix: _Inde
     elif rule == "dangling_label":
         labels = tuple(one.facts["label"] for one in found)
         facts["labels"] = labels
-        named = ", ".join(f"'{text}' at {_at(point)}" for text, point in zip(labels, points, strict=True))
+        named = ", ".join(
+            f"'{text}' at {_at(point)}" for text, point in zip(labels, points, strict=True)
+        )
         detail = (
             f"{len(points)} net label{' is' if one_place else 's are'} on no wire and no pin: "
             f"{named}. {clause} and "
@@ -1484,7 +1530,9 @@ def _folded(rule: str, found: list[Finding], unknown: tuple[str, ...], ix: _Inde
         facts["pins"] = tuple(pin.qualified_name for pin, _node in pins)
         if rule == "floating_pin":
             not_known = tuple(
-                (pin.qualified_name, node.unknown) for pin, node in pins if node.unknown is not None
+                (pin.qualified_name, node.unknown)
+                for pin, node in pins
+                if node.unknown is not None
             )
             if not_known:
                 facts["not_known"] = not_known
@@ -1589,7 +1637,9 @@ def not_compared(
     for ground, comparing in ((False, _COMPARE_LABEL_TEXT), (True, _COMPARE_GROUND)):
         ran = _and([rule for rule in comparing if rule in wanted] or [""])
         flags = [
-            label for label in view.unplaced_labels if label.ground == ground and (label.x, label.y, label.text) not in known
+            label
+            for label in view.unplaced_labels
+            if label.ground == ground and (label.x, label.y, label.text) not in known
         ]
         if not ran or not flags:
             continue

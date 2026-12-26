@@ -2778,7 +2778,8 @@ class TestAddNetLabelOpValidation:
         assert results[4]["ok"] is False  # "b" on R1's net "a" would short — refused
         assert "short" in results[4]["error"].lower()
         assert results[5]["ok"] is True  # "c" names nothing else — a second name
-        assert any(w["kind"] == "net_with_two_names" for w in res["validation_warnings"])
+        # Both labels are on the pin, where LTspice keeps the last.
+        assert any(w["kind"] == "labels_on_one_point" for w in res["validation_warnings"])
 
     async def test_a_label_on_nothing_is_the_sheets_to_say(self, asc_state: SessionState):
         """The op places it and says nothing: it may be wired later in the batch."""
