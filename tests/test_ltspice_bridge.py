@@ -92,6 +92,41 @@ SERVER_CALLS = {
     "open_design",
 }
 
+#: The lines of ``labels_on_one_point`` a window that opened it lacks: every
+#: label of a point but the last in the file, and every port line there.
+LOST_LABELS = [
+    "FLAG 224 224 GND",
+    "FLAG 224 352 both_ports",
+    "FLAG 224 96 0",
+    "FLAG 352 224 port_first",
+    "FLAG 352 96 before_ground",
+    "FLAG 480 224 plain_first",
+    "FLAG 480 96 B",
+    "FLAG 608 224 same_port",
+    "FLAG 608 96 c",
+    "FLAG 736 224 other_port",
+    "FLAG 96 224 GND",
+    "FLAG 96 352 again",
+    "FLAG 96 352 between",
+    "FLAG 96 512 pin_one",
+    "FLAG 96 96 one",
+    "FLAG 96 96 two",
+    "IOPIN 224 352 In",
+    "IOPIN 224 352 In",
+    "IOPIN 352 224 In",
+    "IOPIN 480 224 Out",
+    "IOPIN 608 224 BiDir",
+    "IOPIN 736 224 BiDir",
+]
+#: The lines of the part of ``missing_symbol`` whose symbol LTspice does not find,
+#: with the attribute it drops as the symbol's own.
+LOST_PART = [
+    "SYMATTR InstName X1",
+    "SYMATTR Value 1k",
+    "SYMATTR Value sub",
+    "SYMBOL nowhere_to_be_found 96 336 R0",
+]
+
 
 def recorded_sheet(build: str, name: str) -> str:
     return (FIXTURES / build / "sheets" / f"{name}.asc").read_text(encoding="utf-8")
@@ -365,6 +400,166 @@ class TestRecording:
             "enabled and opens the results beside it": [True, True],
             "as the bridge that opened a closed sheet again is leaving, the sheet's Visible "
             "Traces is enabled and opens the results put beside it meanwhile": [True, True],
+            # What a window lost on opening a sheet, a Save from it takes out of the file.
+            "labels_on_one_point, opened and saved with nothing changed": {
+                "written": True,
+                "lacks": LOST_LABELS,
+                "runs": True,
+            },
+            "labels_on_one_point, opened, given back its own copy with a comment more, and saved": {
+                "written": True,
+                "lacks": LOST_LABELS,
+                "has_besides": ["TEXT 96 640 Left 2 ;a change"],
+                "runs": True,
+            },
+            "labels_on_one_point, told to close and opened again": {
+                "closed": True,
+                "asked": False,
+                "same_copy": True,
+                "takes_input": True,
+                "runs": True,
+            },
+            # With a part lost and nothing changed since, LTspice asks first and writes
+            # nothing until it is answered.
+            "missing_symbol, opened and saved with nothing changed": {
+                "written": False,
+                "runs": True,
+                "boxes": [
+                    [
+                        "&Yes",
+                        "&No",
+                        "Cancel",
+                        "This schematic uses symbols that couldn't be found.  Saving it will remove all reference to these symbols from the schematic!\n\n          Do you wish to continue?",
+                    ]
+                ],
+            },
+            "missing_symbol, opened, given back its own copy with a comment more, and saved": {
+                "written": True,
+                "lacks": LOST_PART,
+                "has_besides": ["TEXT 96 640 Left 2 ;a change"],
+                "runs": True,
+            },
+            "missing_symbol, told to close and opened again": {
+                "closed": True,
+                "asked": False,
+                "same_copy": True,
+                "takes_input": True,
+                "runs": True,
+            },
+            "two_labels_on_a_point, opened and saved with nothing changed": {
+                "written": True,
+                "lacks": [
+                    "FLAG 224 224 gnd",
+                    "FLAG 352 96 once",
+                    "FLAG 96 224 GND",
+                    "FLAG 96 96 first",
+                ],
+                "has_besides": ["FLAG 224 224 0", "FLAG 96 224 0"],
+                "runs": True,
+            },
+            "two_labels_on_a_point, opened, given back its own copy with a comment more, and saved": {
+                "written": True,
+                "lacks": [
+                    "FLAG 224 224 gnd",
+                    "FLAG 352 96 once",
+                    "FLAG 96 224 GND",
+                    "FLAG 96 96 first",
+                ],
+                "has_besides": ["FLAG 224 224 0", "FLAG 96 224 0", "TEXT 96 640 Left 2 ;a change"],
+                "runs": True,
+            },
+            "two_labels_on_a_point, told to close and opened again": {
+                "closed": True,
+                "asked": False,
+                "same_copy": True,
+                "takes_input": True,
+                "runs": True,
+            },
+            # What _save_window answers.
+            "missing_symbol, saved, and the question answered Cancel": {
+                "asked": True,
+                "runs": True,
+            },
+            "missing_symbol, saved, and the question answered Yes": {
+                "asked": True,
+                "lacks": LOST_PART,
+                "runs": True,
+            },
+            # Why the part of an undecided refusal needs the sheet opened again.
+            "whether the window shows a part whose symbol was missing when the sheet was opened: then, with the symbol put beside the sheet, and closed and opened again": [
+                False,
+                False,
+                True,
+            ],
+            # A window handed a sheet holds every label of it, and a Save keeps them.
+            "two_labels_on_a_point, opened and handed its file with a comment more": {
+                "reply": {"message": "", "status": "ok", "unchanged": "false"},
+                "runs": True,
+                "lacks": ["FLAG 224 224 gnd", "FLAG 96 224 GND"],
+                "has_besides": ["FLAG 224 224 0", "FLAG 96 224 0"],
+            },
+            "two_labels_on_a_point, saved after that, over a file that holds what the window was handed": {
+                "written": True,
+                "lacks": ["FLAG 224 224 gnd", "FLAG 96 224 GND"],
+                "has_besides": ["FLAG 224 224 0", "FLAG 96 224 0"],
+                "runs": True,
+            },
+            "labels_on_one_point, opened and handed its file with a comment more": {
+                "reply": {"message": "", "status": "ok", "unchanged": "false"},
+                "runs": True,
+                "lacks": ["FLAG 224 224 GND", "FLAG 96 224 GND", "IOPIN 224 352 In"],
+                "has_besides": ["FLAG 224 224 0", "FLAG 96 224 0"],
+            },
+            "labels_on_one_point, saved after that, over a file that holds what the window was handed": {
+                "written": True,
+                "lacks": ["FLAG 224 224 GND", "FLAG 96 224 GND", "IOPIN 224 352 In"],
+                "has_besides": ["FLAG 224 224 0", "FLAG 96 224 0"],
+                "runs": True,
+            },
+            # What OpenWindows.show never hands a window: LTspice ends on it.
+            "a sheet open with a part whose symbol is nowhere, handed that part again": {
+                "answered": False,
+                "runs": False,
+                "exit_code": 3221225477,
+            },
+            "a sheet open without it, handed a part whose symbol is nowhere": {
+                "answered": False,
+                "runs": False,
+                "exit_code": 3221225477,
+            },
+            "a sheet open with a part whose symbol was then deleted, handed that part again": {
+                "answered": False,
+                "runs": False,
+                "exit_code": 3221225477,
+            },
+            "a sheet open with a part whose symbol was then deleted and put back, handed that part again": {
+                "reply": {"message": "", "status": "ok", "unchanged": "false"},
+                "runs": True,
+            },
+            "a sheet open without it, handed a part whose symbol is in a folder LTspice does not search": {
+                "answered": False,
+                "runs": False,
+                "exit_code": 3221225477,
+            },
+            "a sheet open without it, handed a part whose symbol was beside the sheet all along": {
+                "reply": {"message": "", "status": "ok", "unchanged": "false"},
+                "runs": True,
+            },
+            "a sheet open without it, handed a part whose symbol was put beside the sheet since": {
+                "answered": False,
+                "runs": False,
+                "exit_code": 3221225477,
+            },
+            "a sheet open with a part whose symbol was nowhere and is beside the sheet since, handed that part again": {
+                "answered": False,
+                "runs": False,
+                "exit_code": 3221225477,
+            },
+            "a sheet open without them, handed two parts of LTspice's own library, one in a folder of it": {
+                "reply": {"message": "", "status": "ok", "unchanged": "false"},
+                "runs": True,
+            },
+            "another LTspice on that desktop still runs after all of this": True,
         }
 
 

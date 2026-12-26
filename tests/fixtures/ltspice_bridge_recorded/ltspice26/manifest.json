@@ -10,6 +10,7 @@
   "sha256": "8abfe5a58b1ccbfb83ffff901124eca4ed5d35b7c908fdf32262e364f51ee252"
  },
  "inputs": {
+  "labels_on_one_point": "ba88c8001233b3a03d3aad48d5c6f3fd23f67e15c497709debaf8c81f0663f5f",
   "micro_sign": "548dd3e2b84e548770d26d802baaf27e62f9524c14f5c9a784c230af919750e0",
   "missing_symbol": "fd06a3de093888b3ce5f4719bd9d7b843bab0779abd6164e16e0998e6c47c41d",
   "older_version": "b61c49e71278c2a7b5d75bfc6343e72a13d2dbfdfa6afdfb89853dbb43b4c9ee",
@@ -405,7 +406,7 @@
   }
  },
  "files": {
-  "conversation.json": "2290ac18ca0c6f4563429af883a12035f2f67af0f2b0d394d3c4540b58b4be50",
+  "conversation.json": "2f15ce98bedae8c02efe863266debb69d90858905469c437b6d8b45896bda9ab",
   "reader/ltspice17/ac.json": "509fc750a0699105a1dfff5c069959d29f3c841b5608d9692f9024debc2940da",
   "reader/ltspice17/ac_as_text.json": "fedb27dfb1f811c350ce2e86d421354cb0c0c686ebc940b754c8c3ae8ba981a1",
   "reader/ltspice17/ac_killed.json": "31ad727a5eb077943aff1bb7a0d1981fdaef6417da6587ebfe04d665fcdf7d56",
@@ -747,6 +748,7 @@
   "reader/ltspice26/tran_step_killed.json": "5d29cc03bc022f1cc667ab96a320833d23c88f211fe8fb673d46e23285958f57",
   "reader/ltspice26/tran_uncompressed.json": "146791a252af4f090a2110a115ed16387e2d12d1fec8b59c7742f4a2f9943e4e",
   "reader/ltspice26/tran_window.json": "54b079873beba984425b34959f15dcbb08470192b20d86eccc2651fcdffe6d40",
+  "sheets/labels_on_one_point.asc": "eb7aad84fe35ce9db3da3e7f720752bc0bcee8fcfd3dd2e5b1c62b2af9ef0949",
   "sheets/micro_sign.asc": "dbffac4fb966f3ed9e5763b2df01abec94f2377807ed05e0621b1706b0208780",
   "sheets/missing_symbol.asc": "d1b955c898d147efc40567b7364e76e3abc17b6caadd8dedec52ed9bd81bce0c",
   "sheets/older_version.asc": "40215aa9190185b18b7882456b6fac1e440f59aa0a7ba0e5ad98e158c5b3adda",

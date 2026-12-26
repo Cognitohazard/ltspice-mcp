@@ -202,6 +202,23 @@ inputs = [
 ]
 extra = ["connectivity/res.asy"]
 
+[behaviour.labels-on-one-point-export]
+summary = "The node an export gives a point that holds two labels, and whether it is one with the node of a label elsewhere that spells either: the shared name first in the file and last, and a name beside a ground flag, in both orders."
+model = ["lib/connectivity.py", "lib/connectivity.py:nets_by_ltspice"]
+inputs = [
+    "connectivity/point_two_labels_shared_first.asc",
+    "connectivity/point_two_labels_shared_last.asc",
+    "connectivity/point_ground_then_label.asc",
+    "connectivity/point_label_then_ground.asc",
+]
+extra = ["connectivity/res.asy"]
+
+[behaviour.missing-symbol-export]
+summary = "What an export does with a sheet that places a symbol the build does not find."
+model = ["lib/schematic_ops.py", "lib/sheet_findings.py"]
+inputs = ["connectivity/missing_symbol.asc"]
+extra = ["connectivity/res.asy"]
+
 [behaviour.node-name-case]
 summary = "Whether two node names that differ only in case are one node when a deck runs. An export keeps each label's spelling (net-naming), so the run is what shows they join: V1 drives OUT, R1 sits on out, and I(R1) is 1 mA only if they are one node."
 # Every view of a pin's or a net's names lists each spelling on the node:
@@ -1239,9 +1256,14 @@ evidence = "every case here was recorded with the build on a desktop of its own;
 # ---------------------------------------------------------------- an open window
 
 [behaviour.open-window-copy]
-summary = "That a window holds its own copy of a sheet: how that copy differs in text from the file it read and still holds the same sheet (the first line, the order and direction of wires, wires on one line joined and cut where another wire's end, a pin or a label is, a wire of no length or straight between two pins of one part left out, the order of a symbol's attributes, one given twice or equal to the symbol's own, a backslash in a symbol's name, the ground label, the same label twice on one point, the micro sign, text off the grid or above size 7), what LTspice loses of a sheet it opens (all but the last of the different labels on one point, and a part whose symbol it does not find), that a sheet it is handed keeps the wires it leaves out of a file it opens, that replacing it leaves the file alone, and that it never follows the file."
+summary = "That a window holds its own copy of a sheet: how that copy differs in text from the file it read and still holds the same sheet (the first line, the order and direction of wires, wires on one line joined and cut where another wire's end, a pin or a label is, a wire of no length or straight between two pins of one part left out, the order of a symbol's attributes, one given twice or equal to the symbol's own, a backslash in a symbol's name, the ground label, the same label twice on one point, the micro sign, text off the grid or above size 7), what LTspice loses of a sheet it opens (all but the last of the different labels on one point, the port line of every label that shares its point with another, and a part whose symbol it does not find, which stays away when the symbol is put beside the sheet and is there once the sheet is closed and opened again), that a sheet it is handed keeps the wires and the labels it leaves out of a file it opens, that replacing it leaves the file alone, and that it never follows the file."
 model = ["lib/ltspice_window.py", "lib/connectivity.py", "tools/schematic_edit.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded (sheets/ and conversation.json), recorded from LTspice 26.1 by tests/ltspice_bridge_recorder.py, which needs a window and so is a recorder of its own; LTspice XVII has no bridge to ask"
+
+[behaviour.handed-sheet-with-a-symbol-not-loaded]
+summary = "Which sheets end LTspice when the bridge hands them to a window: one that places a part whose symbol LTspice does not find, whether or not the window's sheet had the part, one whose symbol was deleted since the sheet was opened, one whose symbol is in a folder LTspice does not search, and one whose symbol was put beside the sheet after it was opened. LTspice ends with an access violation and the bridge never answers. A part whose symbol was beside the sheet all along, or is in LTspice's own library, is taken, and another LTspice on the desktop still runs."
+model = ["lib/ltspice_window.py"]
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted after the save of labels_on_one_point over a file that holds what the window was handed, each asked of an LTspice started for that question alone, on a desktop of its own. LTspice XVII has no bridge to hand it a sheet."
 
 [behaviour.pushed-sheet-undo]
 summary = "That a sheet put into a window is one step of that window's undo history: Undo gives back the sheet the window held before, one push at a time, and Redo puts it back."
@@ -1304,14 +1326,18 @@ model = ["lib/sheet_results.py"]
 evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts that name another run's .op.raw or .fra_1.raw, made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
 
 [behaviour.sheet-closed-from-outside]
-summary = "What a sheet does when its pane is told to close: one nobody changed closes without a question, with the plot opened from it, and opened again opens results put beside it while it was open; one the bridge handed new text is asked about in a box (its words recorded) even when the text is back to the file's, the frame takes no input while it asks, the bridge still reads the sheet, Cancel leaves it open as it was, and No closes it without writing the file. One whose window copy differs from the file is asked about the same way, No closes it with the file as it was, and opened again the window holds the file."
+summary = "What a sheet does when its pane is told to close: one nobody changed closes without a question, with the plot opened from it, and opened again opens results put beside it while it was open; one the bridge handed new text is asked about in a box (its words recorded) even when the text is back to the file's, the frame takes no input while it asks, the bridge still reads the sheet, Cancel leaves it open as it was, and No closes it without writing the file. One whose window copy differs from the file is asked about the same way, No closes it with the file as it was, and opened again the window holds the file. One that LTspice shows only part of (several labels on one point, a part whose symbol it does not find) closes without a question where nobody changed it, and opened again shows the same part of it."
 model = ["lib/ltspice_frame.py", "lib/ltspice_window.py", "tools/analysis.py", "tools/schematic_edit.py"]
-evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted after 'open a sheet with no results beside it', and those after the save of a write-protected sheet, made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted after 'open a sheet with no results beside it', those after the save of a write-protected sheet, and those of the sheets LTspice shows only part of, made by asking the frame of a window on a desktop of its own. LTspice XVII is not recorded: it has no bridge to find the window through."
+
+[behaviour.sheet-saved-without-what-is-lost]
+summary = "What each build writes when it saves a sheet it shows only part of, opened with several labels on one point or with a part whose symbol it does not find, and changed by nobody."
+model = ["lib/ltspice_window.py", "lib/connectivity.py"]
 
 [behaviour.sheet-saved-from-outside]
-summary = "What the sheet menu's Save, sent to a window from outside, does to a sheet the bridge handed new text: it writes the window's copy to the file, an older sheet with the first line LTspice 26 writes, asks nothing, and the sheet then closes without a question; and that for a write-protected file it writes nothing and shows a box with only OK, which Cancel closes, leaving the window's copy as it was."
+summary = "What the sheet menu's Save, sent to a window from outside, does to a sheet the bridge handed new text: it writes the window's copy to the file, an older sheet with the first line LTspice 26 writes, asks nothing, and the sheet then closes without a question; and that for a write-protected file it writes nothing and shows a box with only OK, which Cancel closes, leaving the window's copy as it was. What the window lost of a sheet it opened, the Save takes out of the file: a label or a port line without asking, and so a part whose symbol LTspice does not find where the bridge has handed the window a sheet since; where nothing changed since the sheet was opened, LTspice asks about such a part first, in a box whose words are recorded: Cancel leaves the file as it was, and Yes writes it without the part."
 model = ["lib/ltspice_window.py", "lib/ltspice_frame.py", "tools/schematic_edit.py"]
-evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted after 'open a sheet to save'; manifest.json, sheet_commands. LTspice XVII has no bridge to find the window through."
+evidence = "tests/fixtures/ltspice_bridge_recorded/ltspice26/conversation.json: the facts noted after 'open a sheet to save', and those of the sheets LTspice shows only part of; manifest.json, sheet_commands. LTspice XVII has no bridge to find the window through."
 
 [behaviour.sheet-open-in-two-windows]
 summary = "What a second LTspice started with a sheet another LTspice has open does: it is a window of its own, offered to the bridge with the sheet open; each window holds the copy it was handed; and a Save in one writes its copy to the file while the other keeps its own."
@@ -2613,6 +2639,27 @@ behaviour = "schematic-save-encoding"
 kind = "save"
 source = "export/micro_utf16le_bom.asc"
 extra = ["export/res.asy"]
+
+[[case]]
+id = "save/two_labels_on_a_point"
+behaviour = "sheet-saved-without-what-is-lost"
+kind = "save"
+source = "save/two_labels_on_a_point.asc"
+extra = ["save/leg.asy"]
+
+[[case]]
+id = "save/labels_on_one_point"
+behaviour = "sheet-saved-without-what-is-lost"
+kind = "save"
+source = "save/labels_on_one_point.asc"
+extra = ["save/leg.asy"]
+
+[[case]]
+id = "save/missing_symbol"
+behaviour = "sheet-saved-without-what-is-lost"
+kind = "save"
+source = "save/missing_symbol.asc"
+extra = ["save/leg.asy"]
 
 # The hierarchical sheet run with -Run -b, rather than exported: whether a
 # build writes the netlist beside the sheet, and the block's node names in the
@@ -9115,6 +9162,7 @@ item_keys = [
 behaviours = [
     "wire-connectivity",
     "net-naming",
+    "labels-on-one-point-export",
     "export-label-on-nothing",
     "same-instance-wire",
     "same-instance-diagonal-wire",
@@ -9195,7 +9243,8 @@ joint = { values = [
 # What names the node: nothing (the export names it), a label, two labels, a
 # name on separate wires, names that differ in case apart or on one wire,
 # ground by flag, by a GND label and by one in lower case, a label beside
-# ground, a label touching nothing, a bus label and a wire off a bus tap.
+# ground, two labels on one point, a label and a ground flag on one point, a
+# label touching nothing, a bus label and a wire off a bus tap.
 name = { values = [
     "none",
     "one_label",
@@ -9207,6 +9256,8 @@ name = { values = [
     "gnd_label",
     "gnd_lower",
     "label_and_ground",
+    "labels_on_one_point",
+    "label_and_ground_on_one_point",
     "floating_label",
     "bus_label",
     "bus_tap",
@@ -9515,6 +9566,34 @@ cases = ["connectivity/gnd_label_lower_case"]
 cases = ["connectivity/label_and_ground"]
 [grid.sheet-net.cell.items]
 "R1.1" = { name = "label_and_ground", node = "0" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/point_two_labels_shared_first"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "labels_on_one_point", node = "b", differs = [{ route = "every", pins = ["R1.1", "R2.1"], names = ["a", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+"R2.1" = { name = "one_label", node = "a", differs = [{ route = "every", pins = ["R1.1", "R2.1"], names = ["a", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/point_two_labels_shared_last"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "labels_on_one_point", node = "a" }
+"R2.1" = { name = "one_label", node = "a" }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/point_ground_then_label"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "label_and_ground_on_one_point", node = "b", differs = [{ route = "every", pins = ["R1.1", "R1.2", "R2.1", "R2.2"], names = ["0", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+"R1.2" = { name = "ground_flag", node = "0", differs = [{ route = "every", pins = ["R1.1", "R1.2", "R2.1", "R2.2"], names = ["0", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+"R2.1" = { name = "one_label", node = "b", differs = [{ route = "every", pins = ["R1.1", "R1.2", "R2.1", "R2.2"], names = ["0", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+"R2.2" = { name = "ground_flag", node = "0", differs = [{ route = "every", pins = ["R1.1", "R1.2", "R2.1", "R2.2"], names = ["0", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+
+[[grid.sheet-net.cell]]
+cases = ["connectivity/point_label_then_ground"]
+[grid.sheet-net.cell.items]
+"R1.1" = { name = "label_and_ground_on_one_point", node = "0", differs = [{ route = "every", pins = ["R1.1", "R1.2", "R2.1", "R2.2"], names = ["0", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+"R1.2" = { name = "ground_flag", node = "0", differs = [{ route = "every", pins = ["R1.1", "R1.2", "R2.1", "R2.2"], names = ["0", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+"R2.1" = { name = "one_label", node = "b", differs = [{ route = "every", pins = ["R1.1", "R1.2", "R2.1", "R2.2"], names = ["0", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
+"R2.2" = { name = "ground_flag", node = "0", differs = [{ route = "every", pins = ["R1.1", "R1.2", "R2.1", "R2.2"], names = ["0", "b"], reason = "LTspice keeps the last label on a point; the server joins the nets of every label there." }] }
 
 [[grid.sheet-net.cell]]
 cases = ["connectivity/floating_label"]

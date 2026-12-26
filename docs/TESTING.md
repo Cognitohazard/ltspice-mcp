@@ -738,7 +738,8 @@ digests. `cases.toml` lists these behaviours with that tree as their
 `evidence`. LTspice XVII has no bridge, so only LTspice 26 is recorded here.
 With `--keep-reader` the recorder does not ask LTspice's results reader
 anything and keeps its recorded replies, which is enough after a change to the
-sheets and takes under a minute.
+sheets and takes about ten minutes, most of it the questions about sheets
+LTspice shows only part of.
 
 `edit_schematic` decides whether a window's copy differs from the file by
 passing both through `sheet_content` (`lib/ltspice_window.py`), which ignores
@@ -757,9 +758,10 @@ bridge the rest of the suite uses.
 When LTspice is found to rewrite a sheet in a new way on opening it, add an
 input here; do not write the rule by hand.
 
-LTspice loses part of two of the inputs when it opens them (`LOSES` in the
-recorder): of two different labels on one point it keeps the last, and it
-leaves out a part whose symbol it cannot find. The window then holds another
+LTspice loses part of three of the inputs when it opens them (`LOSES` in the
+recorder): of different labels on one point it keeps the last, it drops the
+port line of a label that shares its point with another, and it leaves out a
+part whose symbol it cannot find. The window then holds another
 sheet than the file, so the two compare as different.
 
 LTspice 26.1.1 leaves out a wire straight between two pins of one part, and a
@@ -798,6 +800,17 @@ The recording also covers:
   no input while the box is open, that the bridge still responds, that Cancel
   leaves the sheet open unchanged, and that No closes it without writing the
   file.
+- **A sheet LTspice shows only part of** (`sheet-saved-from-outside`,
+  `handed-sheet-with-a-symbol-not-loaded`). For each input in `LOSES` the
+  recorder saves the sheet from its window, unchanged and after the bridge
+  changed it, and closes and reopens it. A save drops the lost labels from the
+  file without asking. Where a part was lost and nothing changed, LTspice asks
+  before it drops the part. The recorder then hands sheets with labels on one
+  point, and sheets with a part whose symbol LTspice has not loaded, to a
+  window. The labels are kept, and the part ends LTspice, also where its symbol
+  file was put beside the sheet after the sheet was opened. Each question gets
+  an LTspice of its own, and the recorder does not start while an LTspice it
+  did not start is running.
 - **Whether a plot is tied to its sheet** (`plot-tied-to-sheet`), so that
   clicking a net plots it. The recorder posts a grid of clicks over the sheet's
   view and reads the plot's traces before and after. The clicks change a plot

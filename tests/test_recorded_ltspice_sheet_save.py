@@ -169,6 +169,36 @@ class TestWhatASaveChanges:
         assert not rec.has(build, f"{case_id}.asc")
 
 
+@pytest.mark.parametrize("build", rec.BUILDS)
+class TestWhatASaveTakesOutOfTheFile:
+    """Sheets a build shows only part of, opened and saved with nothing changed."""
+
+    def test_of_the_labels_on_one_point_only_the_last_is_written(self, build: str):
+        ours = parse_asc(given("save/labels_on_one_point")).flags
+        # The last flag of each point, with ground written as 0 and no port.
+        last = {(flag.x, flag.y): flag.name.replace("GND", "0") for flag in ours}
+        theirs = parse_asc(saved(build, "save/labels_on_one_point")).flags
+        assert len(theirs) == len(last) < len(ours)
+        assert {(flag.x, flag.y): flag.name for flag in theirs} == last
+        assert {flag.port for flag in ours} == {None, "In", "Out", "BiDir"}
+        assert {flag.port for flag in theirs} == {None}
+
+    def test_a_label_alone_on_its_point_keeps_its_port(self, build: str):
+        """What the test above must not be taken to say."""
+        ports = {
+            flag.name: flag.port
+            for flag in parse_asc(saved(build, "save/two_labels_on_a_point")).flags
+        }
+        assert ports == {"second": None, "once": None, "0": None, "port": "Out"}
+
+    def test_a_part_whose_symbol_is_not_found_is_named_in_a_box(self, build: str):
+        """The box comes up as the sheet opens, so there is no save of it here:
+        the bridge recording has one."""
+        entry = rec.entry(build, "save/missing_symbol")
+        assert "Couldn't find symbol(s):\n   nowhere_to_be_found" in entry["dialog"]
+        assert entry["outputs"] == {} and entry["written"] == []
+
+
 def test_the_shapes_in_the_recording_are_the_ones_the_document_types():
     shapes = parse_asc(given("save/shuffled")).shapes
     assert {shape.kind for shape in shapes} == {"LINE", "RECTANGLE", "CIRCLE", "ARC"}

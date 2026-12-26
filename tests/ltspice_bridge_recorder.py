@@ -19,7 +19,10 @@ that can be answered while the bridge still reads the sheet. And
 ``OpenWindows`` relies on an LTspice it starts with no document being offered
 to the bridge as a window, with nothing open in it, and keeps from taking for
 a window the file an ended LTspice leaves behind, which the bridge lists once
-another program has its process id. Each of those is recorded
+another program has its process id. Of a sheet LTspice shows only part of it is
+recorded what a Save from the window writes, what closing and opening it again
+shows, and which sheets end LTspice when they are handed to a window; each of
+these is asked of an LTspice started for it alone. Each of those is recorded
 here from an installed build, under
 ``tests/fixtures/ltspice_bridge_recorded/<build>/``:
 
@@ -65,7 +68,8 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Collection, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +81,7 @@ from ltspice_mcp.lib.guide import split_front_matter
 from ltspice_mcp.lib.hidden_desktop import (
     DIALOG_CLASS,
     HiddenDesktop,
+    StartedProcess,
     child_windows,
     post_command,
     window_class,
@@ -142,7 +147,7 @@ calls and are capped at seconds."""
 
 #: The inputs LTspice loses part of as it opens them, where what it does to the
 #: others leaves the same sheet.
-LOSES = {"two_labels_on_a_point", "missing_symbol"}
+LOSES = {"two_labels_on_a_point", "labels_on_one_point", "missing_symbol"}
 
 
 def input_names() -> list[str]:
@@ -297,6 +302,7 @@ def _run_in_window(session: BridgeSession, recording: _Recording, sheet: Path) -
 
 
 _IDCANCEL = 2
+_IDYES = 6
 
 
 def _until(condition: Callable[[], Any], doing: str) -> Any:
@@ -1685,6 +1691,376 @@ class _BesideALeavingBridge:
         )
 
 
+#: A part of no symbol the inputs have beside them, as ``missing_symbol`` places it.
+_UNFOUND = "nowhere_to_be_found"
+#: How long an LTspice that was handed a sheet is watched before it is said to
+#: still run.
+_ALIVE_S = 5.0
+#: How long LTspice is given to write a file it was told to save, where it may
+#: write none.
+_WRITTEN_S = 5.0
+
+
+#: How long the bridge is given for all that is asked of one such LTspice. It
+#: goes on waiting for the answer of one that has ended.
+_ASKED_S = 25.0
+
+
+def _only_started_here(started: Collection[int]) -> None:
+    """Stop where an LTspice runs that this recording did not start: what
+    follows ends LTspice on purpose, and must not do it to anyone's window."""
+    if possible_windows() - set(started):
+        raise RecorderError("an LTspice runs that this recording did not start; close it first")
+
+
+class _ShownIncompletely:
+    """What LTspice does with a sheet it shows only part of: one with several
+    labels on one point, or with a part whose symbol it does not find.
+
+    Being handed such a sheet can end LTspice, so each question is put to an
+    LTspice of its own, attached to by the process id it was started with.
+    Another one, with a sheet of its own, stays open beside them all.
+    """
+
+    def __init__(
+        self,
+        recording: _Recording,
+        command: Sequence[str],
+        desktop: HiddenDesktop,
+        build: Build,
+        ini: Path,
+        work: Path,
+    ) -> None:
+        self._recording = recording
+        self._command = command
+        self._desktop = desktop
+        self._exe = build.exe
+        self._ini = ini
+        self._work = work / "partly"
+        self._scrub = _Scrub(work)
+        self._frame = LtspiceFrame(desktop.windows)
+        self._beside: set[int] = set()
+
+    def record(self) -> None:
+        _only_started_here(())
+        with self._window(self._sheet("beside", self._with_r1())) as (_session, beside):
+            self._beside = {beside.pid}
+            for name in sorted(LOSES):
+                self._saved(name)
+                self._closed_and_opened(name)
+            self._save_answered()
+            self._symbol_put_beside_later()
+            for name in ("two_labels_on_a_point", "labels_on_one_point"):
+                self._handed_labels(name)
+            self._handed_parts()
+            self._recording.fact(
+                "another LTspice on that desktop still runs after all of this",
+                beside.poll() is None,
+            )
+
+    # -- the sheets ----------------------------------------------------------
+
+    def _sheet(self, folder: str, text: str) -> Path:
+        """``text`` as a sheet in a folder of its own, with the inputs' symbols beside it."""
+        sheet = self._work / folder / "partly.asc"
+        refuse_unread_settings(sheet, folder)
+        sheet.parent.mkdir(parents=True)
+        for symbol in input_symbols():
+            shutil.copyfile(symbol, sheet.with_name(symbol.name))
+        sheet.write_bytes(text.encode("cp1252"))
+        return sheet
+
+    @staticmethod
+    def _input(name: str) -> str:
+        return decode_spice_bytes((INPUTS / f"{name}.asc").read_bytes())
+
+    def _with_r1(self, *parts: str) -> str:
+        """The sheet of ``missing_symbol`` without the part LTspice does not
+        find, and with one of each symbol of ``parts`` in its place."""
+        kept = self._input("missing_symbol").split(f"SYMBOL {_UNFOUND}")[0]
+        placed = (
+            f"SYMBOL {name} {96 + 192 * n} 336 R0\nSYMATTR InstName X{n + 1}\n"
+            for n, name in enumerate(parts)
+        )
+        return kept + "".join(placed)
+
+    @contextlib.contextmanager
+    def _window(self, sheet: Path) -> Iterator[tuple[BridgeSession, StartedProcess]]:
+        """An LTspice of its own with ``sheet`` open, and a bridge attached to it.
+
+        It is started on another sheet, and opens this one as the server has it
+        open one: an LTspice started on a sheet with a symbol it does not find
+        shows a box and offers no window to the bridge until that is answered.
+        """
+        _only_started_here(self._beside)
+        first = sheet.with_name("first.asc")
+        first.write_bytes(self._with_r1().encode("cp1252"))
+        process = self._desktop.start([str(self._exe), str(first), "-ini", str(self._ini)])
+        try:
+            wait_for_window(self._command, self._desktop, process.pid, first)
+            with BridgeSession(self._command, timeout=_ASKED_S) as session:
+                session.attach(process.pid)
+                session.open_design(str(sheet))
+                yield session, process
+        finally:
+            process.kill()
+            process.wait(timeout=30)
+            process.close()
+            _forget(process.pid)
+
+    # -- what is asked -------------------------------------------------------
+
+    def _state(self, process: StartedProcess) -> dict[str, Any]:
+        """Whether LTspice still runs a while after what was done to it."""
+        try:
+            code = process.wait(timeout=_ALIVE_S)
+        except subprocess.TimeoutExpired:
+            boxes = _box_words(self._desktop, process.pid)
+            return {
+                "runs": True,
+                **(
+                    {"boxes": [[self._scrub.text(w) for w in box] for box in boxes]}
+                    if boxes
+                    else {}
+                ),
+            }
+        return {"runs": False, "exit_code": code}
+
+    def _save(
+        self, session: BridgeSession, process: StartedProcess, sheet: Path
+    ) -> dict[str, Any]:
+        """Send the sheet its Save: whether the file was written, what it then
+        lacks of what it held and has besides, and what LTspice asked."""
+        before = sheet.read_bytes()
+        stamp = sheet.stat().st_mtime_ns
+        session.bring_to_front(str(sheet))
+        self._frame.send(process.pid, SAVE)
+        deadline = time.monotonic() + _WRITTEN_S
+        while sheet.stat().st_mtime_ns == stamp and time.monotonic() < deadline:
+            time.sleep(0.05)  # timing: between two looks; what is waited for is the write
+        time.sleep(0.5)  # timing: for the write to end; the file says nothing of it
+        return {
+            "written": sheet.stat().st_mtime_ns != stamp,
+            **_lines_changed(decode_spice_bytes(before), decode_spice_bytes(sheet.read_bytes())),
+            **self._state(process),
+        }
+
+    def _saved(self, name: str) -> None:
+        sheet = self._sheet(f"saved_{name}", self._input(name))
+        with self._window(sheet) as (session, process):
+            self._recording.fact(
+                f"{name}, opened and saved with nothing changed",
+                self._save(session, process, sheet),
+            )
+        sheet = self._sheet(f"changed_{name}", self._input(name))
+        with self._window(sheet) as (session, process):
+            held = session.design_text(str(sheet))
+            session.replace_design_text(str(sheet), held + "TEXT 96 640 Left 2 ;a change\n")
+            self._recording.fact(
+                f"{name}, opened, given back its own copy with a comment more, and saved",
+                self._save(session, process, sheet),
+            )
+
+    def _save_answered(self) -> None:
+        """What each answer does to the question LTspice asks before it saves a
+        sheet with a part whose symbol it did not find."""
+        for button, answer in (("Cancel", _IDCANCEL), ("Yes", _IDYES)):
+            sheet = self._sheet(f"answered_{button}", self._input("missing_symbol"))
+            with self._window(sheet) as (session, process):
+                asked = self._save(session, process, sheet)
+                before = sheet.read_bytes()
+                (box,) = _dialogs(self._desktop, process.pid)
+                post_command(box, answer)
+                _until(lambda: self._frame.takes_input(process.pid), "taking the answer")
+                time.sleep(1.0)  # timing: for a write, which may not come
+                self._recording.fact(
+                    f"missing_symbol, saved, and the question answered {button}",
+                    {
+                        "asked": bool(asked.get("boxes")),
+                        **_lines_changed(
+                            decode_spice_bytes(before), decode_spice_bytes(sheet.read_bytes())
+                        ),
+                        **self._state(process),
+                    },
+                )
+
+    def _closed_and_opened(self, name: str) -> None:
+        sheet = self._sheet(f"again_{name}", self._input(name))
+        with self._window(sheet) as (session, process):
+            held = session.design_text(str(sheet))
+            pane = _told_to_close(self._frame, process.pid, sheet)
+            asked = self._frame.save_question(process.pid) is not None
+            closed = not self._frame.is_open(pane)
+            session.open_design(str(sheet))
+            self._recording.fact(
+                f"{name}, told to close and opened again",
+                {
+                    "closed": closed,
+                    "asked": asked,
+                    "same_copy": session.design_text(str(sheet)) == held,
+                    "takes_input": self._frame.takes_input(process.pid),
+                    **self._state(process),
+                },
+            )
+
+    def _symbol_put_beside_later(self) -> None:
+        sheet = self._sheet("later", self._input("missing_symbol"))
+        with self._window(sheet) as (session, process):
+
+            def shows_it() -> bool:
+                return _UNFOUND in session.design_text(str(sheet))
+
+            shown = [shows_it()]
+            shutil.copyfile(INPUTS / "leg.asy", sheet.with_name(f"{_UNFOUND}.asy"))
+            shown.append(shows_it())
+            _told_to_close(self._frame, process.pid, sheet)
+            session.open_design(str(sheet))
+            shown.append(shows_it())
+            self._recording.fact(
+                "whether the window shows a part whose symbol was missing when the sheet was "
+                "opened: then, with the symbol put beside the sheet, and closed and opened again",
+                shown,
+            )
+
+    def _hand(
+        self, session: BridgeSession, process: StartedProcess, sheet: Path, text: str
+    ) -> dict[str, Any]:
+        """Hand the window ``text``: what the bridge answered, whether LTspice
+        still runs, and what the window then lacks of it and has besides."""
+        try:
+            reply = session.call("set_design_content", path=str(sheet), text=text)
+        except BridgeError as error:
+            said = (
+                {"answered": False}
+                if session._expired
+                else {"error": self._scrub.text(str(error))}
+            )
+        else:
+            said = {"reply": self._scrub(reply)}
+        state = self._state(process)
+        if not state["runs"]:
+            # A bridge whose LTspice has gone turns to another one it finds.
+            return {**said, **state}
+        return {**said, **state, **_lines_changed(text, session.design_text(str(sheet)))}
+
+    def _handed_labels(self, name: str) -> None:
+        text = self._input(name)
+        sheet = self._sheet(f"handed_{name}", text)
+        changed = text + "TEXT 96 640 Left 2 ;a change\n"
+        with self._window(sheet) as (session, process):
+            handed = self._hand(session, process, sheet, changed)
+            self._recording.fact(f"{name}, opened and handed its file with a comment more", handed)
+            if handed["runs"]:
+                sheet.write_bytes(changed.encode("cp1252"))
+                self._recording.fact(
+                    f"{name}, saved after that, over a file that holds what the window was handed",
+                    self._save(session, process, sheet),
+                )
+
+    def _handed_parts(self) -> None:
+        """Sheets with a part whose symbol LTspice may not find, by where the
+        symbol was when the window was handed the sheet."""
+        found = self._with_r1()
+        unfound = self._with_r1(_UNFOUND)
+
+        def put(sheet: Path, where: str = ".") -> None:
+            folder = sheet.parent / where
+            folder.mkdir(exist_ok=True)
+            shutil.copyfile(INPUTS / "leg.asy", folder / f"{_UNFOUND}.asy")
+
+        def take_away(sheet: Path) -> None:
+            sheet.with_name(f"{_UNFOUND}.asy").unlink()
+
+        def deleted_and_put_back(sheet: Path) -> None:
+            take_away(sheet)
+            put(sheet)
+
+        def nothing(_sheet: Path) -> None: ...
+
+        library = self._with_r1("res", "Misc\\\\battery")
+        again = "handed that part again"
+        cases: list[tuple[str, str, str, Callable[[Path], None], Callable[[Path], None]]] = [
+            (
+                f"open with a part whose symbol is nowhere, {again}",
+                unfound,
+                unfound,
+                nothing,
+                nothing,
+            ),
+            (
+                "open without it, handed a part whose symbol is nowhere",
+                found,
+                unfound,
+                nothing,
+                nothing,
+            ),
+            (
+                f"open with a part whose symbol was then deleted, {again}",
+                *(unfound, unfound, put, take_away),
+            ),
+            (
+                f"open with a part whose symbol was then deleted and put back, {again}",
+                *(unfound, unfound, put, deleted_and_put_back),
+            ),
+            (
+                "open without it, handed a part whose symbol is in a folder LTspice does not search",
+                *(found, unfound, functools.partial(put, where="elsewhere"), nothing),
+            ),
+            (
+                "open without it, handed a part whose symbol was beside the sheet all along",
+                *(found, unfound, put, nothing),
+            ),
+            (
+                "open without it, handed a part whose symbol was put beside the sheet since",
+                *(found, unfound, nothing, put),
+            ),
+            (
+                "open with a part whose symbol was nowhere and is beside the sheet since, "
+                f"{again}",
+                *(unfound, unfound, nothing, put),
+            ),
+            (
+                "open without them, handed two parts of LTspice's own library, one in a folder of it",
+                *(found, library, nothing, nothing),
+            ),
+        ]
+        for n, (note, opened, handed, before, since) in enumerate(cases):
+            sheet = self._sheet(f"parts_{n}", opened)
+            before(sheet)
+            with self._window(sheet) as (session, process):
+                since(sheet)
+                changed = handed.replace("SYMATTR Value 1k", "SYMATTR Value 2k")
+                self._recording.fact(
+                    f"a sheet {note}", self._hand(session, process, sheet, changed)
+                )
+
+
+def _lines_changed(before: str, after: str) -> dict[str, list[str]]:
+    """The lines ``after`` lacks of ``before`` and those it has besides, but
+    for the first line, a wire turned round, and the micro sign."""
+
+    def lines(text: str) -> Counter[str]:
+        return Counter(
+            _wire_either_way(line).replace("\N{MICRO SIGN}", "u")
+            for line in text.splitlines()
+            if not line.startswith(("Version ", "SHEET "))
+        )
+
+    had, has = lines(before), lines(after)
+    changed = {
+        "lacks": sorted((had - has).elements()),
+        "has_besides": sorted((has - had).elements()),
+    }
+    return {key: value for key, value in changed.items() if value}
+
+
+def _wire_either_way(line: str) -> str:
+    if not line.startswith("WIRE "):
+        return line
+    x1, y1, x2, y2 = line.split()[1:]
+    return " ".join(["WIRE", *(word for end in sorted([(x1, y1), (x2, y2)]) for word in end)])
+
+
 def reader_subjects() -> dict[str, list[str]]:
     """The results files LTspice's reader is asked about, by the build that wrote them.
 
@@ -1807,6 +2183,7 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop, *, keep_reader: boo
         first = work / f"{names[0]}.asc"
         refuse_unread_settings(first, names[0])
 
+        _only_started_here(())
         _only_window(command, None)
         with BridgeSession(command) as session:
             recording.call(session, "no LTspice is running", "status")
@@ -1996,6 +2373,7 @@ def _record(build: Build, out: Path, desktop: HiddenDesktop, *, keep_reader: boo
             window.close()
             _forget(window.pid)
         _leaving_facts(recording, command, desktop, build, ini, work, results)
+        _ShownIncompletely(recording, command, desktop, build, ini, work).record()
 
     conversation = (
         json.dumps(recording.steps, indent=1, ensure_ascii=False).encode("utf-8") + b"\n"
