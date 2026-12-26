@@ -773,7 +773,7 @@ class TestSheetOpenInAWindow:
         nobody can see, with the processes of those windows."""
         from ltspice_mcp.lib.ltspice_bridge import bridge_command
         from ltspice_mcp.lib.ltspice_frame import LtspiceFrame
-        from ltspice_mcp.lib.ltspice_window import OpenWindows
+        from ltspice_mcp.lib.ltspice_window import OpenWindows, shipped_library
         from ltspice_mcp.lib.simulator_build import executable_path
         from tests.ltspice_bridge_recorder import wait_for_window
         from tests.ltspice_recorder import identify_build, neutral_settings
@@ -795,7 +795,9 @@ class TestSheetOpenInAWindow:
             if not desktop.available:
                 pytest.skip("Windows gave no desktop to keep the window off this one")
             # The window's frame is on that desktop, not on this one.
-            ltspice_state.open_windows = OpenWindows(command, frame=LtspiceFrame(desktop.windows))
+            ltspice_state.open_windows = OpenWindows(
+                command, frame=LtspiceFrame(desktop.windows), library=shipped_library()
+            )
             with contextlib.ExitStack() as started:
                 pids = []
                 for _ in range(windows):
@@ -877,6 +879,29 @@ class TestSheetOpenInAWindow:
         assert "SYMATTR Value 10k" in held.text
         assert "SYMATTR Value 10k" in (await asyncio.to_thread(sheet.read_bytes)).decode("cp1252")
         await ltspice_state.settled()
+
+    async def test_a_part_only_the_server_finds_a_symbol_for_does_not_end_ltspice(
+        self, ltspice_state: SessionState, open_sheet, tmp_path: Path
+    ):
+        from ltspice_mcp.lib.symbol_library import SymbolLibrary
+        from tests.test_edit_open_window import ADD_FOO, FOO
+
+        sheet, pid = open_sheet
+        folder = tmp_path / "project_symbols"
+        folder.mkdir()
+        (folder / "foo.asy").write_text(FOO, encoding="ascii")
+        ltspice_state.symbols = SymbolLibrary([folder], ltspice_state.symbols.roots)
+
+        placed = await self._edit(ltspice_state, sheet, ops=ADD_FOO)
+        changed = await self._edit(ltspice_state, sheet, "2.2k")
+
+        for data in (placed, changed):
+            assert data["commit_state"] == "committed", data
+            (row,) = data["open_in_ltspice"]
+            assert (row["pid"], row["shown"], row["reopened"]) == (pid, True, True), row
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        (held,) = await asyncio.to_thread(ltspice_state.open_windows.holding, sheet, symbols)
+        assert "SYMBOL foo" not in held.text and "SYMATTR Value 2.2k" in held.text
 
     async def test_a_window_the_user_agreed_to_keep_is_saved_and_the_edit_then_commits(
         self, ltspice_state: SessionState, open_sheet

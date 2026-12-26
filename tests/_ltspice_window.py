@@ -30,6 +30,7 @@ from ltspice_mcp.lib.ltspice_frame import (
 )
 from ltspice_mcp.lib.ltspice_window import OpenWindows
 from ltspice_mcp.state import SessionState
+from tests._schematic_fixtures import SUITE_LIBRARY
 from tests.conftest import LIVENESS_S
 from tests.fake_ltspice_bridge import front_design, in_front
 from tests.ltspice_bridge_recorder import FIXTURES, INPUTS, input_symbols
@@ -129,7 +130,9 @@ def running_in(world: Path) -> Callable[[], frozenset[int]]:
 
 
 def stand_in(world: Path, **options: Any) -> OpenWindows:
-    """``OpenWindows`` reaching the windows of ``world`` through the stand-in bridge."""
+    """``OpenWindows`` reaching the windows of ``world`` through the stand-in
+    bridge. The suite's symbols are the LTspice library of those windows."""
+    options = {"library": SUITE_LIBRARY, **options}
     return OpenWindows(fake_command(world), running=running_in(world), **options)
 
 

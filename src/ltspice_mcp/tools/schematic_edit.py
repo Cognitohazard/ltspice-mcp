@@ -699,7 +699,10 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                     },
                     "reason": {
                         "type": "string",
-                        "description": "Why the window was not updated.",
+                        "description": (
+                            "Why the window was not updated, or with reopened why it was "
+                            "not handed the edit."
+                        ),
                     },
                 },
                 "required": ["pid", "version", "shown"],
@@ -1705,8 +1708,9 @@ def _window_row(sheet: OpenSheet, update: WindowUpdate) -> dict[str, object]:
         row["reopened"] = True
     if update.saved:
         row["saved"] = True
-    if update.refusal is not None:
-        row["reason"] = update.refusal
+    reason = update.refusal or update.because
+    if reason is not None:
+        row["reason"] = reason
     return row
 
 
@@ -1714,7 +1718,14 @@ def _window_notes(shown: Sequence[Mapping[str, object]]) -> list[str]:
     """One sentence per window on what it shows now, for the hint."""
     notes: list[str] = []
     for row in shown:
-        if row.get("reopened"):
+        if row.get("reopened") and "reason" in row:
+            notes.append(
+                f"The LTspice window that has this sheet open was {row['reason']}, and "
+                "LTspice 26.1.1 ends when it is handed a part whose symbol it has not "
+                "loaded. The sheet was closed there and opened again from the file, so its "
+                "undo history in LTspice is gone."
+            )
+        elif row.get("reopened"):
             notes.append(
                 "The LTspice window that has this sheet open did not take the edit, so "
                 "the sheet was closed there and opened again from the file: it shows "

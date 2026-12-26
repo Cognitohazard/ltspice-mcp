@@ -21,6 +21,13 @@ LTspice was recorded naming the symbols of a sheet it did not find. It opens a
 results file that exists on disk, or one the world lists under ``results``;
 each one asked for is added to the window's ``shown``.
 
+A sheet opened from disk loses what LTspice was recorded losing: of several
+labels on one point all but the last, with every port line there, and each
+part whose symbol the world lists under ``unfound``, the names LTspice finds
+nowhere. Handing a window a text that places one of those ends it, as LTspice
+was recorded ending: the window is gone from the world, and this program exits
+with the request unanswered. (The recorded bridge stayed and never answered.)
+
 A window's ``panes`` are the results files it has open, by path, the one in
 front of the others first: that one is the results in front to the bridge,
 whether or not a document is in front of it, as LTspice was recorded
@@ -127,6 +134,42 @@ def _to_front(entry: dict[str, Any], results: str) -> None:
     entry["plot_in_front"] = True
 
 
+def _symbol(line: str) -> str:
+    """The symbol a ``SYMBOL`` line places, in one spelling: LTspice doubles a backslash."""
+    return line.split()[1].replace("\\\\", "\\").casefold()
+
+
+def _places(text: str, unfound: list[str]) -> bool:
+    """Whether a sheet of ``text`` places one of the symbols ``unfound``."""
+    names = {name.casefold() for name in unfound}
+    return any(_symbol(line) in names for line in text.splitlines() if line.startswith("SYMBOL "))
+
+
+def as_opened(text: str, unfound: list[str]) -> str:
+    """A sheet's text without what LTspice leaves out as it opens the file: a
+    part whose symbol is ``unfound``, and labels on a point that has a later one."""
+    names = {name.casefold() for name in unfound}
+    lines = text.splitlines(keepends=True)
+    labels: dict[tuple[str, ...], list[int]] = {}
+    for number, line in enumerate(lines):
+        if line.startswith("FLAG "):
+            labels.setdefault(tuple(line.split()[1:3]), []).append(number)
+    kept: list[str] = []
+    in_lost_part = False
+    for number, line in enumerate(lines):
+        word = line.split(" ", 1)[0]
+        if word == "SYMBOL":
+            in_lost_part = _symbol(line) in names
+        elif word not in ("WINDOW", "SYMATTR"):
+            in_lost_part = False
+        on_point = labels.get(tuple(line.split()[1:3]), [])
+        lost_label = word == "FLAG" and number != on_point[-1]
+        lost_port = word == "IOPIN" and len(on_point) > 1
+        if not (in_lost_part or lost_label or lost_port):
+            kept.append(line)
+    return "".join(kept)
+
+
 class _Refused(Exception):
     """A tool result marked as an error, carrying its text."""
 
@@ -223,7 +266,8 @@ class Bridge:
             if path in world.get("files", {}):
                 entry["designs"][path] = world["files"][path]
             elif Path(path).is_file():
-                entry["designs"][path] = Path(path).read_bytes().decode("cp1252", "replace")
+                text = Path(path).read_bytes().decode("cp1252", "replace")
+                entry["designs"][path] = as_opened(text, world.get("unfound", []))
             else:
                 raise _Refused("file not found")
             entry["active"] = path
@@ -276,6 +320,11 @@ class Bridge:
         _window, held = self._design(path)
         if held == text:
             return {"status": "ok", "unchanged": "true"}
+        world = self._load()
+        if _places(text, world.get("unfound", [])):
+            world["windows"] = [w for w in world["windows"] if w["pid"] != self._attached]
+            self._world.write_text(json.dumps(world), encoding="utf-8")
+            raise SystemExit(0)
 
         def replace(entry: dict[str, Any], _world: dict[str, Any]) -> None:
             entry["designs"][path] = text

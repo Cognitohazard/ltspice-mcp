@@ -68,6 +68,14 @@ sheet's pane, which is another one once the sheet is closed and opened again: a
 wire the pane held at an earlier look was deleted. Where no earlier look shows
 it, nothing says which it was (``Comparison.undecided``), and the reply names
 the wire, as the file writes it (``LackedWire``), instead of refusing the edit.
+
+LTspice 26.1.1 ends, with everything open in it, when it is handed a sheet with
+a part whose symbol it has not loaded and does not find, and also when that
+symbol was put beside the sheet after it opened the sheet (recorded). It opens
+the same sheet from its file and only leaves the part out. So a window is
+handed a sheet only where LTspice has each of its symbols: the window's own
+copy places it, or LTspice's library holds it (``OpenWindows._not_loaded``).
+Any other sheet is closed there and opened again from its file.
 """
 
 from __future__ import annotations
@@ -114,9 +122,10 @@ from ltspice_mcp.lib.ltspice_frame import SAVE, VISIBLE_TRACES, LtspiceFrame, Sa
 from ltspice_mcp.lib.ltspice_windows import start_in_view
 from ltspice_mcp.lib.nets import Segment, point_on_segment, share_a_length
 from ltspice_mcp.lib.proc_kill import running_processes
-from ltspice_mcp.lib.sheet import Sheet, SheetPart, read_sheet_text
+from ltspice_mcp.lib.sheet import Sheet, SheetPart, and_list, read_sheet_text
+from ltspice_mcp.lib.simulator import LIBRARY_PLACE
 from ltspice_mcp.lib.symbol_file import SymbolFile
-from ltspice_mcp.lib.symbol_library import SymbolResolver
+from ltspice_mcp.lib.symbol_library import SymbolLibrary, SymbolResolver, spellings
 
 # The lines that say how a sheet is stored and how far it extends, which
 # LTspice writes for itself whatever the file said.
@@ -177,6 +186,17 @@ class ChooseWindow(BridgeError):
             chosen = "holds the file's copy" if has_it else "does not have the sheet open"
             said = f"LTspice process {pid} {chosen}, and {said}"
         super().__init__(said)
+
+
+class NotHandedOver(BridgeError):
+    """A window was not handed a sheet, because LTspice may not find ``symbols``."""
+
+    def __init__(self, symbols: Sequence[str]) -> None:
+        named = and_list([f"'{symbol}'" for symbol in symbols])
+        super().__init__(
+            "not handed the sheet, because LTspice may not find symbol"
+            f"{'s' if len(symbols) > 1 else ''} {named}"
+        )
 
 
 class NoWindow(BridgeError):
@@ -613,7 +633,8 @@ class WindowUpdate:
 
     ``refusal`` says why it does not show the committed sheet, and is None
     where it does. ``reopened`` says it did not take the sheet and was closed
-    and opened again from the file instead. ``saved`` says the file now holds
+    and opened again from the file instead, and ``because`` why it was not even
+    handed the sheet (``NotHandedOver``). ``saved`` says the file now holds
     this window's copy, which LTspice saved (``OpenWindows.save``). ``lacks``
     are the wires of the committed sheet it is without where it did not take the
     sheet and needed no other, since what it holds does not differ
@@ -622,6 +643,7 @@ class WindowUpdate:
 
     refusal: str | None = None
     reopened: bool = False
+    because: str | None = None
     saved: bool = False
     lacks: tuple[LackedWire, ...] = ()
 
@@ -717,6 +739,12 @@ def possible_windows(programs: Collection[str] = (LTSPICE_PROGRAM,)) -> frozense
     return frozenset(found)
 
 
+def shipped_library() -> SymbolLibrary:
+    """The symbols that come with an LTspice that has a bridge: every such build
+    keeps them in one place."""
+    return SymbolLibrary(build_roots=[Path.home().joinpath(*LIBRARY_PLACE["current"])])
+
+
 class _Look(NamedTuple):
     """What is remembered of a sheet open in a process: the panes of its title
     when it was last looked at, and the wires its pane has been seen to hold
@@ -735,7 +763,9 @@ class OpenWindows:
     ``inspect``'s ``capabilities`` query. ``start`` starts LTspice where a person
     can see it; without one, none is ever started. ``running`` gives the
     process ids of the programs running here that can be an LTspice window,
-    by default ``possible_windows``.
+    by default ``possible_windows``. ``library`` holds the symbols that came
+    with the LTspice of those windows; without it, none of them is known to be
+    found there.
     """
 
     def __init__(
@@ -747,6 +777,7 @@ class OpenWindows:
         frame: LtspiceFrame | None = None,
         start: Callable[[], None] | None = None,
         running: Callable[[], Collection[int]] | None = None,
+        library: SymbolLibrary | None = None,
     ) -> None:
         self._command = list(command) if command else None
         self.unavailable = None if self._command else (unavailable or "no bridge was found")
@@ -754,6 +785,7 @@ class OpenWindows:
         self._frame = frame or LtspiceFrame()
         self._start = start if self._command else None
         self._running = running or possible_windows
+        self._library = library or SymbolLibrary()
         #: The last look at each sheet open in a process, by process and path.
         self._looks: dict[tuple[int, str], _Look] = {}
         self._looking = threading.Lock()
@@ -798,6 +830,7 @@ class OpenWindows:
                     command,
                     start=start if start_ltspice else None,
                     running=functools.partial(possible_windows, programs),
+                    library=shipped_library(),
                 )
         return cls(
             None,
@@ -1473,7 +1506,10 @@ class OpenWindows:
 
     def show(self, sheet: OpenSheet, text: str, symbols: SymbolResolver) -> None:
         """Replace what ``sheet``'s window shows with ``text``. ``symbols`` finds
-        the sheet's symbols. Blocks; raises ``BridgeError``."""
+        the sheet's symbols. Blocks; raises ``BridgeError``. Where LTspice might
+        end on the sheet that is ``NotHandedOver``, and it is asked nothing."""
+        if missing := self._not_loaded(sheet.text, text, symbols):
+            raise NotHandedOver(missing)
         with self._session() as session:
             session.attach(sheet.pid)
             session.replace_design_text(sheet.path, text)
@@ -1482,6 +1518,27 @@ class OpenWindows:
                 holds = left_out_wires(session.design_text(sheet.path), symbols)
                 self._looked(sheet.pid, sheet.path, holds, handed=True)
 
+    def _not_loaded(self, held: str, text: str, symbols: SymbolResolver) -> list[str]:
+        """The symbols of a sheet of ``text`` that the LTspice whose window holds
+        the sheet as ``held`` is not known to have: one the server does not find
+        either, and one that ``held`` does not place and LTspice's library does
+        not hold. One beside the sheet or in a folder the server was given may
+        have come after LTspice opened the sheet, or be where it does not look."""
+
+        def spelled(part: SheetPart) -> str:
+            return spellings(part.symbol_name)[0].casefold()
+
+        shipped = self._library.for_sheet(None)
+        loaded = {spelled(part) for part in _read(held, symbols).parts}
+        return list(
+            dict.fromkeys(
+                part.symbol_name
+                for part in _read(text, symbols).parts
+                if part.symbol is None
+                or (spelled(part) not in loaded and shipped.load(part.symbol_name) is None)
+            )
+        )
+
     def show_each(
         self, sheets: Sequence[OpenSheet], text: str, symbols: SymbolResolver
     ) -> list[WindowUpdate]:
@@ -1489,11 +1546,12 @@ class OpenWindows:
         over, and what each window shows then. ``symbols`` finds the sheet's
         symbols.
 
-        A window that does not take the sheet is closed and opened again from
-        the file (``_reopened``), where it still holds what it held when it
-        was read. One that cannot be updated either way is an
-        answer saying why, never an exception: the file is already committed
-        when this runs, and a window left behind is a fact about that window.
+        In a window that does not take the sheet, or is not handed it, the sheet
+        is closed and opened again from the file (``_reopened``), where the window
+        still holds what it held when it was read. One that cannot be updated
+        either way is an answer saying why, never an exception: the file is
+        already committed when this runs, and a window left behind is a fact about
+        that window.
         """
         updates: list[WindowUpdate] = []
         for sheet in sheets:
@@ -1537,4 +1595,5 @@ class OpenWindows:
                 f"{error}; it was not closed and opened again, because it holds "
                 "changes made there since"
             )
-        return WindowUpdate(reopened=True)
+        because = str(error) if isinstance(error, NotHandedOver) else None
+        return WindowUpdate(reopened=True, because=because)

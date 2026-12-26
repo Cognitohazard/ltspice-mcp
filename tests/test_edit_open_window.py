@@ -37,7 +37,7 @@ from ltspice_mcp.lib.encoding import (
 )
 from ltspice_mcp.lib.ltspice_bridge import BridgeError, BridgeSession
 from ltspice_mcp.lib.ltspice_window import OpenSheet, OpenWindows
-from ltspice_mcp.lib.symbol_library import SymbolResolver
+from ltspice_mcp.lib.symbol_library import SymbolLibrary, SymbolResolver
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import schematic_edit as se
 from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
@@ -63,6 +63,7 @@ from tests._ltspice_window import (
     stand_in,
     write_world,
 )
+from tests._schematic_fixtures import SUITE_LIBRARY, SUITE_LIBRARY_DIR
 from tests._source_scan import modules, scopes
 from tests.conftest import LIVENESS_S, await_until, written
 from tests.fake_ltspice_bridge import calls_of, silence_of
@@ -114,6 +115,7 @@ class _KeptSessions(OpenWindows):
             timeout=LIVENESS_S,
             frame=FakeFrame(world),
             running=running_in(world),
+            library=SUITE_LIBRARY,
         )
         self.sessions: list[BridgeSession] = []
 
@@ -2002,6 +2004,90 @@ async def test_a_window_that_does_not_take_the_edit_is_closed_and_opened_again(
     assert window.text(asc_file) == as_ltspice_reads(asc_file)
     assert "SYMATTR Value 2.2k" in window.text(asc_file)
     assert "closed there and opened again from the file" in data["hint"]
+
+
+#: A symbol of a project folder that the server is told of and LTspice is not.
+FOO = """Version 4
+SymbolType CELL
+LINE Normal 0 0 64 64
+SYMATTR Prefix X
+SYMATTR Value foo
+PIN 0 0 NONE 8
+PINATTR PinName A
+PINATTR SpiceOrder 1
+PIN 64 64 NONE 8
+PINATTR PinName B
+PINATTR SpiceOrder 2
+"""
+ADD_FOO = [
+    {"op": "add_component", "reference": "X1", "symbol": "foo", "value": "foo", "x": 640, "y": 640}
+]
+SHOWN_AGAIN = {
+    "pid": PID,
+    "version": "26.1.1",
+    "shown": True,
+    "reopened": True,
+    "reason": "not handed the sheet, because LTspice may not find symbol 'foo'",
+}
+
+
+@pytest.fixture
+def foo(asc_state: SessionState, tmp_path: Path) -> Path:
+    """``foo.asy`` in a folder only the server searches."""
+    folder = tmp_path / "project_symbols"
+    folder.mkdir()
+    (folder / "foo.asy").write_text(FOO, encoding="ascii")
+    asc_state.symbols = SymbolLibrary([folder, SUITE_LIBRARY_DIR])
+    return folder / "foo.asy"
+
+
+async def test_a_sheet_with_a_symbol_ltspice_may_not_find_is_opened_and_not_handed_over(
+    asc_state: SessionState, asc_file: Path, window: Window, foo: Path
+):
+    """LTspice 26.1.1 ends when it is handed a part whose symbol it has not
+    loaded (recorded), with whatever else is open in it. Opening the file
+    leaves the part out and nothing more, and goes on doing so with each edit."""
+    window.shows(asc_file, as_ltspice_reads(asc_file), unfound=["foo"])
+
+    placed = await edit(asc_state, asc_file, ADD_FOO)
+
+    assert placed["commit_state"] == "committed"
+    assert placed["open_in_ltspice"] == [SHOWN_AGAIN]
+    assert "may not find symbol 'foo'" in placed["hint"]
+    assert "SYMBOL foo" in as_the_server_reads(asc_file)
+    assert "SYMBOL foo" not in window.text(asc_file)
+
+
+@pytest.mark.parametrize("symbol_is", ["beside the sheet", "nowhere LTspice was seen to look"])
+async def test_a_symbol_beside_the_sheet_is_not_taken_for_one_ltspice_has_loaded(
+    asc_state: SessionState, asc_file: Path, window: Window, foo: Path, symbol_is: str
+):
+    """LTspice ends too when the symbol was put beside the sheet after the sheet
+    was opened (recorded), and nothing says when it was put there. Opened from
+    the file the sheet has the part, and the next edit is handed over."""
+    if symbol_is == "beside the sheet":
+        shutil.move(foo, asc_file.with_name("foo.asy"))
+    window.shows(asc_file, as_ltspice_reads(asc_file))
+
+    placed = await edit(asc_state, asc_file, ADD_FOO)
+    assert placed["open_in_ltspice"] == [SHOWN_AGAIN]
+    assert "SYMBOL foo" in window.text(asc_file)
+
+    changed = await edit(asc_state, asc_file)
+    assert changed["open_in_ltspice"] == [{"pid": PID, "version": "26.1.1", "shown": True}]
+
+
+async def test_a_symbol_of_ltspices_library_is_handed_over(
+    asc_state: SessionState, asc_file: Path, window: Window
+):
+    window.shows(asc_file, as_ltspice_reads(asc_file))
+    assert "SYMBOL ind" not in window.text(asc_file)
+    place = {"op": "add_component", "reference": "L9", "symbol": "ind", "value": "1m"}
+
+    data = await edit(asc_state, asc_file, [{**place, "x": 640, "y": 640}])
+
+    assert data["open_in_ltspice"] == [{"pid": PID, "version": "26.1.1", "shown": True}]
+    assert "SYMBOL ind" in window.text(asc_file)
 
 
 class _DoesNotTakeIt(_KeptSessions):
