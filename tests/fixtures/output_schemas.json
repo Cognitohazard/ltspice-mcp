@@ -15915,11 +15915,25 @@
    "open_in_ltspice": {
     "items": {
      "properties": {
+      "not_in_window": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "x-cut": "items"
+      },
       "pid": {
        "type": "integer"
       },
       "reason": {
        "type": "string"
+      },
+      "removed_from_file": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array",
+       "x-cut": "items"
       },
       "reopened": {
        "type": "boolean"
@@ -17353,6 +17367,7 @@
               "duplicate_parameter",
               "subcircuit_value_slot",
               "net_with_two_names",
+              "labels_on_one_point",
               "joined_at_crossing",
               "pin_inside_wire",
               "unjoined_crossing",

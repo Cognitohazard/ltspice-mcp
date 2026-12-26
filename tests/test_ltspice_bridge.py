@@ -32,6 +32,8 @@ from ltspice_mcp.lib.ltspice_bridge import (
     bridge_command,
 )
 from ltspice_mcp.lib.ltspice_window import (
+    Difference,
+    Earlier,
     LackedWire,
     NoWindow,
     OpenDesign,
@@ -41,12 +43,12 @@ from ltspice_mcp.lib.ltspice_window import (
     WindowUpdate,
     compare_content,
     content_difference,
-    left_out_wires,
     possible_windows,
     sheet_content,
 )
 from ltspice_mcp.lib.ltspice_windows import start_in_view
 from ltspice_mcp.lib.symbol_library import SymbolLibrary
+from ltspice_mcp.tools._base import lines_of
 from tests._ltspice_window import (
     STARTED_PID,
     FakeStart,
@@ -54,6 +56,7 @@ from tests._ltspice_window import (
     LeavingBridges,
     a_window,
     fake_command,
+    lost_of,
     read_world,
     stand_in,
     write_world,
@@ -647,23 +650,43 @@ class TestSheetAsAWindowHoldsIt:
     @pytest.mark.parametrize(
         ("name", "lost"),
         [
-            ("two_labels_on_a_point", "FLAG 96 96 first"),
+            ("two_labels_on_a_point", ["FLAG 96 96 first"]),
+            ("labels_on_one_point", lost_of("labels_on_one_point")),
             (
                 "missing_symbol",
-                "SYMBOL nowhere_to_be_found 96 336 R0\nSYMATTR InstName X1\nSYMATTR Value sub",
+                ["SYMBOL nowhere_to_be_found 96 336 R0\nSYMATTR InstName X1\nSYMATTR Value sub"],
             ),
         ],
     )
-    def test_what_ltspice_loses_on_opening_a_sheet_is_a_difference(
-        self, build: str, name: str, lost: str
+    def test_what_ltspice_loses_on_opening_a_sheet_is_named_and_is_no_difference(
+        self, build: str, name: str, lost: list[str]
     ):
-        """Of two labels on one point LTspice keeps the last, and it leaves out a
-        part whose symbol it does not find. The window lacks them, and a save
-        from it would take them out of the file, so the difference names them,
-        and nothing LTspice only wrote in its own way."""
-        said = content_difference(input_sheet(name), recorded_sheet(build, name), SYMBOLS)
-        assert said is not None
-        assert (said.only_in_window, said.only_in_file) == ((), (lost,))
+        """Of the labels on one point LTspice keeps the last, and it leaves out a
+        part whose symbol it does not find. Nobody deleted them. They are named,
+        since a save from the window takes them out of the file, and nothing
+        LTspice only wrote in its own way is."""
+        said = compare_content(input_sheet(name), recorded_sheet(build, name), SYMBOLS)
+        assert said.difference is None
+        assert lines_of(said.not_in_window) == lost
+        assert said.undecided == ()
+
+    @pytest.mark.parametrize("name", ["two_labels_on_a_point", "labels_on_one_point"])
+    def test_a_label_the_window_held_before_was_deleted_there(self, build: str, name: str):
+        """A window handed the sheet's text holds every label (recorded)."""
+        text = input_sheet(name)
+        held = Earlier(frozenset(sheet_content(text, SYMBOLS).left_out))
+        said = compare_content(text, recorded_sheet(build, name), SYMBOLS, held)
+        assert said.difference is not None
+        assert said.not_in_window == ()
+
+    def test_a_label_is_lost_only_where_the_window_has_the_last_of_its_point(self, build: str):
+        held = recorded_sheet(build, "two_labels_on_a_point").replace(" second", " third")
+        said = compare_content(input_sheet("two_labels_on_a_point"), held, SYMBOLS)
+        assert said.difference == Difference(
+            ("FLAG 96 96 third",),
+            ("FLAG 96 96 first", "FLAG 96 96 second"),
+        )
+        assert said.not_in_window == ()
 
     def test_wires_come_back_in_another_order(self, build: str):
         wires = [
@@ -756,11 +779,10 @@ class TestContentDifference:
         ):
             with_it = sheet + wire
             assert sheet_content(with_it, SYMBOLS).left_out == [entry]
-            assert left_out_wires(with_it, SYMBOLS) == {entry}
             lacked = LackedWire(run, (wire.rstrip(),))
             assert lacked.is_one_line
-            assert compare_content(with_it, sheet, SYMBOLS) == (None, (lacked,))
-            assert compare_content(with_it, with_it, SYMBOLS) == (None, ())
+            assert compare_content(with_it, sheet, SYMBOLS) == (None, (lacked,), ())
+            assert compare_content(with_it, with_it, SYMBOLS) == (None, (), ())
             said = content_difference(sheet, with_it, SYMBOLS)
             assert said is not None
             assert (said.only_in_window, said.only_in_file) == ((entry,), ())
@@ -775,26 +797,28 @@ class TestContentDifference:
         with_it = sheet.replace(beyond, "WIRE 96 96 96 288\n")
         between = ("WIRE 96 192 96 96",)
         for earlier in (with_it, sheet + "WIRE 96 192 96 96\n"):
-            held = left_out_wires(earlier, SYMBOLS)
+            held = Earlier(frozenset(sheet_content(earlier, SYMBOLS).left_out))
             said = content_difference(with_it, sheet, SYMBOLS, held)
             assert said is not None
             assert (said.only_in_window, said.only_in_file) == ((), between)
-        never = left_out_wires(sheet, SYMBOLS)
-        [lacked] = compare_content(with_it, sheet, SYMBOLS, never).undecided
+        never = Earlier(frozenset(sheet_content(sheet, SYMBOLS).left_out))
+        [lacked] = compare_content(with_it, sheet, SYMBOLS, never).not_in_window
+        assert isinstance(lacked, LackedWire)
         assert lacked == LackedWire(((96, 96), (96, 192)), ("WIRE 96 96 96 288",), goes_on=True)
         assert not lacked.is_one_line
 
-    def test_a_wire_the_window_may_never_have_held_is_listed_with_a_difference(self):
+    def test_a_wire_the_window_may_never_have_held_is_told_apart_from_a_difference(self):
         sheet = input_sheet("written_by_the_tools")
-        said = content_difference(
+        said = compare_content(
             sheet + "WIRE 96 96 96 192\n", sheet + "WIRE 640 640 656 640\n", SYMBOLS
         )
-        assert said is not None
-        assert said.only_in_window == ("WIRE 656 640 640 640",)
-        assert said.only_in_file == ("WIRE 96 192 96 96",)
+        assert said.difference == Difference(("WIRE 656 640 640 640",), ())
+        assert lines_of(said.not_in_window) == ["WIRE 96 96 96 192"]
 
     def test_content_is_one_entry_per_symbol_and_per_other_line(self):
-        content = sheet_content(self.SHEET, SYMBOLS).entries
+        # LTspice's library, which has the symbols of this sheet, is not read here.
+        entries, without_a_symbol = sheet_content(self.SHEET, SYMBOLS)
+        content = [*entries, *without_a_symbol]
         assert len([entry for entry in content if entry.startswith("SYMBOL")]) == 3
         assert not any(
             entry.startswith(("Version", "SHEET", "SYMATTR", "WINDOW")) for entry in content

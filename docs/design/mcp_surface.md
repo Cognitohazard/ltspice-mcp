@@ -2832,13 +2832,42 @@ a window's copy and does not check. For one that replaces the sheet:
   counts as a change. All of this was recorded from LTspice 26.1.1. The rules
   for the runs of wire are the netlister's
   (`lib/connectivity.py`), so a wire that joins, leaves or crosses another in a
-  different way is a difference. What LTspice loses of a sheet on opening
-  it is a difference too: all but the last of the different labels on one
-  point, and a part whose symbol it does not find.
+  different way is a difference.
 
-  LTspice 26.1.1 also leaves out two kinds of wire when it opens a file: one
-  straight between two pins of one part, and one of no length. A window that is
-  handed a sheet keeps them. Where only the window has such a wire, that is a
+  LTspice 26.1.1 leaves part of some sheets out when it opens the file:
+  all but the last of the different labels on one point, the `IOPIN` line of a
+  label on a point with several, a part whose symbol it does not find, a wire
+  straight between two pins of one part, and a wire of no length. What the
+  window lacks for that reason is no difference and refuses no edit. The reply
+  lists it under `not_in_window`, as the file's own `.asc` lines, in the
+  window's entry of `open_in_ltspice`, and `observations` or the `hint` says
+  what it is, that a save from the window removes it from the file, and for a
+  wire how to delete it. After a commit the list is what the window's copy
+  lacks when it is read back, not what LTspice is expected to leave out.
+
+  A label is taken for one LTspice left out only where the window has the last
+  label of its point. A part is taken for one where the server does not find its
+  symbol either (an edit of that sheet is then refused with
+  `symbol_unresolved`), or where the window lacked the part right after the
+  server had it open the file. The server remembers that until the sheet is
+  closed there or the window shows the symbol. Any other part that only the file
+  has is a difference. Where the window has no part with its symbol, and the
+  symbol did not come with LTspice, the refusal says that the user deleted the
+  part or that LTspice did not find the symbol, names the folder the server
+  reads it from, and gives the call that opens the file there again, which
+  settles it.
+
+  When the window also has a change of the user's, the call is refused, and the
+  message names what the window does not show apart from the difference. `"save"`
+  then removes it from the file, and `removed_from_file` lists it in the entry
+  of the window that was saved. LTspice asks before it saves a sheet without a
+  part whose symbol it did not find, and the server answers Yes, since the user
+  chose the window's copy. `"discard"` lists under `not_in_window` what the
+  window lacks once it has opened the file again. Where windows only lack
+  something, both calls change nothing and list it.
+
+  A window that is handed a sheet keeps such wires and labels. Where only the
+  window has such a wire, that is a
   difference. Where only the file has it, it is a difference if the server
   remembers the wire from an earlier look at that window, because the user then
   deleted it. At each look the server notes which of these wires the window
@@ -2849,11 +2878,10 @@ a window's copy and does not check. For one that replaces the sheet:
   user deleted it, and nothing is refused.
 
   The edit is then made, and `observations` says that the window did not have
-  the wire before the edit and has it now, since it shows the committed sheet.
-  A dry run, and the `hint` of a `"save"` or `"discard"` that finds nothing to
-  settle, name the wire as in the file and not in the window; so does a commit
-  after which the window does not have it, because it was closed and opened
-  again or did not take the sheet. Each gives the window's process and the
+  the wire before the edit and has it now, since it shows the committed sheet;
+  it says the same of a label or a part.
+  A dry run names the wire as in the file and not in the window, and so does a
+  commit that the window did not take. Each gives the window's process and the
   file's own `WIRE` lines, which can draw the wire in several pieces or go on
   past it. An edit's reply names every one; the points of wires that take
   points of their own are given for ten, with the rule for the others.
@@ -2877,7 +2905,8 @@ a window's copy and does not check. For one that replaces the sheet:
 - **After the commit**, the committed sheet replaces the window's copy;
   LTspice records this as one step in that window's undo history.
   `open_in_ltspice` has one entry per window, `{pid, version, shown,
-  reopened?, reason?}`. A window that does not take the committed sheet is
+  reopened?, saved?, removed_from_file?, not_in_window?, reason?}`. A window
+  that does not take the committed sheet is
   closed and opened again from the file (`reopened: true`), if it still holds
   the sheet as it was before the commit; its undo history goes with it. A
   window that could not be updated either way (`shown: false`) does not fail
@@ -2950,12 +2979,12 @@ the crossing, so the nets stay separate, and the finished sheet reports it
 
 Ops do not repeat sheet findings. A route through a part, a part placed or
 moved over another, a part's text drawn across a wire, a part or other text, a
-label on nothing, a crossing left unjoined, a pin or label that joins wires
+label on nothing, different labels on one point, a crossing left unjoined, a pin or label that joins wires
 where they cross, a pin placed or moved inside a wire, a wire left diagonal,
 and a net given a second name are each reported once, by the sheet finding
 (`wire_through_symbol`, `symbol_overlap`, `attribute_text_overlap`,
 `dangling_label`, `unjoined_crossing`, `joined_at_crossing`, `pin_inside_wire`,
-`diagonal_wire`, `net_with_two_names`), whichever op made it. Findings are computed on the sheet the batch leaves, so a state the
+`diagonal_wire`, `net_with_two_names`, `labels_on_one_point`), whichever op made it. Findings are computed on the sheet the batch leaves, so a state the
 batch only passes through is not reported. A label placed before the wire
 that reaches it is not dangling, and a net relabelled in remove-and-add pairs
 has one name at the end. A repeated route that is already drawn through a
@@ -2965,7 +2994,9 @@ part is counted under `preexisting`, because the batch drew nothing.
 either by giving a net a name another net already has or by placing a new name
 where two named nets cross, because the netlist would short them. A new name
 on an already named net joins nothing; it is placed, and the sheet reports a
-net with two names (`net_with_two_names`). When `wire_pins` refuses to join
+net with two names (`net_with_two_names`), or, where the name is placed on the
+point of another label, labels on one point (`labels_on_one_point`), of which
+LTspice 26.1.1 keeps only the last in the file. When `wire_pins` refuses to join
 two named nets, its error gives the fix that op accepts, which is to relabel
 one side with the other's name. A label, ground included, at a point where
 two wires cross joins them, so a ground flag on a crossing of two named nets
@@ -3066,8 +3097,8 @@ compared with the file, and `differs_from_file` is set when the user is
 looking at something other than what was checked; `difference` then names a
 few entries, and the `hint` names `inspect(queries=[{"kind": "open_in_ltspice"}])` with this
 path and the block's `pid` as the call that reads every entry. `not_in_window`
-is as in `inspect(queries=[{"kind": "open_in_ltspice"}])`, and the `hint` says how
-to delete one of its wires. With no window open,
+is as in `inspect(queries=[{"kind": "open_in_ltspice"}])`, also for a sheet the
+window opened for this call, and the `hint` says what it lists. With no window open,
 LTspice is started in view (`started: true`); with `[schematic]
 start_ltspice` off, the block reports that no window is open and the check
 results are still returned. `in_ltspice` never fails the call.
@@ -3583,12 +3614,13 @@ answers"):
     query answers for the window that has it open, `pid` choosing one
     where more than one has, as {path, pid, version, sha256,
     differs_from_file}, and when they differ `difference`, `only_in_window`
-    and `only_in_file` with every entry. In both forms, when the copies do
-    not differ, `not_in_window` lists what the file has and the window lacks
-    all or part of, if the server cannot tell whether LTspice left it out on
-    opening the sheet or the user deleted it (§3.4). Its entries are the file's
-    own `.asc` lines, and the `hint` beside it, in a listing the row's own, says
-    why they can be missing and how to delete them.
+    and `only_in_file` with every entry. In both forms
+    `not_in_window` lists what the file has and the window lacks
+    all or part of because LTspice leaves it out when it opens a sheet: wires,
+    labels and parts (§3.4). It is no part of the difference. Its entries are
+    the file's own `.asc` lines, and the `hint` beside it, in a listing the
+    row's own, says why they are missing, what a save from the window does, and
+    how to delete a wire that the user deleted there.
     A path no window has open fails as `sheet_not_open`,
     and more than one window without a `pid` as `window_not_chosen`, naming
     the processes; `pid` without a `path`, or a path that is not a `.asc`,

@@ -145,9 +145,11 @@ def _places(text: str, unfound: list[str]) -> bool:
     return any(_symbol(line) in names for line in text.splitlines() if line.startswith("SYMBOL "))
 
 
-def as_opened(text: str, unfound: list[str]) -> str:
+def as_opened(text: str, unfound: list[str], cut: dict[str, list[str]] | None = None) -> str:
     """A sheet's text without what LTspice leaves out as it opens the file: a
-    part whose symbol is ``unfound``, and labels on a point that has a later one."""
+    part whose symbol is ``unfound``, labels on a point that has a later one,
+    and of each wire of ``cut`` all but the pieces it gives, since no symbol is
+    read here to say where a part's pins are."""
     names = {name.casefold() for name in unfound}
     lines = text.splitlines(keepends=True)
     labels: dict[tuple[str, ...], list[int]] = {}
@@ -165,7 +167,9 @@ def as_opened(text: str, unfound: list[str]) -> str:
         on_point = labels.get(tuple(line.split()[1:3]), [])
         lost_label = word == "FLAG" and number != on_point[-1]
         lost_port = word == "IOPIN" and len(on_point) > 1
-        if not (in_lost_part or lost_label or lost_port):
+        if line.rstrip() in (cut or {}):
+            kept += [f"{piece}\n" for piece in (cut or {})[line.rstrip()]]
+        elif not (in_lost_part or lost_label or lost_port):
             kept.append(line)
     return "".join(kept)
 
@@ -267,7 +271,10 @@ class Bridge:
                 entry["designs"][path] = world["files"][path]
             elif Path(path).is_file():
                 text = Path(path).read_bytes().decode("cp1252", "replace")
-                entry["designs"][path] = as_opened(text, world.get("unfound", []))
+                unfound = world.get("unfound", [])
+                entry["designs"][path] = as_opened(text, unfound, world.get("cut"))
+                if _places(text, unfound):
+                    entry.setdefault("without_parts", []).append(path)
             else:
                 raise _Refused("file not found")
             entry["active"] = path
@@ -330,6 +337,8 @@ class Bridge:
             entry["designs"][path] = text
             if path not in entry.setdefault("unsaved", []):
                 entry["unsaved"].append(path)
+            if path in entry.get("without_parts", []):
+                entry["without_parts"].remove(path)
 
         self._in_window(replace)
         self._committed = True

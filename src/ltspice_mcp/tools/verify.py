@@ -141,7 +141,6 @@ from ltspice_mcp.lib.lint_rules import (
     value_suffix_evidence,
 )
 from ltspice_mcp.lib.ltspice_bridge import BridgeError
-from ltspice_mcp.lib.ltspice_window import LackedWire, compare_with_file
 from ltspice_mcp.lib.netlist_diff import (
     CONNECTIONS_NOT_COMPARED,
     Deck,
@@ -245,7 +244,6 @@ from ltspice_mcp.tools._base import (
     format_response,
     image_content,
     make_include_resolver,
-    not_in_window_note,
     not_sent,
     open_window_call,
     outcome_of,
@@ -259,8 +257,8 @@ from ltspice_mcp.tools._base import (
     safe_path,
     sandboxed,
     sha256_from_open_in_ltspice,
+    shown_copy,
     shown_in_window,
-    window_difference,
 )
 
 # The wiring geometry comes from lib/schematic_ops.py rather than a second copy,
@@ -2885,11 +2883,9 @@ def _outcome(data: Mapping[str, Any], asked: Collection[str]) -> CallOutcome:
     )
 
 
-def _open_in_ltspice(
-    state: SessionState, path: Path
-) -> tuple[dict[str, Any], tuple[LackedWire, ...]]:
+def _open_in_ltspice(state: SessionState, path: Path) -> tuple[dict[str, Any], list[str]]:
     """Open ``path`` in an LTspice window, in front, and say what happened, with
-    the wires the reply's ``not_in_window`` lists, for the hint. Blocking.
+    what the hint says of what the window lacks (``shown_copy``). Blocking.
 
     Nothing here fails the checks: they are made, and what happened in LTspice
     is a fact beside them. A sheet the window already had open is shown as the
@@ -2902,13 +2898,13 @@ def _open_in_ltspice(
         shown = state.open_windows.open_sheet(path, symbols)
     except BridgeError as error:
         report["reason"] = str(error)
-        return report, ()
+        return report, []
     report.update(shown_in_window(shown), already_open=shown.held is not None)
-    if shown.held is None or symbols is None:
-        return report, ()
-    compared = compare_with_file(path.read_bytes(), shown.held, symbols, shown.earlier)
-    report.update(window_difference(compared))
-    return report, compared.undecided
+    if symbols is None:
+        return report, []
+    fields, notes = shown_copy(state.open_windows, shown, path, symbols, sheet="this path")
+    report.update(fields)
+    return report, notes
 
 
 #: The call that settles the window's copy of the checked sheet, once the
@@ -2917,28 +2913,25 @@ def _open_in_ltspice(
 _SETTLE_THIS_PATH = open_window_call("this path", sha256_from_open_in_ltspice("this path"), None)
 
 
-def _ltspice_hint(
-    shown: Mapping[str, Any] | None, lacked: Sequence[LackedWire] = ()
-) -> str | None:
+def _ltspice_hint(shown: Mapping[str, Any] | None, lacks: Sequence[str] = ()) -> str | None:
     """What the caller should know about the LTspice window, if it was asked for.
-    ``lacked`` are the wires ``shown`` lists under ``not_in_window``."""
+    ``lacks`` says what it lacks (``_open_in_ltspice``)."""
     if shown is None:
         return None
     if not shown["shown"]:
         return f"Not opened in LTspice: {shown['reason']}."
     if shown.get("differs_from_file"):
-        return (
+        differs = (
             "LTspice already had the sheet open and shows a different one from the file "
             f"that was checked ({shown['difference']}). {difference_in_full()} "
             "Ask the user whether to keep the window's copy, then call "
             f"{_SETTLE_THIS_PATH}: 'save' writes it to the file and 'discard' opens the "
             "file there."
         )
+        return " ".join([differs, *lacks])
     if shown.get("started"):
-        return "LTspice was started, with it in front."
-    if lacked:
-        return f"In front in LTspice. {not_in_window_note(lacked, listed=True)}"
-    return "In front in LTspice."
+        return " ".join(["LTspice was started, with it in front.", *lacks])
+    return " ".join(["In front in LTspice.", *lacks])
 
 
 def _hint(
@@ -2946,23 +2939,21 @@ def _hint(
     asked: Collection[str],
     *,
     coverage: str | None = None,
-    lacked: Sequence[LackedWire] = (),
+    lacks: Sequence[str] = (),
 ) -> str:
     """The headline (:func:`_headline`), then the remedy of each rule the
     findings name (:func:`pointers.remedies`), then what the preflight read
     the deck as (``coverage``, the ``preflight_coverage`` pointer) when it
     answered."""
-    parts = [_headline(data, asked, lacked), *remedies(data["findings"])]
+    parts = [_headline(data, asked, lacks), *remedies(data["findings"])]
     if coverage:
         parts.append(coverage)
     return " ".join(parts)
 
 
-def _headline(
-    data: dict[str, Any], asked: Collection[str], lacked: Sequence[LackedWire] = ()
-) -> str:
+def _headline(data: dict[str, Any], asked: Collection[str], lacks: Sequence[str] = ()) -> str:
     """One concrete thing the caller most needs to know, about every finding
-    the checks found. ``lacked`` is as ``_ltspice_hint`` takes it."""
+    the checks found. ``lacks`` is as ``_ltspice_hint`` takes it."""
     # A check the caller asked for that did not run is why the outcome is not
     # complete, so the headline names it beside a failure or the findings.
     not_run = set(_asked_for_not_run(data, asked))
@@ -3023,7 +3014,7 @@ def _headline(
     headline = "; ".join(parts) + "." if parts else "No finding in the checks that ran."
     if delivery_note:
         headline = f"{headline.rstrip('.')}. {delivery_note}"
-    in_ltspice = _ltspice_hint(data.get("ltspice"), lacked)
+    in_ltspice = _ltspice_hint(data.get("ltspice"), lacks)
     if in_ltspice:
         headline = f"{headline.rstrip('.')}. {in_ltspice}"
     return headline
@@ -3485,9 +3476,9 @@ async def evaluate_verify_circuit(
         observations.extend(render_obs)
 
     # --- shown in LTspice ---------------------------------------------------
-    lacked: tuple[LackedWire, ...] = ()
+    lacks: list[str] = []
     if args.in_ltspice:
-        data["ltspice"], lacked = await asyncio.to_thread(_open_in_ltspice, state, path)
+        data["ltspice"], lacks = await asyncio.to_thread(_open_in_ltspice, state, path)
 
     data.update(
         {
@@ -3501,7 +3492,7 @@ async def evaluate_verify_circuit(
         }
     )
     data["outcome"] = _outcome(data, asked)
-    data["hint"] = _hint(data, asked, coverage=coverage, lacked=lacked)
+    data["hint"] = _hint(data, asked, coverage=coverage, lacks=lacks)
     return VerifyCircuitEvaluation(
         data=data,
         inline_image=inline_image,

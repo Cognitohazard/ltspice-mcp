@@ -26,7 +26,15 @@ from ltspice_mcp.lib.ltspice_frame import (
     SaveQuestion,
     menu_command,
 )
-from tests._ltspice_window import PID, FakeFrame, a_window, fake_command, read_world, write_world
+from tests._ltspice_window import (
+    PID,
+    SAVE_WITHOUT_PARTS,
+    FakeFrame,
+    a_window,
+    fake_command,
+    read_world,
+    write_world,
+)
 from tests.conftest import LIVENESS_S
 from tests.ltspice_bridge_recorder import (
     FIXTURES,
@@ -183,6 +191,23 @@ def test_the_question_ltspice_was_recorded_asking_is_read_for_the_document_it_na
     frame.answer(question, discard=True)
     frame.answer(question, discard=False)
     assert windows.posted == [(9, 7), (9, 2)]
+
+
+@windows_only
+@pytest.mark.parametrize("build", BUILDS)
+def test_the_box_about_parts_without_a_symbol_is_answered_yes(
+    build: str, monkeypatch: pytest.MonkeyPatch
+):
+    """Recorded: Yes saves the sheet without them. No other box is answered."""
+    (asked,) = observed(build)["missing_symbol, opened and saved with nothing changed"]["boxes"]
+    assert SAVE_WITHOUT_PARTS in asked
+    windows = Windows(monkeypatch)
+    windows.frame(7, {71: "missing_symbol.asc"})
+    a_box(windows, 8, ["OK", "The file is read-only."])
+    assert LtspiceFrame(lambda _pid: [7, 8]).save_without_parts(PID) is None
+    a_box(windows, 9, asked)
+    assert LtspiceFrame(lambda _pid: [7, 8, 9]).save_without_parts(PID) == 9
+    assert windows.posted == [(9, 6)]
 
 
 @windows_only

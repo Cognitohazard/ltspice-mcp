@@ -761,14 +761,16 @@ input here; do not write the rule by hand.
 LTspice loses part of three of the inputs when it opens them (`LOSES` in the
 recorder): of different labels on one point it keeps the last, it drops the
 port line of a label that shares its point with another, and it leaves out a
-part whose symbol it cannot find. The window then holds another
-sheet than the file, so the two compare as different.
+part whose symbol it cannot find. The comparison names what the window lacks of
+these and counts none of it as a difference (`_leaves_out` in
+`lib/ltspice_window.py`). `lost_of` in `tests/_ltspice_window.py` gives the
+label lines each recorded copy lacks, which the replies are held to.
 
 LTspice 26.1.1 leaves out a wire straight between two pins of one part, and a
 wire of no length, when it opens a file, and keeps both in a sheet it is handed
 through the bridge. The recording has both cases. A window without such a wire
 may therefore have never held it, or the user may have deleted it there.
-`OpenWindows` remembers which of these wires it has seen in a sheet's pane,
+`OpenWindows` remembers which of these wires and labels it has seen in a sheet's pane,
 until the pane closes or a second sheet of the same file name is open beside
 it. The fake window has a pane of its own for each opening of a sheet, so
 `test_edit_open_window.py` covers both.

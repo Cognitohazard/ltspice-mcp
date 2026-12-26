@@ -67,6 +67,10 @@ _SAVE_QUESTION = ("Save changes to ", "?")
 # do not close.
 _NO = 7
 _CANCEL = 2
+# How the box begins in which LTspice asks whether to save a sheet without the
+# parts whose symbols it did not find, and the answer that saves it (recorded).
+_SAVE_WITHOUT_PARTS = "This schematic uses symbols that couldn't be found."
+_YES = 6
 
 
 class FrameError(BridgeError):
@@ -267,6 +271,20 @@ class LtspiceFrame:
             except OSError as error:
                 raise FrameError(f"LTspice's box did not take Cancel: {error}") from error
         return words
+
+    def save_without_parts(self, pid: int) -> int | None:
+        """Answer Yes where LTspice process ``pid`` asks whether to save a sheet
+        without the parts whose symbols it did not find, and return the box it
+        asked in; None where it does not ask that. Returns before LTspice has
+        acted on it. Raises ``FrameError`` when the box does not take the answer."""
+        for box, words in self._boxes(pid):
+            if any(each.startswith(_SAVE_WITHOUT_PARTS) for each in words):
+                try:
+                    hidden_desktop.post_command(box, _YES)
+                except OSError as error:
+                    raise FrameError(f"LTspice's box did not take Yes: {error}") from error
+                return box
+        return None
 
     def save_question(self, pid: int) -> SaveQuestion | None:
         """The question LTspice process ``pid`` is asking about saving a document, or None."""

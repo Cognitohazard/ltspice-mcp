@@ -1695,15 +1695,15 @@ class _BesideALeavingBridge:
 _UNFOUND = "nowhere_to_be_found"
 #: How long an LTspice that was handed a sheet is watched before it is said to
 #: still run.
-_ALIVE_S = 5.0
+_ALIVE_S = 5.0  # timing: that it still runs is only seen by watching
 #: How long LTspice is given to write a file it was told to save, where it may
 #: write none.
-_WRITTEN_S = 5.0
+_WRITTEN_S = 5.0  # timing: that nothing is written is only seen by watching
 
 
 #: How long the bridge is given for all that is asked of one such LTspice. It
 #: goes on waiting for the answer of one that has ended.
-_ASKED_S = 25.0
+_ASKED_S = 25.0  # timing: a bridge that never answers is what is recorded
 
 
 def _only_started_here(started: Collection[int]) -> None:

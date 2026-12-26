@@ -85,7 +85,6 @@ from ltspice_mcp.lib.ltspice_window import (
     OpenWindows,
     Shown,
     WindowsUnavailable,
-    compare_with_file,
 )
 from ltspice_mcp.lib.metrics import (
     RESULTS_TABLE_CALL,
@@ -163,14 +162,13 @@ from ltspice_mcp.tools._base import (
     difference_in_full,
     format_response,
     image_content,
-    not_in_window_note,
     open_window_call,
     registry,
     safe_path,
     sandboxed,
     sha256_from_open_in_ltspice,
+    shown_copy,
     shown_in_window,
-    window_difference,
 )
 from ltspice_mcp.tools._schema import prune_unreferenced_defs, schema_from_typeddict
 from ltspice_mcp.tools.analyze import AnalyzeSourceInput, unique_source_labels
@@ -1233,8 +1231,7 @@ def off_log_axis_text(facts: Mapping[str, Any]) -> str | None:
     whole = facts["wholly_off_log_axis"]
     return (
         f"{count} point(s) at or below 0 on the x axis are not drawn: a logarithmic axis has "
-        "no place for them."
-        + (f" No other point is held by {', '.join(whole)}." if whole else "")
+        "no place for them." + (f" No other point is held by {', '.join(whole)}." if whole else "")
     )
 
 
@@ -2133,16 +2130,10 @@ def _show_from_sheet(
         return
     report["tied"] = shown.tied
     _say_shown(report, shown, _TIED_NOTE if shown.tied else _ALONE_NOTE, left_alone)
-    copy = shown.held if shown.closed is None else shown.closed
-    if copy is not None:
-        compared = compare_with_file(sheet.read_bytes(), copy, symbols, shown.earlier)
-        if shown.closed is not None:
-            # The window holds the file now: only what it may have lost is left to say.
-            compared = compared._replace(difference=None)
-        report.update(window_difference(compared))
-        if compared.undecided:
-            said = not_in_window_note(compared.undecided, listed=True)
-            report["note"] = f"{report['note']} {said}" if report.get("note") else said
+    fields, notes = shown_copy(windows, shown, sheet, symbols, sheet="this sheet")
+    report.update(fields)
+    if notes:
+        report["note"] = " ".join([*filter(None, [report.get("note")]), *notes])
     if report.get("differs_from_file"):
         # ``difference`` names the entries in part; the note names the call for all of them.
         whole = difference_in_full(sheet="this sheet", window="this pid")

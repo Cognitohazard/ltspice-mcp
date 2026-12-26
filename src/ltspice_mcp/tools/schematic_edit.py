@@ -60,13 +60,15 @@ from ltspice_mcp.lib.export_nets import exported_pin_nodes
 from ltspice_mcp.lib.ltspice_bridge import BridgeError
 from ltspice_mcp.lib.ltspice_window import (
     ChooseWindow,
+    Comparison,
     Difference,
+    Lacked,
     LackedWire,
     NothingDiffers,
     OpenSheet,
+    OpenWindows,
     Saved,
     WindowUpdate,
-    compared_copies,
     copies_by_process,
     lacked_since,
 )
@@ -113,6 +115,7 @@ from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._base import (
     ENVELOPE_ERROR_SCHEMA,
     LTSPICE_WINDOW_PROPERTIES,
+    NOT_IN_WINDOW_SCHEMA,
     OUTCOME_SCHEMA,
     RULES_RUN_SCHEMA,
     VALIDATION_WARNINGS_SCHEMA,
@@ -123,6 +126,7 @@ from ltspice_mcp.tools._base import (
     difference_in_full,
     format_response,
     given_back_note,
+    lines_of,
     not_in_window_note,
     open_window_call,
     outcome_of,
@@ -131,6 +135,7 @@ from ltspice_mcp.tools._base import (
     resolve_reference,
     safe_path,
     said_once_applied,
+    window_copy_notes,
 )
 from ltspice_mcp.tools.verify import (
     COMPARISON_SCHEMA,
@@ -697,6 +702,16 @@ _OUTPUT_SCHEMA: dict[str, Any] = {
                         "type": "boolean",
                         "description": "With open_window 'save': the file now holds this window's copy.",
                     },
+                    "removed_from_file": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        CUT: ITEMS,
+                        "description": (
+                            "With saved: what the file had until then and the window did "
+                            "not show, as its .asc lines."
+                        ),
+                    },
+                    "not_in_window": NOT_IN_WINDOW_SCHEMA,
                     "reason": {
                         "type": "string",
                         "description": (
@@ -1530,6 +1545,13 @@ def _envelope(
     return data
 
 
+def _compared(
+    windows: OpenWindows, sheets: Sequence[OpenSheet], on_disk: bytes, symbols: SymbolResolver
+) -> list[tuple[OpenSheet, Comparison]]:
+    """Each window's copy against the file. Reads symbols: call off the loop."""
+    return [(each, windows.compare(on_disk, each.text, symbols, each.earlier)) for each in sheets]
+
+
 def _window_differs(differing: Sequence[tuple[OpenSheet, Difference]]) -> str:
     """Which LTspice windows hold a different sheet from the file, and how."""
     if len(differing) > 1:
@@ -1620,25 +1642,38 @@ def _settled_reply(
             [
                 f"LTspice saved {target.name}: the file now holds the sheet as the window "
                 "had it. Read it again before editing it.",
+                *(
+                    ["removed_from_file lists what the window did not show and the save removed."]
+                    if settled.removed
+                    else []
+                ),
                 *_window_notes(others),
+                *_lacks_notes(settled.others),
             ]
         )
         sha256 = hashlib.sha256(settled.data).hexdigest()
-        rows = [_window_row(settled.window, WindowUpdate(saved=True)), *others]
+        update = WindowUpdate(saved=True, removed=settled.removed)
+        rows = [_window_row(settled.window, update), *others]
     elif isinstance(settled, NothingDiffers) or not settled:
         done = "saved" if open_window == "save" else "dropped"
-        lacking = settled.lacking if isinstance(settled, NothingDiffers) else ()
+        lacking = [
+            (sheet, WindowUpdate(lacks=lacked))
+            for sheet, lacked in (settled.lacking if isinstance(settled, NothingDiffers) else ())
+        ]
         hint = " ".join(
             [
                 f"No LTspice window holds a sheet different from the file, so nothing was {done}.",
-                *(not_in_window_note(wires, pid=sheet.pid) for sheet, wires in lacking),
+                *_lacks_notes(lacking),
             ]
         )
-        rows = []
+        rows = [_window_row(*each) for each in lacking]
     else:
-        hint = (
-            f"LTspice closed {target.name} without saving and opened it again from the "
-            "file, so the changes made in the window are gone."
+        hint = " ".join(
+            [
+                f"LTspice closed {target.name} without saving and opened it again from the "
+                "file, so the changes made in the window are gone.",
+                *_lacks_notes(settled),
+            ]
         )
         rows = [_window_row(*each) for each in settled]
     return EditSchematicEvaluation(
@@ -1657,39 +1692,65 @@ def _settled_reply(
     )
 
 
+def _lacks_notes(updates: Iterable[tuple[OpenSheet, WindowUpdate]]) -> list[str]:
+    """What the reply says of what each window does not show of the file, which
+    its row lists under ``not_in_window``."""
+    return [
+        not_in_window_note(
+            update.lacks, listed=True, pid=sheet.pid, takes_an_edit=not update.reopened
+        )
+        for sheet, update in updates
+        if update.lacks
+    ]
+
+
 def _after_commit_notes(
-    lacking: Sequence[tuple[OpenSheet, tuple[LackedWire, ...]]],
-    updates: Mapping[int, WindowUpdate],
+    updates: Sequence[tuple[OpenSheet, WindowUpdate]],
+    before: Mapping[int, Sequence[Lacked]],
     committed: str,
     symbols: SymbolResolver,
     *,
     moved: bool,
 ) -> list[str]:
-    """What the reply to a commit says of the wires each window of ``lacking``
-    was without before it, by what the window shows now (``updates``, by
-    process). ``moved`` is as in ``lacked_since``. Reads symbols: call off the
-    loop.
+    """What the reply to a commit says of what each window does not show of the
+    sheet now, and of what it was without ``before`` (by process). ``moved`` is
+    as in ``lacked_since``. Reads symbols: call off the loop.
 
-    A window handed the sheet has them now. One that was closed and opened again
-    from the file is as LTspice opens it, so it has those LTspice now nets. One
-    that could not be updated is as it was, and refuses the next edit until it is
-    settled as its row of ``open_in_ltspice`` says, so no edit is named for it.
+    A window that could not be updated is as it was, and refuses the next edit
+    until it is settled as its row of ``open_in_ltspice`` says, so no edit is
+    named for it.
     """
     notes: list[str] = []
-    for sheet, lacked in lacking:
-        pid, update = sheet.pid, updates[sheet.pid]
-        if update.lacks:
-            notes.append(not_in_window_note(update.lacks, pid=pid))
-            continue
-        updated = update.refusal is None
+    for sheet, update in updates:
+        pid, updated = sheet.pid, update.refusal is None
         shown = updated and not update.reopened
-        since = lacked_since(lacked, committed, symbols, moved=moved)
-        has = (since.left_out if shown else ()) + (since.netted if updated else ())
-        lacks = (() if shown else since.left_out) + (() if updated else since.netted)
-        if has:
-            notes.append(given_back_note(has, pid=pid))
-        if lacks:
-            notes.append(not_in_window_note(lacks, pid=pid, takes_an_edit=updated))
+        since = lacked_since(before.get(pid, ()), committed, symbols, moved=moved)
+        if updated:
+            # What the window shows now is what its copy says, whatever LTspice
+            # was expected to leave out. A wire it lacked before may be one the
+            # user deleted there; it lacks the rest since it opened the file.
+            still = set(lines_of(update.lacks))
+            before_too = [
+                each
+                for each in since.left_out
+                if isinstance(each, LackedWire) and still.intersection(each.lines)
+            ]
+            named = set(lines_of(before_too))
+            now = [each for each in update.lacks if not named.issuperset(each.lines)]
+            if now:
+                listed = not before_too
+                notes.append(not_in_window_note(now, listed=listed, pid=pid, takes_an_edit=False))
+            if before_too:
+                notes.append(not_in_window_note(before_too, listed=not now, pid=pid))
+            has = [
+                each
+                for each in (*since.left_out, *since.kept)
+                if not still.intersection(each.lines)
+            ]
+            if has:
+                notes.append(given_back_note(has, pid=pid))
+        elif lacks := (*since.left_out, *since.kept):
+            notes.append(not_in_window_note(lacks, pid=pid, takes_an_edit=False))
         if since.changed:
             notes.append(
                 changed_wires_note(since.changed, pid=pid, shown=shown, takes_an_edit=updated)
@@ -1708,6 +1769,10 @@ def _window_row(sheet: OpenSheet, update: WindowUpdate) -> dict[str, object]:
         row["reopened"] = True
     if update.saved:
         row["saved"] = True
+    if update.removed:
+        row["removed_from_file"] = lines_of(update.removed)
+    if update.lacks:
+        row["not_in_window"] = lines_of(update.lacks)
     reason = update.refusal or update.because
     if reason is not None:
         row["reason"] = reason
@@ -2017,7 +2082,7 @@ async def _evaluate_edit_schematic(
         # guard, so the window is read against the file this commit replaces.
         # A call that leaves the sheet as it is has nothing to ask a window.
         open_sheets: list[OpenSheet] = []
-        lacking: list[tuple[OpenSheet, tuple[LackedWire, ...]]] = []
+        lacking: dict[int, tuple[Lacked, ...]] = {}
         window_notes: list[str] = []
         if on_disk is not None and not sheet_kept and state.open_windows.available:
             try:
@@ -2027,13 +2092,26 @@ async def _evaluate_edit_schematic(
                     f"LTspice could not be asked whether {target.name} is open in a window "
                     f"({exc}); one that has it open still shows the sheet as it was."
                 )
-            differing, lacking = await asyncio.to_thread(
-                compared_copies, open_sheets, on_disk, symbols
+            copies = await asyncio.to_thread(
+                _compared, state.open_windows, open_sheets, on_disk, symbols
             )
+            lacking = {sheet.pid: compared.not_in_window for sheet, compared in copies}
+            differing = [
+                (sheet, compared.difference)
+                for sheet, compared in copies
+                if compared.difference is not None
+            ]
+            sent = _REPLY_SHA256 if dry_run else _SENT_SHA256
+            of_windows = [
+                note
+                for sheet, compared in copies
+                if dry_run or compared.difference is not None
+                for note in window_copy_notes(
+                    compared, sheet="this path", sha256=sent, listed=False, pid=sheet.pid
+                )
+            ]
             if dry_run:
-                window_notes += [
-                    not_in_window_note(wires, pid=sheet.pid) for sheet, wires in lacking
-                ]
+                window_notes += of_windows
             differs = _window_differs(differing) if differing else None
             one = len(differing) == 1
             remedy = _WINDOW_REMEDY if one else _WINDOWS_REMEDY
@@ -2050,7 +2128,7 @@ async def _evaluate_edit_schematic(
                     code="open_window_differs",
                     stage="window_check",
                     failure="the open LTspice window differs from the file",
-                    message=f"{differs} Nothing was written.",
+                    message=" ".join([differs, "Nothing was written.", *of_windows]),
                     hint=remedy,
                 )
 
@@ -2302,23 +2380,16 @@ async def _evaluate_edit_schematic(
                 updates = await asyncio.to_thread(
                     state.open_windows.show_each, open_sheets, committed_text, symbols
                 )
-                shown = [
-                    _window_row(sheet, update)
-                    for sheet, update in zip(open_sheets, updates, strict=True)
-                ]
-                if lacking:
-                    by_process = {
-                        sheet.pid: update
-                        for sheet, update in zip(open_sheets, updates, strict=True)
-                    }
-                    window_notes += await asyncio.to_thread(
-                        _after_commit_notes,
-                        lacking,
-                        by_process,
-                        committed_text,
-                        symbols,
-                        moved=any(op.op == "move" for op in args.ops),
-                    )
+                settled_now = list(zip(open_sheets, updates, strict=True))
+                shown = [_window_row(*each) for each in settled_now]
+                window_notes += await asyncio.to_thread(
+                    _after_commit_notes,
+                    settled_now,
+                    lacking,
+                    committed_text,
+                    symbols,
+                    moved=any(op.op == "move" for op in args.ops),
+                )
             verification = None
             netlist = None
             if reference_path is not None:

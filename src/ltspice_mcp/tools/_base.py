@@ -10,7 +10,7 @@ import math
 from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import wraps
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, Literal, NamedTuple, TypedDict, TypeVar, get_args, get_origin
 
 from mcp import types
@@ -53,7 +53,16 @@ from ltspice_mcp.lib.job_registry import (
 # below the tool layer declare models too), and the tool modules reach it here.
 from ltspice_mcp.lib.log_conditions import COVERAGE as LOG_COVERAGE
 from ltspice_mcp.lib.log_types import FAILED, NO_NUMBER_REASONS
-from ltspice_mcp.lib.ltspice_window import Comparison, LackedWire, Shown
+from ltspice_mcp.lib.ltspice_window import (
+    Comparison,
+    Lacked,
+    LackedLabel,
+    LackedPart,
+    LackedPort,
+    LackedWire,
+    OpenWindows,
+    Shown,
+)
 from ltspice_mcp.lib.models import StrictModel as StrictModel
 from ltspice_mcp.lib.netlist_graph import IncludeResolver
 from ltspice_mcp.lib.observability import note_request
@@ -81,6 +90,7 @@ from ltspice_mcp.lib.runner_base import (
 )
 from ltspice_mcp.lib.schematic_renderer import render_svg
 from ltspice_mcp.lib.schematic_scene import Scene
+from ltspice_mcp.lib.sheet import and_list
 from ltspice_mcp.lib.sheet_findings import RULES as SHEET_RULES
 from ltspice_mcp.lib.signal_analysis import NO_REASON_GIVEN
 from ltspice_mcp.lib.simulator import (
@@ -88,6 +98,7 @@ from ltspice_mcp.lib.simulator import (
     no_simulator_message,
     simulator_family,
 )
+from ltspice_mcp.lib.symbol_library import SymbolResolver
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools._schema import (
     ToolInput,
@@ -1130,17 +1141,17 @@ def open_window_call(
     return mcp_call("edit_schematic", arguments)
 
 
-#: What of the file an LTspice window does not have, though the two are taken
-#: for the same sheet (``Comparison.undecided``).
+#: What of the file an LTspice window does not show, which is no difference
+#: between the two (``Comparison.not_in_window``).
 NOT_IN_WINDOW_SCHEMA: dict[str, Any] = {
     "type": "array",
     "items": {"type": "string"},
     CUT: ITEMS,
     "description": (
-        "Where the window's copy is not said to differ: what the file has and the window "
-        "lacks all or part of, each as the file's own .asc lines. LTspice may have left it "
-        "out when it opened the sheet, or the user may have deleted it there; the hint or "
-        "note says more."
+        "What the file has and the window lacks all or part of, each as the file's own .asc "
+        "lines, because LTspice leaves it out when it opens the sheet: wires, labels and "
+        "parts. No part of a difference. The user may instead have deleted a wire there; the "
+        "hint or note says more."
     ),
 }
 
@@ -1154,27 +1165,29 @@ _LEFT_OUT_ON_OPENING = (
 
 #: Of how many wires a sentence gives the points that delete them.
 _POINTS_GIVEN = 10
+#: How many labels, ports or parts a sentence names.
+_NAMED = 10
 
 
-def _lines_of(wires: Sequence[LackedWire]) -> list[str]:
-    """The file's own lines that draw ``wires``, each once: one can draw two."""
-    return list(dict.fromkeys(line for wire in wires for line in wire.lines))
+def lines_of(lacked: Sequence[Lacked]) -> list[str]:
+    """The file's own lines that draw ``lacked``, each once: one can draw two wires."""
+    return list(dict.fromkeys(line for each in lacked for line in each.lines))
 
 
-def _it(wires: Sequence[LackedWire]) -> str:
-    """``wires`` after a sentence that named their lines."""
-    return "it" if len(_lines_of(wires)) == 1 else "them"
+def _it(lacked: Sequence[Lacked]) -> str:
+    """``lacked`` after a sentence that named its lines."""
+    return "it" if len(lines_of(lacked)) == 1 else "them"
 
 
 def _one(wires: Sequence[LackedWire]) -> str:
     """Any one of ``wires`` after such a sentence."""
-    return "it" if len(_lines_of(wires)) == 1 else "one"
+    return "it" if len(lines_of(wires)) == 1 else "one"
 
 
 def _lines_named(wires: Sequence[LackedWire]) -> str:
-    """``_lines_of``, as a sentence names them: every one, since nothing else in
+    """``lines_of``, as a sentence names them: every one, since nothing else in
     the reply holds them and after a commit no call reads them again."""
-    return "; ".join(_lines_of(wires))
+    return "; ".join(lines_of(wires))
 
 
 def _ends_of(wire: LackedWire) -> str:
@@ -1207,33 +1220,134 @@ def _window(pid: int | None) -> str:
     return "the LTspice window" + ("" if pid is None else f" of process {pid}")
 
 
+def _wires_of(lacked: Sequence[Lacked]) -> list[LackedWire]:
+    return [each for each in lacked if isinstance(each, LackedWire)]
+
+
+def _never_shown(lacked: Sequence[Lacked], lead: str) -> list[str]:
+    """What a reply says of the labels, ports and parts among ``lacked``: which
+    they are, after ``lead`` ("... does not show"), and why LTspice left them out."""
+    said: list[str] = []
+
+    def name(noun: str, named: Sequence[str], why: str) -> None:
+        if not named:
+            return
+        listed = "; ".join(named[:_NAMED])
+        if len(named) > _NAMED:
+            rest = "inspect's open_in_ltspice query on the sheet lists the others"
+            listed += f" ({cap_note(_NAMED, len(named), noun, rest)})"
+        said.append(f"{lead} {listed}: {why}.")
+
+    name(
+        "labels",
+        [
+            f"label '{each.name}' at ({each.at[0]},{each.at[1]}), where the last is '{each.kept}'"
+            for each in lacked
+            if isinstance(each, LackedLabel)
+        ],
+        "of different labels on one point LTspice 26.1.1 keeps only the last in the file "
+        "when it opens a sheet",
+    )
+    name(
+        "ports",
+        [
+            f"the port of a label at ({each.at[0]},{each.at[1]})"
+            for each in lacked
+            if isinstance(each, LackedPort)
+        ],
+        "LTspice 26.1.1 keeps no IOPIN line on a point with more than one FLAG line when it "
+        "opens a sheet",
+    )
+    name(
+        "parts",
+        [
+            f"{each.reference} at ({each.at[0]},{each.at[1]}), symbol '{each.symbol}'"
+            for each in lacked
+            if isinstance(each, LackedPart)
+        ],
+        "LTspice did not find the symbol, and LTspice 26.1.1 leaves such a part out when it "
+        "opens a sheet",
+    )
+    return said
+
+
 def not_in_window_note(
-    wires: Sequence[LackedWire],
+    lacked: Sequence[Lacked],
     *,
     listed: bool = False,
     pid: int | None = None,
     takes_an_edit: bool = True,
 ) -> str:
-    """What a reply says of ``wires`` that a window lacks and may never have had
-    (``Comparison.undecided``), and how to delete one that the user deleted
-    there, where an edit is taken now (``takes_an_edit``). With ``listed``, the
-    reply lists them under ``not_in_window``. ``pid`` is the window's process,
-    where the place of the note does not say it."""
-    in_part = any(wire.goes_on for wire in wires)
-    if listed:
-        lacks = "lacks, all or part of each" if in_part else "does not"
-        said = [f"not_in_window lists what the file has and {_window(pid)} {lacks}."]
-    else:
-        absent = "not or only partly" if in_part else "not"
-        said = [f"In the file and {absent} in {_window(pid)}: {_lines_named(wires)}."]
-    said.append(_LEFT_OUT_ON_OPENING.format(it=_it(wires)))
-    if takes_an_edit:
+    """What a reply says of ``lacked``, what a window does not show of the file
+    (``Comparison.not_in_window``): what a save from the window does, and how to
+    delete a wire that the user deleted there, where an edit is taken now
+    (``takes_an_edit``, False too for a sheet LTspice has just opened, where
+    nobody has deleted one). With ``listed``, the reply lists it under
+    ``not_in_window``. ``pid`` is the window's process, where the place of the
+    note does not say it."""
+    wires = _wires_of(lacked)
+    window = _window(pid)
+    said = _never_shown(lacked, f"{window[0].upper()}{window[1:]} does not show")
+    if wires:
+        in_part = any(wire.goes_on for wire in wires)
+        if listed and len(wires) == len(lacked):
+            lacks = "lacks, all or part of each" if in_part else "does not"
+            said.append(f"not_in_window lists what the file has and {window} {lacks}.")
+        else:
+            absent = "not or only partly" if in_part else "not"
+            said.append(f"In the file and {absent} in {window}: {_lines_named(wires)}.")
+        said.append(_LEFT_OUT_ON_OPENING.format(it=_it(wires)))
+    said.append(f"A save from the window removes {_it(lacked)} from the file.")
+    if wires and takes_an_edit:
         said.append(
             _how_to_delete(
                 wires, f"If the user deleted {_one(wires)} there, delete it from the file too"
             )
         )
     return " ".join(said)
+
+
+def _undecided_note(parts: Sequence[LackedPart], discard: str) -> str:
+    """What a reply says of ``parts`` that only the file has and that LTspice may
+    not have found the symbol of (``Comparison.undecided``). ``discard`` is the
+    call that opens the file in the window again."""
+    by_symbol: dict[str, list[LackedPart]] = {}
+    for part in parts:
+        by_symbol.setdefault(part.symbol, []).append(part)
+    said: list[str] = []
+    for symbol, placed in by_symbol.items():
+        names = and_list([part.reference for part in placed])
+        are, were, them = (
+            ("is", "it was", "it") if len(placed) == 1 else ("are", "they were", "them")
+        )
+        said.append(
+            f"{names} {are} only in the file: {were} deleted in the window, or LTspice did not "
+            f"find symbol '{symbol}', which the server reads from {placed[0].read_from}. If "
+            f"nobody deleted {them}, see that {PurePath(symbol.replace(chr(92), '/')).name}.asy "
+            "is beside the sheet, then open the file in the window again."
+        )
+    said.append(f"{discard} opens it.")
+    return " ".join(said)
+
+
+def window_copy_notes(
+    compared: Comparison, *, sheet: str, sha256: str, listed: bool = True, pid: int | None = None
+) -> list[str]:
+    """What a reply says beside ``window_difference`` of a window's copy: what of
+    the file it does not show, and which parts it may lack for want of a symbol.
+    ``sheet`` and ``sha256`` are as in :func:`open_window_call`, and ``listed``
+    and ``pid`` as in :func:`not_in_window_note`."""
+    said: list[str] = []
+    if compared.not_in_window:
+        same = compared.difference is None
+        said.append(
+            not_in_window_note(compared.not_in_window, listed=listed, pid=pid, takes_an_edit=same)
+        )
+    if compared.undecided:
+        said.append(
+            _undecided_note(compared.undecided, open_window_call(sheet, sha256, "discard"))
+        )
+    return said
 
 
 def _lacked_before(wires: Sequence[LackedWire], pid: int) -> str:
@@ -1253,7 +1367,7 @@ def changed_wires_note(
     if in_part:
         stretches = (f"{_ends_of(wire)} of {' and '.join(wire.lines)}" for wire in in_part)
         said.append(f"It lacked {'; '.join(stretches)}.")
-    they = "it" if len(_lines_of(wires)) == 1 else "they"
+    they = "it" if len(lines_of(wires)) == 1 else "they"
     said.append(
         f"This edit moved or changed part of the sheet, so {they} may be drawn elsewhere or by "
         "other lines now, and a line in the old place can be another wire."
@@ -1268,33 +1382,41 @@ def changed_wires_note(
     return " ".join(said)
 
 
-def given_back_note(wires: Sequence[LackedWire], *, pid: int) -> str:
-    """What the reply to a commit says of ``wires`` that the window of process
+def given_back_note(lacked: Sequence[Lacked], *, pid: int) -> str:
+    """What the reply to a commit says of ``lacked``, what the window of process
     ``pid`` was without before the edit and has now (``lacked_since``)."""
-    said = [
-        _lacked_before(wires, pid),
-        f"It has {_it(wires)} now, because it shows the file's sheet.",
-        _LEFT_OUT_ON_OPENING.format(it=_it(wires)),
-        _how_to_delete(wires, f"If the user had deleted {_one(wires)} there, delete it again"),
-    ]
+    wires = _wires_of(lacked)
+    said = _never_shown(lacked, f"Before this edit {_window(pid)} did not show")
+    if wires:
+        said.append(_lacked_before(wires, pid))
+    said.append(f"It has {_it(lacked)} now, because it shows the file's sheet.")
+    if wires:
+        said.append(_LEFT_OUT_ON_OPENING.format(it=_it(wires)))
+        said.append(
+            _how_to_delete(wires, f"If the user had deleted {_one(wires)} there, delete it again")
+        )
     return " ".join(said)
 
 
 def window_difference(compared: Comparison, *, entries: int = 0) -> dict[str, Any]:
     """Whether an LTspice window's copy of a sheet is the file's, as a reply says
     it of the two ``compared``: ``differs_from_file``, with ``difference`` when it
-    does, and otherwise ``not_in_window`` where a wire of the file is not there,
-    which the reply explains beside it (:func:`not_in_window_note`).
+    does, and ``not_in_window`` for what of the file the window does not show,
+    which the reply explains beside it (:func:`window_copy_notes`).
 
     With ``entries``, where they differ is listed too, up to that many entries
     from each side, and the rest are counted, with a ``hint`` naming the call
     that reads them (``LTSPICE_DIFFERENCE_ENTRIES``).
     """
     difference = compared.difference
+    lacked = {"not_in_window": lines_of(compared.not_in_window)}
     if difference is None:
-        lacked = _lines_of(compared.undecided)
-        return {"differs_from_file": False} | ({"not_in_window": lacked} if lacked else {})
-    said: dict[str, Any] = {"differs_from_file": True, "difference": difference.summary()}
+        return {"differs_from_file": False, **lacked}
+    said: dict[str, Any] = {
+        "differs_from_file": True,
+        "difference": difference.summary(),
+        **lacked,
+    }
     if entries:
         sides = (difference.only_in_window, difference.only_in_file)
         said["only_in_window"], said["only_in_file"] = (list(side[:entries]) for side in sides)
@@ -1303,6 +1425,27 @@ def window_difference(compared: Comparison, *, entries: int = 0) -> dict[str, An
             said["difference_omitted"] = omitted
             said["hint"] = difference_in_full(window="this pid")
     return said
+
+
+def shown_copy(
+    windows: OpenWindows, shown: Shown, path: Path, symbols: SymbolResolver, *, sheet: str
+) -> tuple[dict[str, Any], list[str]]:
+    """What a reply that showed the sheet ``path`` says of the copy its window
+    holds: the fields of ``window_difference``, and the sentences beside them.
+    ``sheet`` is as in :func:`open_window_call`. Reads files: call off the loop."""
+    if shown.held is not None:
+        compared = windows.compare(path.read_bytes(), shown.held, symbols, shown.earlier)
+        notes = window_copy_notes(compared, sheet=sheet, sha256=sha256_from_open_in_ltspice(sheet))
+        return window_difference(compared), notes
+    # The window opened the file for this call.
+    fields: dict[str, Any] = {"not_in_window": lines_of(shown.lacks)}
+    if shown.closed is not None:
+        fields["differs_from_file"] = False
+    if not shown.lacks:
+        return fields, []
+    # Only a copy that was closed for it can be one the user deleted a wire from.
+    closed = shown.closed is not None
+    return fields, [not_in_window_note(shown.lacks, listed=True, takes_an_edit=closed)]
 
 
 # A sheet finding as edit_schematic's preexisting view publishes it
