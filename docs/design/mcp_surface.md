@@ -2842,17 +2842,19 @@ a window's copy and does not check. For one that replaces the sheet:
   lists it under `not_in_window`, as the file's own `.asc` lines, in the
   window's entry of `open_in_ltspice`, and `observations` or the `hint` says
   what it is, that a save from the window removes it from the file, and for a
-  wire how to delete it. After a commit the list is what the window's copy
+  wire or a label how to delete it, since the user may have deleted it in the
+  window instead. After a commit the list is what the window's copy
   lacks when it is read back, not what LTspice is expected to leave out.
 
   A label is taken for one LTspice left out only where the window has the last
-  label of its point. A part is taken for one where the server does not find its
+  label of its point, and the server does not remember that the window held it.
+  A part is taken for one where the server does not find its
   symbol either (an edit of that sheet is then refused with
   `symbol_unresolved`), or where the window lacked the part right after the
   server had it open the file. The server remembers that until the sheet is
   closed there or the window shows the symbol. Any other part that only the file
   has is a difference. Where the window has no part with its symbol, and the
-  symbol did not come with LTspice, the refusal says that the user deleted the
+  symbol is not in LTspice's library, the refusal says that the user deleted the
   part or that LTspice did not find the symbol, names the folder the server
   reads it from, and gives the call that opens the file there again, which
   settles it.
@@ -2908,8 +2910,13 @@ a window's copy and does not check. For one that replaces the sheet:
   reopened?, saved?, removed_from_file?, not_in_window?, reason?}`. A window
   that does not take the committed sheet is
   closed and opened again from the file (`reopened: true`), if it still holds
-  the sheet as it was before the commit; its undo history goes with it. A
-  window that could not be updated either way (`shown: false`) does not fail
+  the sheet as it was before the commit; its undo history goes with it. The
+  same is done, and `reason` says why, for a sheet with a symbol LTspice may
+  not find, because LTspice 26.1.1 ends when it is handed one: a symbol that is
+  not in LTspice's library, unless the window's copy has it and its file is
+  beside the sheet. Where the window took the sheet and its copy cannot be read
+  back, or differs, `observations` says that it is not known whether the window
+  shows the sheet. A window that could not be updated either way (`shown: false`) does not fail
   the call, because the file is committed, but the entry and the `hint` warn
   that the window still shows the old sheet and that saving from it would
   overwrite the edit.
@@ -3620,7 +3627,7 @@ answers"):
     labels and parts (§3.4). It is no part of the difference. Its entries are
     the file's own `.asc` lines, and the `hint` beside it, in a listing the
     row's own, says why they are missing, what a save from the window does, and
-    how to delete a wire that the user deleted there.
+    how to delete a wire or a label that the user deleted there.
     A path no window has open fails as `sheet_not_open`,
     and more than one window without a `pid` as `window_not_chosen`, naming
     the processes; `pid` without a `path`, or a path that is not a `.asc`,

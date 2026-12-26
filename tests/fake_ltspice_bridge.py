@@ -42,6 +42,11 @@ lists it like any other window and cannot attach to it, as LTspice 26.1.1's
 was recorded doing. Every request this program is sent is written, one line
 each, beside the world (``calls_of``).
 
+``unreadable_after`` names ``open_design`` or ``set_design_content``: the bridge
+refuses to give the text of a sheet that tool has just put in a window.
+``rewrites`` is what a window makes of a sheet either puts there, other text for
+some of its text.
+
 ``silent_on`` names a tool this program stops answering at, for the tests of a
 bridge that hangs. As it stops it writes that tool's name beside the world
 (``silence_of``), so a test can tell that every request before it was answered
@@ -174,6 +179,20 @@ def as_opened(text: str, unfound: list[str], cut: dict[str, list[str]] | None = 
     return "".join(kept)
 
 
+def _rewritten(text: str, world: dict[str, Any]) -> str:
+    """``text`` as a window of ``world`` then holds it (``rewrites``)."""
+    for given, held in world.get("rewrites", {}).items():
+        text = text.replace(given, held)
+    return text
+
+
+def _unreadable(entry: dict[str, Any], path: str, world: dict[str, Any], tool: str) -> None:
+    """Have the bridge refuse the text of ``path``, which ``tool`` has just put in
+    the window ``entry``, where ``world`` says so (``unreadable_after``)."""
+    if world.get("unreadable_after") == tool:
+        entry.setdefault("unreadable", []).append(path)
+
+
 class _Refused(Exception):
     """A tool result marked as an error, carrying its text."""
 
@@ -272,11 +291,13 @@ class Bridge:
             elif Path(path).is_file():
                 text = Path(path).read_bytes().decode("cp1252", "replace")
                 unfound = world.get("unfound", [])
-                entry["designs"][path] = as_opened(text, unfound, world.get("cut"))
+                opened = as_opened(text, unfound, world.get("cut"))
+                entry["designs"][path] = _rewritten(opened, world)
                 if _places(text, unfound):
                     entry.setdefault("without_parts", []).append(path)
             else:
                 raise _Refused("file not found")
+            _unreadable(entry, path, world, "open_design")
             entry["active"] = path
             entry["plot_in_front"] = False
             if Path(path).with_suffix(".raw").is_file():
@@ -333,8 +354,9 @@ class Bridge:
             self._world.write_text(json.dumps(world), encoding="utf-8")
             raise SystemExit(0)
 
-        def replace(entry: dict[str, Any], _world: dict[str, Any]) -> None:
-            entry["designs"][path] = text
+        def replace(entry: dict[str, Any], world: dict[str, Any]) -> None:
+            entry["designs"][path] = _rewritten(text, world)
+            _unreadable(entry, path, world, "set_design_content")
             if path not in entry.setdefault("unsaved", []):
                 entry["unsaved"].append(path)
             if path in entry.get("without_parts", []):
@@ -376,7 +398,10 @@ class Bridge:
             self._bring_to_front(arguments.get("path"))
             return {"status": "ok"}
         if name == "get_design_content":
-            return {"path": arguments["path"], "text": self._design(arguments["path"])[1]}
+            window, text = self._design(arguments["path"])
+            if arguments["path"] in window.get("unreadable", []):
+                raise _Refused("the document is busy")
+            return {"path": arguments["path"], "text": text}
         if name == "set_design_content":
             return self._replace(arguments["path"], arguments["text"])
         raise _Refused(f"unknown tool {name}")

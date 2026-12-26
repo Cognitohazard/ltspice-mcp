@@ -902,6 +902,54 @@ class TestSheetOpenInAWindow:
         symbols = ltspice_state.symbols.for_sheet(sheet)
         (held,) = await asyncio.to_thread(ltspice_state.open_windows.holding, sheet, symbols)
         assert "SYMBOL foo" not in held.text and "SYMATTR Value 2.2k" in held.text
+        await self._window_settled(ltspice_state, pid)
+
+    async def test_labels_ltspice_left_out_are_in_the_window_after_an_edit(
+        self, ltspice_state: SessionState, open_sheet
+    ):
+        from tests._ltspice_window import lost_of, recorded_open
+
+        first, pid = open_sheet
+        sheet, _held = recorded_open("labels_on_one_point", first.parent)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        windows = ltspice_state.open_windows
+        shown = await asyncio.to_thread(windows.open_sheet, sheet, symbols)
+        assert [line for each in shown.copy.lacks for line in each.lines] == lost_of(sheet.stem)
+
+        data = await self._edit(ltspice_state, sheet, "2.2k")
+
+        assert data["commit_state"] == "committed", data
+        assert [
+            (row["pid"], row["shown"], "not_in_window" in row) for row in data["open_in_ltspice"]
+        ] == [(pid, True, False)]
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
+        assert {*lost_of(sheet.stem)} <= {*held.text.splitlines()}
+        await self._window_settled(ltspice_state, pid)
+
+    async def test_ltspice_saves_a_sheet_without_the_part_it_found_no_symbol_for(
+        self, ltspice_state: SessionState, open_sheet
+    ):
+        """LTspice asks first, and is answered Yes. The handed-over text of a
+        change would keep it from asking, so the save is asked for alone."""
+        from tests._ltspice_window import recorded_open
+
+        first, pid = open_sheet
+        sheet, _held = recorded_open("missing_symbol", first.parent)
+        symbols = ltspice_state.symbols.for_sheet(sheet)
+        windows = ltspice_state.open_windows
+        shown = await asyncio.to_thread(windows.open_sheet, sheet, symbols)
+        assert [part.lines[0].splitlines()[1] for part in shown.copy.lacks] == [
+            "SYMATTR InstName X1"
+        ]
+        (held,) = await asyncio.to_thread(windows.holding, sheet, symbols)
+        before = await asyncio.to_thread(sheet.read_bytes)
+
+        saved = await asyncio.to_thread(
+            windows._save_window, held, before, symbols, shown.copy.lacks
+        )
+
+        assert b"SYMATTR InstName R1" in saved and b"X1" not in saved
+        await self._window_settled(ltspice_state, pid)
 
     async def test_a_window_the_user_agreed_to_keep_is_saved_and_the_edit_then_commits(
         self, ltspice_state: SessionState, open_sheet

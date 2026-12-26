@@ -61,6 +61,7 @@ from ltspice_mcp.lib.ltspice_window import (
     LackedPort,
     LackedWire,
     OpenWindows,
+    ReadBack,
     Shown,
 )
 from ltspice_mcp.lib.models import StrictModel as StrictModel
@@ -1149,9 +1150,9 @@ NOT_IN_WINDOW_SCHEMA: dict[str, Any] = {
     CUT: ITEMS,
     "description": (
         "What the file has and the window lacks all or part of, each as the file's own .asc "
-        "lines, because LTspice leaves it out when it opens the sheet: wires, labels and "
-        "parts. No part of a difference. The user may instead have deleted a wire there; the "
-        "hint or note says more."
+        "lines: wires, labels and parts of the kinds LTspice 26.1.1 leaves out when it opens "
+        "a sheet. No part of a difference. The user may instead have deleted a wire or a "
+        "label there; the hint or note says more."
     ),
 }
 
@@ -1159,7 +1160,7 @@ NOT_IN_WINDOW_SCHEMA: dict[str, Any] = {
 #: the sheets ``wires`` and ``wires_and_pins``).
 _LEFT_OUT_ON_OPENING = (
     "LTspice 26.1.1 leaves out a wire straight between two pins of one part, and one of "
-    "no length, when it opens a sheet, so the window may never have held {it}."
+    "no length, when it opens a sheet"
 )
 
 
@@ -1224,19 +1225,40 @@ def _wires_of(lacked: Sequence[Lacked]) -> list[LackedWire]:
     return [each for each in lacked if isinstance(each, LackedWire)]
 
 
-def _never_shown(lacked: Sequence[Lacked], lead: str) -> list[str]:
+def _maybe_never_held(why: str, it: str) -> str:
+    """``why``, as what may be the reason a window lacks something: the user may
+    have deleted it there instead."""
+    return f"{why}, so the window may never have held {it}."
+
+
+def _delete_labels(lacked: Sequence[Lacked], again: str) -> list[str]:
+    """How ``edit_schematic`` takes a label among ``lacked`` that the user deleted
+    in the window out of the file, after ``again`` (:func:`_how_to_delete`)."""
+    if not any(isinstance(each, LackedLabel) for each in lacked):
+        return []
+    return [
+        f"{again}: edit_schematic's remove_net_label op with the label's x and y removes every "
+        "label on the point, and add_net_label puts the last one back."
+    ]
+
+
+def _never_shown(
+    lacked: Sequence[Lacked], lead: str, *, listed: bool = False, opened: bool = False
+) -> list[str]:
     """What a reply says of the labels, ports and parts among ``lacked``: which
-    they are, after ``lead`` ("... does not show"), and why LTspice left them out."""
+    they are, after ``lead`` ("... does not show"), and what LTspice leaves out.
+    ``listed`` and ``opened`` are as in :func:`not_in_window_note`."""
     said: list[str] = []
 
     def name(noun: str, named: Sequence[str], why: str) -> None:
         if not named:
             return
-        listed = "; ".join(named[:_NAMED])
-        if len(named) > _NAMED:
-            rest = "inspect's open_in_ltspice query on the sheet lists the others"
-            listed += f" ({cap_note(_NAMED, len(named), noun, rest)})"
-        said.append(f"{lead} {listed}: {why}.")
+        shown = named[:_NAMED] if listed else named
+        names = "; ".join(shown)
+        if len(named) > len(shown):
+            names += f" ({cap_note(_NAMED, len(named), noun, 'not_in_window has the others')})"
+        it = "it" if len(named) == 1 else "them"
+        said.append(f"{lead} {names}: {f'{why}.' if opened else _maybe_never_held(why, it)}")
 
     name(
         "labels",
@@ -1265,8 +1287,7 @@ def _never_shown(lacked: Sequence[Lacked], lead: str) -> list[str]:
             for each in lacked
             if isinstance(each, LackedPart)
         ],
-        "LTspice did not find the symbol, and LTspice 26.1.1 leaves such a part out when it "
-        "opens a sheet",
+        "LTspice 26.1.1 leaves a part out when it opens a sheet and does not find its symbol",
     )
     return said
 
@@ -1277,17 +1298,19 @@ def not_in_window_note(
     listed: bool = False,
     pid: int | None = None,
     takes_an_edit: bool = True,
+    opened: bool = False,
 ) -> str:
     """What a reply says of ``lacked``, what a window does not show of the file
     (``Comparison.not_in_window``): what a save from the window does, and how to
-    delete a wire that the user deleted there, where an edit is taken now
-    (``takes_an_edit``, False too for a sheet LTspice has just opened, where
-    nobody has deleted one). With ``listed``, the reply lists it under
+    delete a wire or a label that the user deleted there, where an edit is taken
+    now (``takes_an_edit``). ``opened`` says the window has just opened the file,
+    so nobody deleted anything there. With ``listed``, the reply lists it under
     ``not_in_window``. ``pid`` is the window's process, where the place of the
     note does not say it."""
     wires = _wires_of(lacked)
     window = _window(pid)
-    said = _never_shown(lacked, f"{window[0].upper()}{window[1:]} does not show")
+    lead = f"{window[0].upper()}{window[1:]} does not show"
+    said = _never_shown(lacked, lead, listed=listed, opened=opened)
     if wires:
         in_part = any(wire.goes_on for wire in wires)
         if listed and len(wires) == len(lacked):
@@ -1296,15 +1319,49 @@ def not_in_window_note(
         else:
             absent = "not or only partly" if in_part else "not"
             said.append(f"In the file and {absent} in {window}: {_lines_named(wires)}.")
-        said.append(_LEFT_OUT_ON_OPENING.format(it=_it(wires)))
-    said.append(f"A save from the window removes {_it(lacked)} from the file.")
-    if wires and takes_an_edit:
         said.append(
-            _how_to_delete(
-                wires, f"If the user deleted {_one(wires)} there, delete it from the file too"
+            f"{_LEFT_OUT_ON_OPENING}."
+            if opened
+            else _maybe_never_held(_LEFT_OUT_ON_OPENING, _it(wires))
+        )
+    said.append(f"A save from the window removes {_it(lacked)} from the file.")
+    if takes_an_edit and not opened:
+        said += _delete_labels(
+            lacked, "If the user deleted a label there, delete it from the file too"
+        )
+        if wires:
+            said.append(
+                _how_to_delete(
+                    wires, f"If the user deleted {_one(wires)} there, delete it from the file too"
+                )
+            )
+    return " ".join(said)
+
+
+def copy_not_known_note(copy: ReadBack, *, pid: int | None = None) -> list[str]:
+    """What a reply says where a window took a sheet and its copy, read back, does
+    not say that it shows it (``ReadBack.not_known``)."""
+    if copy.not_known is None:
+        return []
+    return [
+        f"It is not known whether {_window(pid)} shows the file's sheet: {copy.not_known}. "
+        "Look at it there, or ask with inspect's open_in_ltspice query."
+    ]
+
+
+def read_back_notes(
+    copy: ReadBack, *, pid: int | None = None, takes_an_edit: bool = True, opened: bool = False
+) -> list[str]:
+    """What a reply that lists ``not_in_window`` says beside it of what a window
+    then holds (``ReadBack``). The rest is as in :func:`not_in_window_note`."""
+    said = copy_not_known_note(copy, pid=pid)
+    if copy.lacks:
+        said.append(
+            not_in_window_note(
+                copy.lacks, listed=True, pid=pid, takes_an_edit=takes_an_edit, opened=opened
             )
         )
-    return " ".join(said)
+    return said
 
 
 def _undecided_note(parts: Sequence[LackedPart], discard: str) -> str:
@@ -1326,7 +1383,7 @@ def _undecided_note(parts: Sequence[LackedPart], discard: str) -> str:
             f"nobody deleted {them}, see that {PurePath(symbol.replace(chr(92), '/')).name}.asy "
             "is beside the sheet, then open the file in the window again."
         )
-    said.append(f"{discard} opens it.")
+    said.append(f"{discard} opens it, and drops any other change made in the window.")
     return " ".join(said)
 
 
@@ -1373,7 +1430,7 @@ def changed_wires_note(
         "other lines now, and a line in the old place can be another wire."
         + (" The window shows the file's sheet." if shown else "")
     )
-    said.append(_LEFT_OUT_ON_OPENING.format(it=_it(wires)))
+    said.append(_maybe_never_held(_LEFT_OUT_ON_OPENING, _it(wires)))
     if takes_an_edit:
         said.append(
             f"If the user had deleted {_one(wires)} there, read the sheet again and delete only "
@@ -1382,16 +1439,19 @@ def changed_wires_note(
     return " ".join(said)
 
 
-def given_back_note(lacked: Sequence[Lacked], *, pid: int) -> str:
+def given_back_note(lacked: Sequence[Lacked], *, pid: int, known: bool = True) -> str:
     """What the reply to a commit says of ``lacked``, what the window of process
-    ``pid`` was without before the edit and has now (``lacked_since``)."""
+    ``pid`` was without before the edit and has now (``lacked_since``). Without
+    ``known`` its copy does not say that it has them (:func:`copy_not_known_note`)."""
     wires = _wires_of(lacked)
     said = _never_shown(lacked, f"Before this edit {_window(pid)} did not show")
     if wires:
         said.append(_lacked_before(wires, pid))
-    said.append(f"It has {_it(lacked)} now, because it shows the file's sheet.")
+    if known:
+        said.append(f"It has {_it(lacked)} now, because it shows the file's sheet.")
+    said += _delete_labels(lacked, "If the user had deleted a label there, delete it again")
     if wires:
-        said.append(_LEFT_OUT_ON_OPENING.format(it=_it(wires)))
+        said.append(_maybe_never_held(_LEFT_OUT_ON_OPENING, _it(wires)))
         said.append(
             _how_to_delete(wires, f"If the user had deleted {_one(wires)} there, delete it again")
         )
@@ -1438,14 +1498,12 @@ def shown_copy(
         notes = window_copy_notes(compared, sheet=sheet, sha256=sha256_from_open_in_ltspice(sheet))
         return window_difference(compared), notes
     # The window opened the file for this call.
-    fields: dict[str, Any] = {"not_in_window": lines_of(shown.lacks)}
-    if shown.closed is not None:
+    copy = shown.copy
+    fields: dict[str, Any] = {"not_in_window": lines_of(copy.lacks)}
+    if shown.closed is not None and copy.not_known is None:
         fields["differs_from_file"] = False
-    if not shown.lacks:
-        return fields, []
     # Only a copy that was closed for it can be one the user deleted a wire from.
-    closed = shown.closed is not None
-    return fields, [not_in_window_note(shown.lacks, listed=True, takes_an_edit=closed)]
+    return fields, read_back_notes(copy, opened=shown.closed is None)
 
 
 # A sheet finding as edit_schematic's preexisting view publishes it

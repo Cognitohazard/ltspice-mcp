@@ -36,12 +36,13 @@ from ltspice_mcp.lib.encoding import (
     eight_bit_reading_note,
 )
 from ltspice_mcp.lib.ltspice_bridge import BridgeError, BridgeSession
-from ltspice_mcp.lib.ltspice_window import Lacked, OpenSheet, OpenWindows
+from ltspice_mcp.lib.ltspice_window import OpenSheet, OpenWindows, ReadBack
 from ltspice_mcp.lib.symbol_library import SymbolLibrary, SymbolResolver
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools import schematic_edit as se
 from ltspice_mcp.tools.inspect_tools import InspectInput, handle_inspect
 from ltspice_mcp.tools.schematic_edit import EditSchematicInput, handle_edit_schematic
+from ltspice_mcp.tools.verify import VerifyCircuitInput, handle_verify_circuit
 from tests._ltspice_window import (
     LEFT_OUT,
     PID,
@@ -912,6 +913,38 @@ async def test_an_edit_goes_on_where_ltspice_lost_labels(
     assert window_notes(await edit(asc_state, sheet, A_NOTE)) == []
 
 
+async def test_a_label_the_user_deleted_is_not_said_to_be_lost_and_goes_as_the_reply_says(
+    asc_state: SessionState, work_dir: Path, window: Window, tmp_path: Path
+):
+    """The window was handed every label and the user deleted one. A server that
+    has not looked before cannot tell that from one LTspice left out, so the reply
+    says both, and the ops it names take the label out of the file."""
+    sheet, _held = recorded_open(LABELS, work_dir)
+    window.shows(sheet, as_the_server_reads(sheet))
+    window.someone_deletes(sheet, "FLAG 96 96 one\n")
+    kept = {"FLAG 96 96 two", "FLAG 96 96 three"}
+
+    listing, alone = await open_in_ltspice(asc_state, sheet)
+    asc_state.open_windows = stand_in(
+        tmp_path / "world.json", frame=FakeFrame(tmp_path / "world.json")
+    )
+    data = await edit(asc_state, sheet)
+
+    [note] = window_notes(data)
+    for said in (listing["designs"][0]["hint"], alone["hint"], note):
+        assert "so the window may never have held it." in said
+        assert "remove_net_label op with the label's x and y removes every label" in said
+    assert "If the user had deleted a label there, delete it again: " in note
+    again = [
+        {"op": "remove_net_label", "x": 96, "y": 96},
+        {"op": "add_net_label", "net": "three", "x": 96, "y": 96},
+    ]
+    for op in again:
+        assert (await edit(asc_state, sheet, [op]))["commit_state"] == "committed"
+    assert not {"FLAG 96 96 one", "FLAG 96 96 two"} & {*window.text(sheet).splitlines()}
+    assert kept & {*window.text(sheet).splitlines()} == {"FLAG 96 96 three"}
+
+
 async def test_a_window_opened_again_is_said_to_lack_the_labels_still(
     asc_state: SessionState, work_dir: Path, window: Window, tmp_path: Path
 ):
@@ -932,7 +965,8 @@ async def test_a_window_opened_again_is_said_to_lack_the_labels_still(
 async def test_a_dry_run_says_what_the_window_does_not_show(
     asc_state: SessionState, work_dir: Path, window: Window
 ):
-    """It names ten labels, and says how many there are and what lists them."""
+    """It names every label: nothing else in the reply does, and after a commit
+    no call lists them again. A reply that lists them names ten."""
     sheet, held = recorded_open(LABELS, work_dir)
     sheet.write_bytes(sheet.read_bytes() + b"FLAG 800 96 eleventh\nFLAG 800 96 last\n")
     window.shows(sheet, f"{held}FLAG 800 96 last\n")
@@ -942,8 +976,11 @@ async def test_a_dry_run_says_what_the_window_does_not_show(
     assert note.startswith(
         f"The LTspice window of process {PID} does not show label 'one' at (96,96), where"
     )
-    assert "'eleventh'" not in note
-    assert "(showing 10 of 11 labels; inspect's open_in_ltspice query on the sheet" in note
+    assert "label 'eleventh' at (800,96), where the last is 'last': of different" in note
+    _listing, alone = await open_in_ltspice(asc_state, sheet)
+    assert "'eleventh'" not in alone["hint"]
+    assert "(showing 10 of 11 labels; not_in_window has the others)" in alone["hint"]
+    assert "FLAG 800 96 eleventh" in alone["not_in_window"]
 
 
 @pytest.mark.parametrize("name", ["missing_symbol", "with the labels too"])
@@ -968,7 +1005,7 @@ async def test_a_sheet_with_a_part_the_server_finds_no_symbol_for_is_refused_for
     for each in (listing["designs"][0], alone):
         assert each["not_in_window"] == lost
         assert "differs_from_file" not in each
-        assert "X1 at (96,336), symbol 'nowhere_to_be_found': LTspice did not" in each["hint"]
+        assert "X1 at (96,336), symbol 'nowhere_to_be_found': LTspice 26.1.1 " in each["hint"]
 
 
 def changed_in_the_window(held: str) -> str:
@@ -2432,7 +2469,7 @@ async def test_a_part_the_window_lacks_is_undecided_until_the_server_has_opened_
 async def test_a_part_only_ltspices_library_has_a_symbol_for_was_deleted(
     asc_state: SessionState, asc_file: Path, window: Window
 ):
-    """LTspice finds the symbols that came with it, so nothing is undecided."""
+    """LTspice finds the symbols of its library, so nothing is undecided."""
     held = as_ltspice_reads(asc_file)
     text = as_the_server_reads(asc_file)
     part = "SYMBOL ind 640 640 R0\nSYMATTR InstName L9\nSYMATTR Value 1m\n"
@@ -2446,13 +2483,15 @@ async def test_a_part_only_ltspices_library_has_a_symbol_for_was_deleted(
     assert "L9 is only in the file" not in refused["error"]["message"]
 
 
-@pytest.mark.parametrize("symbol_is", ["beside the sheet", "nowhere LTspice was seen to look"])
+@pytest.mark.parametrize("symbol_is", ["beside the sheet", "where LTspice also finds it"])
 async def test_a_symbol_beside_the_sheet_is_not_taken_for_one_ltspice_has_loaded(
     asc_state: SessionState, asc_file: Path, window: Window, foo: Path, symbol_is: str
 ):
     """LTspice ends too when the symbol was put beside the sheet after the sheet
     was opened (recorded), and nothing says when it was put there. Opened from
-    the file the sheet has the part, and the next edit is handed over."""
+    the file the sheet has the part, and the next edit is handed over where the
+    symbol is still beside the sheet. The server cannot see whether one that is
+    elsewhere is still where LTspice read it, so it is opened from the file."""
     if symbol_is == "beside the sheet":
         shutil.move(foo, asc_file.with_name("foo.asy"))
     window.shows(asc_file, as_ltspice_reads(asc_file))
@@ -2462,7 +2501,73 @@ async def test_a_symbol_beside_the_sheet_is_not_taken_for_one_ltspice_has_loaded
     assert "SYMBOL foo" in window.text(asc_file)
 
     changed = await edit(asc_state, asc_file)
-    assert changed["open_in_ltspice"] == [{"pid": PID, "version": "26.1.1", "shown": True}]
+    beside = symbol_is == "beside the sheet"
+    handed_over = {"pid": PID, "version": "26.1.1", "shown": True}
+    assert changed["open_in_ltspice"] == [handed_over if beside else SHOWN_AGAIN]
+
+
+async def test_a_sheet_whose_symbol_was_moved_from_beside_it_is_not_handed_over(
+    asc_state: SessionState, asc_file: Path, window: Window, foo: Path
+):
+    """The window places the symbol, the server still finds it in another folder,
+    and LTspice, which read it beside the sheet, ends when it is handed the sheet
+    without it there (recorded)."""
+    beside = asc_file.with_name("foo.asy")
+    shutil.copy(foo, beside)
+    asc_file.write_bytes(asc_file.read_bytes() + f"{PLACED_FOO}\n".encode())  # noqa: ASYNC240 - one small local file
+    held = as_ltspice_reads(asc_file)
+    beside.unlink()
+    window.shows(asc_file, held, unfound=["foo"])
+
+    data = await edit(asc_state, asc_file)
+
+    assert data["open_in_ltspice"] == [{**SHOWN_AGAIN, "not_in_window": [PLACED_FOO]}]
+    assert "SYMATTR Value 2.2k" in window.text(asc_file)
+
+
+@pytest.mark.parametrize("then", ["reopened", "handed over"])
+@pytest.mark.parametrize("copy", ["unreadable", "different"])
+async def test_a_window_whose_copy_does_not_say_it_shows_the_edit_is_reported(
+    asc_state: SessionState,
+    work_dir: Path,
+    window: Window,
+    foo: Path,
+    tmp_path: Path,
+    then: str,
+    copy: str,
+):
+    """The window took the sheet, so it is not said to show the old one. What it
+    lacked before it is not said to have now, which nothing shows."""
+    del foo  # in the folder the session searches
+    sheet, held = recorded_open(LABELS, work_dir)
+    if copy == "unreadable":
+        tool = "open_design" if then == "reopened" else "set_design_content"
+        world: dict[str, Any] = {"unreadable_after": tool}
+        why = "its copy could not be compared with the file: "
+    else:
+        world = {"rewrites": {"SYMATTR Value 2.2k": "SYMATTR Value 9k"}}
+        why = "its copy differs from the file: only in the window: SYMBOL leg 96 560 R0"
+    window.shows(sheet, held, **world)
+
+    data = await edit(asc_state, sheet, [*SET_VALUE, *(ADD_FOO if then == "reopened" else [])])
+
+    assert data["commit_state"] == "committed", data
+    [row] = data["open_in_ltspice"]
+    assert (row["shown"], row.get("reopened", False)) == (True, then == "reopened")
+    said = " ".join(window_notes(data))
+    window_name = f"the LTspice window of process {PID}"
+    assert f"It is not known whether {window_name} shows the file's sheet: {why}" in said
+    assert "It has them now" not in said
+    assert "label 'one' at (96,96)" in said
+    assert "could not be updated" not in data.get("hint", "")
+    # And a sheet LTspice opens for a caller who asked to see it.
+    entry = {**a_window(), "designs": {}}
+    write_world(tmp_path / "world.json", [entry], **{**world, "unreadable_after": "open_design"})
+    asked = VerifyCircuitInput(path=str(sheet), checks=["layout"], in_ltspice=True)
+    checked = (await handle_verify_circuit(asked, asc_state)).structured_content
+    assert checked is not None
+    assert checked["ltspice"]["shown"] is True, checked["ltspice"]
+    assert "It is not known whether the LTspice window shows" in checked["hint"]
 
 
 async def test_a_symbol_of_ltspices_library_is_handed_over(
@@ -2491,7 +2596,7 @@ class _DoesNotTakeIt(_KeptSessions):
         self._meanwhile = meanwhile
         self._after_all = after_all
 
-    def show(self, sheet: OpenSheet, text: str, symbols: SymbolResolver) -> tuple[Lacked, ...]:
+    def show(self, sheet: OpenSheet, text: str, symbols: SymbolResolver) -> ReadBack:
         if self._after_all:
             super().show(sheet, text, symbols)
         if self._meanwhile is not None:

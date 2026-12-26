@@ -51,10 +51,10 @@ and do not treat them as the circuit to work on.
 `not_in_window` lists `.asc` lines of the file that the window lacks, all or
 part of each, because LTspice 26.1.1 leaves them out when it opens a sheet: all
 but the last label on a point, a part whose symbol it does not find, and some
-wires. It is not a change of the user's and does not stop an edit, but a save
-from the window removes those lines from the file, so tell the user. A wire
-listed there may instead be one the user deleted in the window; the reply's
-`hint` or `note` says how to delete it from the file too.
+wires. It does not stop an edit, but a save from the window removes those lines
+from the file, so tell the user. A wire or a label listed there may instead be
+one the user deleted in the window; the reply's `hint` or `note` says how to
+delete it from the file too.
 
 ### Showing a sheet in the user's LTspice
 

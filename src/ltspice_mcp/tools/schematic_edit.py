@@ -63,10 +63,10 @@ from ltspice_mcp.lib.ltspice_window import (
     Comparison,
     Difference,
     Lacked,
-    LackedWire,
     NothingDiffers,
     OpenSheet,
     OpenWindows,
+    ReadBack,
     Saved,
     WindowUpdate,
     copies_by_process,
@@ -123,6 +123,7 @@ from ltspice_mcp.tools._base import (
     ToolInput,
     changed_wires_note,
     comparison_mismatch,
+    copy_not_known_note,
     difference_in_full,
     format_response,
     given_back_note,
@@ -131,6 +132,7 @@ from ltspice_mcp.tools._base import (
     open_window_call,
     outcome_of,
     page_schema,
+    read_back_notes,
     registry,
     resolve_reference,
     safe_path,
@@ -1657,7 +1659,7 @@ def _settled_reply(
     elif isinstance(settled, NothingDiffers) or not settled:
         done = "saved" if open_window == "save" else "dropped"
         lacking = [
-            (sheet, WindowUpdate(lacks=lacked))
+            (sheet, WindowUpdate(copy=ReadBack(lacked)))
             for sheet, lacked in (settled.lacking if isinstance(settled, NothingDiffers) else ())
         ]
         hint = " ".join(
@@ -1696,11 +1698,9 @@ def _lacks_notes(updates: Iterable[tuple[OpenSheet, WindowUpdate]]) -> list[str]
     """What the reply says of what each window does not show of the file, which
     its row lists under ``not_in_window``."""
     return [
-        not_in_window_note(
-            update.lacks, listed=True, pid=sheet.pid, takes_an_edit=not update.reopened
-        )
+        note
         for sheet, update in updates
-        if update.lacks
+        for note in read_back_notes(update.copy, pid=sheet.pid, opened=update.reopened)
     ]
 
 
@@ -1723,34 +1723,28 @@ def _after_commit_notes(
     notes: list[str] = []
     for sheet, update in updates:
         pid, updated = sheet.pid, update.refusal is None
-        shown = updated and not update.reopened
+        shown = updated and not update.reopened and update.copy.not_known is None
         since = lacked_since(before.get(pid, ()), committed, symbols, moved=moved)
         if updated:
             # What the window shows now is what its copy says, whatever LTspice
-            # was expected to leave out. A wire it lacked before may be one the
-            # user deleted there; it lacks the rest since it opened the file.
-            still = set(lines_of(update.lacks))
-            before_too = [
-                each
-                for each in since.left_out
-                if isinstance(each, LackedWire) and still.intersection(each.lines)
-            ]
+            # was expected to leave out. What it lacked before the user may have
+            # deleted there; it lacks the rest since it was given the sheet.
+            copy = update.copy
+            notes += copy_not_known_note(copy, pid=pid)
+            lacks_now = set(lines_of(copy.lacks))
+            before_too = [each for each in since.still if lacks_now.intersection(each.lines)]
             named = set(lines_of(before_too))
-            now = [each for each in update.lacks if not named.issuperset(each.lines)]
+            now = [each for each in copy.lacks if not named.issuperset(each.lines)]
             if now:
                 listed = not before_too
-                notes.append(not_in_window_note(now, listed=listed, pid=pid, takes_an_edit=False))
+                notes.append(not_in_window_note(now, listed=listed, pid=pid, opened=True))
             if before_too:
                 notes.append(not_in_window_note(before_too, listed=not now, pid=pid))
-            has = [
-                each
-                for each in (*since.left_out, *since.kept)
-                if not still.intersection(each.lines)
-            ]
+            has = [each for each in since.still if not lacks_now.intersection(each.lines)]
             if has:
-                notes.append(given_back_note(has, pid=pid))
-        elif lacks := (*since.left_out, *since.kept):
-            notes.append(not_in_window_note(lacks, pid=pid, takes_an_edit=False))
+                notes.append(given_back_note(has, pid=pid, known=copy.not_known is None))
+        elif since.still:
+            notes.append(not_in_window_note(since.still, pid=pid, takes_an_edit=False))
         if since.changed:
             notes.append(
                 changed_wires_note(since.changed, pid=pid, shown=shown, takes_an_edit=updated)
@@ -1771,8 +1765,8 @@ def _window_row(sheet: OpenSheet, update: WindowUpdate) -> dict[str, object]:
         row["saved"] = True
     if update.removed:
         row["removed_from_file"] = lines_of(update.removed)
-    if update.lacks:
-        row["not_in_window"] = lines_of(update.lacks)
+    if update.copy.lacks:
+        row["not_in_window"] = lines_of(update.copy.lacks)
     reason = update.refusal or update.because
     if reason is not None:
         row["reason"] = reason

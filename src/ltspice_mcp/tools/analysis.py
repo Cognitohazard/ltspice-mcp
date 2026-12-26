@@ -1823,11 +1823,11 @@ _IMAGE_SCHEMA: dict[str, Any] = {
 _TIED_NOTE = "The plot is tied to the sheet: a click on a net there plots it."
 _ALONE_NOTE = (
     "The plot is not tied to the sheet, so clicking a net there does not plot it, "
-    "because LTspice opened the sheet before it had results and has unsaved changes "
-    "to it. Ask the user whether to keep those changes, then call "
+    "because LTspice opened the sheet before it had results, and its copy of the sheet "
+    "differs from the file. Ask the user whether to keep that copy, then call "
     + open_window_call("this sheet", sha256_from_open_in_ltspice("this sheet"), None)
     + ". After 'discard', showing this run again ties the plot; after 'save', the "
-    "sheet holds their changes, so run it again and show that run."
+    "sheet holds that copy, so run it again and show that run."
 )
 _BY_HAND_NOTE = (
     "The results are beside the sheet: View > Visible Traces on it in LTspice opens "
@@ -2814,8 +2814,8 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                         "type": "boolean",
                         "description": (
                             "With sheet: whether the plot is tied to the sheet, so "
-                            "clicking a net there plots it. False when the sheet has "
-                            "unsaved changes in LTspice and could not be reopened; "
+                            "clicking a net there plots it. False when LTspice's copy of the "
+                            "sheet differs from the file, so it was not reopened; "
                             "note says more."
                         ),
                     },

@@ -240,28 +240,33 @@ class LabelNotKept(NamedTuple):
     kept: LabelAt
 
 
-def labels_not_kept(labels: Iterable[LabelAt]) -> list[LabelNotKept]:
+def label_as_written(name: str) -> str:
+    """A label's name as LTspice writes it: ``0`` for ground however it is spelled."""
+    return GROUND if is_ground(name) else name
+
+
+def label_kept(labels: Iterable[LabelAt]) -> dict[Point, LabelAt]:
+    """The label LTspice 26.1.1 keeps on each point when it opens a file whose
+    labels are ``labels``, in file order: the last there (the ``open-window-copy``
+    recording: ``labels_on_one_point``)."""
+    return {label.point: label for label in labels}
+
+
+def labels_not_kept(labels: Sequence[LabelAt]) -> list[LabelNotKept]:
     """The labels of a sheet, given in file order, that LTspice 26.1.1 leaves out
-    when it opens the file: of the labels on one point it keeps the last, so each
-    earlier one of another text is lost, in the order given.
+    when it opens the file, each with the one it keeps (``label_kept``), point by
+    point in the order given.
 
-    Ground flags count as one text, since LTspice writes ``GND`` as ``0``. Names
-    that differ only in case are one node and two texts, and the earlier is lost
-    (the ``open-window-copy`` recording: ``labels_on_one_point``).
+    Ground flags count as one text (``label_as_written``). Names that differ only
+    in case are one node and two texts, and the earlier is lost.
     """
-    by_point: dict[Point, list[LabelAt]] = {}
+    kept = label_kept(labels)
+    lost: dict[Point, list[LabelNotKept]] = {point: [] for point in kept}
     for label in labels:
-        by_point.setdefault(label.point, []).append(label)
-
-    def text(label: LabelAt) -> str:
-        return GROUND if is_ground(label.text) else label.text
-
-    return [
-        LabelNotKept(label, there[-1])
-        for there in by_point.values()
-        for label in there
-        if text(label) != text(there[-1])
-    ]
+        last = kept[label.point]
+        if label_as_written(label.text) != label_as_written(last.text):
+            lost[label.point].append(LabelNotKept(label, last))
+    return [each for there in lost.values() for each in there]
 
 
 class Joined(NamedTuple):

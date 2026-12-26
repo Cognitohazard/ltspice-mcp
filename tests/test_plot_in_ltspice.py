@@ -495,13 +495,13 @@ SHEET_REOPENED = (
 )
 ALONE = (
     "The plot is not tied to the sheet, so clicking a net there does not plot it, "
-    "because LTspice opened the sheet before it had results and has unsaved changes "
-    "to it. Ask the user whether to keep those changes, then call "
+    "because LTspice opened the sheet before it had results, and its copy of the sheet "
+    "differs from the file. Ask the user whether to keep that copy, then call "
     "edit_schematic(path=<this sheet>, ops=[], expected_sha256=<the sha256 that "
     "inspect(queries=[{'kind': 'open_in_ltspice', 'path': ...}]) with path set to this "
     "sheet gives>, "
     "open_window=<save or discard>). After 'discard', showing this run "
-    "again ties the plot; after 'save', the sheet holds their changes, so run it "
+    "again ties the plot; after 'save', the sheet holds that copy, so run it "
     "again and show that run."
 )
 
