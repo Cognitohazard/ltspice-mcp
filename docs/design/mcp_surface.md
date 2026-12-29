@@ -3996,9 +3996,11 @@ test that pins each.
 
   Each circuit takes at most one pdk_native or random entry. pdk_native ids
   are unique; seed is a required integer (not a float or boolean) no greater
-  than 2**63-1. Run i of the entry draws sample index sample_start + i,
-  whatever order the cases run in. See the native PDK contract below for the
-  supported profile and the deck it needs.
+  than 9007199254740991 (2**53-1), the largest integer a JavaScript client
+  carries unchanged. A job stored with a larger seed, up to 2**63-1, is still
+  read and resumed by its job_id. Run i of the entry draws sample index
+  sample_start + i, whatever order the cases run in. See the native PDK
+  contract below for the supported profile and the deck it needs.
 
 {kind: "random", id?, runs: int >= 1, seed?: int, sample_start?: int >= 0,
  applies_to?: [circuit id], rules?: [RandomRule], simulator_draws?: bool}

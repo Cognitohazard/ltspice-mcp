@@ -1,22 +1,35 @@
 """Native statistical facts survive durable jobs and public run collection."""
 
+import os
+import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from ltspice_mcp.lib import experiment_store
+from ltspice_mcp.lib.experiment_inputs import capture_case_inputs, prepare_startup
 from ltspice_mcp.lib.native_records import NativeCaseRecord
 from ltspice_mcp.lib.pdk_native import (
+    LAUNCH_POLICY,
     PROFILE,
     ArtifactDigest,
     NativePaths,
     NativeRequest,
+    NativeRequestError,
     PreparedLaunch,
     SimulatorFacts,
     ValidatedSample,
+    validate_request,
 )
+from ltspice_mcp.lib.proc_kill import process_start_marker
+from ltspice_mcp.lib.recovery_journal import new_root_journal, save_journal
+from ltspice_mcp.lib.recovery_records import ProcessIdentity
+from ltspice_mcp.lib.simulator_build import executable_identity
+from ltspice_mcp.lib.store import Store
 from ltspice_mcp.tools._base import as_sent
 from ltspice_mcp.tools.jobs import JobsInput, handle_jobs
+from tests.conftest import LIVENESS_S, coordinator_returned, needs_controlled_startup
 from tests.test_experiment_job import _job
 
 
@@ -220,3 +233,86 @@ def test_compact_dependency_metadata_does_not_hash_unrequested_digest(
     monkeypatch.setattr(pdk_native, "canonical_json", counted)
     assert record.public(projection=plan) == expected
     assert calls == []
+
+
+@needs_controlled_startup
+async def test_a_stored_seed_above_the_bound_of_a_new_request_is_read_and_resumed(
+    state_no_sim, work_dir, monkeypatch
+):
+    """The two ranges differ on purpose: a new request takes a seed through
+    2**53 - 1, and a job stored when requests took one through 2**63 - 1 still
+    loads, answers ``jobs`` and resumes with the sample it was given."""
+    # Imported here: these modules import this one.
+    from tests.test_recovery_input_integrity import _native_case
+    from tests.test_recovery_launch import RecordedNGspice, _process
+
+    job = _native_case(work_dir)
+    case = job.cases[0]
+    record = case.native_statistics
+    assert record is not None and record.sample is not None
+    record.request = replace(record.request, root_seed=2**63 - 1)
+    record.sample = replace(record.sample, request=record.request)
+    with pytest.raises(NativeRequestError, match=r"0\.\.9007199254740991$"):
+        validate_request(record.request)
+
+    # The rest of what a recoverable job records, for the stand-in simulator.
+    store = Store(work_dir)
+    identity = executable_identity(RecordedNGspice)
+    marker = process_start_marker(os.getpid())
+    assert identity is not None and marker is not None
+    assert job.recovery is not None and case.recovery is not None and job.output_folder
+    job.simulator = RecordedNGspice.__name__
+    job.simulator_executable = identity
+    job.owner_pid = os.getpid()
+    job.recovery = replace(
+        job.recovery,
+        owner=ProcessIdentity(os.getpid(), marker),
+        execution=replace(
+            job.recovery.execution,
+            simulator_argv=(sys.executable,),
+            executable=identity,
+            startup=prepare_startup(store, job.job_id, RecordedNGspice),
+            platform=sys.platform,
+            native_policy=LAUNCH_POLICY,
+            run_timeout_s=LIVENESS_S,
+            timeout_source="server_default",
+            job_deadline_s=2 * LIVENESS_S,
+        ),
+    )
+    case.recovery = replace(
+        case.recovery,
+        inputs=capture_case_inputs(case, job.sources[0], lineage_root=job.output_folder),
+    )
+    case.status = "failed"
+    job.completeness.recount(job.cases)
+    save_journal(store, new_root_journal(job))
+    experiment_store.save_job(job)
+    state_no_sim.job_registry.persist_enabled = True
+    state_no_sim.available_simulators["ngspice"] = RecordedNGspice
+    launches = _process(monkeypatch)
+
+    async def jobs(**arguments):
+        reply = await handle_jobs(JobsInput.model_validate(arguments), state_no_sim)
+        assert not reply.is_error, str(reply.structured_content)
+        assert reply.structured_content is not None
+        return reply.structured_content
+
+    assert (await jobs(action="status", job_id=job.job_id))["status"] == "failed"
+    [row] = (await jobs(action="runs", job_id=job.job_id))["runs"]["items"]
+    assert row["native_statistics"]["requested"]["root_seed"] == 2**63 - 1
+
+    resumed = await jobs(
+        action="resume",
+        job_id=job.job_id,
+        resume_request_id="resume-stored-seed",
+        control_token=job.control_token,
+        retry_failed=True,
+    )
+    child = state_no_sim.all_jobs[resumed["job_id"]]
+    await coordinator_returned(state_no_sim, child)
+    stored = experiment_store.load_job(child.job_id, work_dir)
+    assert stored is not None and stored.job_id != job.job_id
+    assert stored.cases[0].status == "produced", stored.cases[0].error
+    assert len(launches) == 1
+    rerun = stored.cases[0].native_statistics
+    assert rerun is not None and rerun.sample == record.sample
