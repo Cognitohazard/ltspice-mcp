@@ -55,6 +55,7 @@ from tests._ltspice_window import (
     as_ltspice_reads,
     follow_open_window_referral,
     left_out_of,
+    lost_of,
     put_windows,
     read_world,
     recorded_open,
@@ -494,13 +495,13 @@ SHEET_REOPENED = (
 )
 ALONE = (
     "The plot is not tied to the sheet, so clicking a net there does not plot it, "
-    "because LTspice opened the sheet before it had results and has unsaved changes "
-    "to it. Ask the user whether to keep those changes, then call "
+    "because LTspice opened the sheet before it had results, and its copy of the sheet "
+    "differs from the file. Ask the user whether to keep that copy, then call "
     "edit_schematic(path=<this sheet>, ops=[], expected_sha256=<the sha256 that "
     "inspect(queries=[{'kind': 'open_in_ltspice', 'path': ...}]) with path set to this "
     "sheet gives>, "
     "open_window=<save or discard>). After 'discard', showing this run "
-    "again ties the plot; after 'save', the sheet holds their changes, so run it "
+    "again ties the plot; after 'save', the sheet holds that copy, so run it "
     "again and show that run."
 )
 
@@ -834,7 +835,12 @@ async def test_a_plot_is_tied_to_a_sheet_ltspice_wrote_its_own_way(
     sheet, held = recorded_open("wires_and_pins", work_dir)
     a_job_of(state_no_sim, sheet, work_dir)
     known = {"with_results": [str(sheet)]} if knows_of_results else {}
-    put_windows(state_no_sim, tmp_path / "world.json", [a_window({str(sheet): held}, **known)])
+    put_windows(
+        state_no_sim,
+        tmp_path / "world.json",
+        [a_window({str(sheet): held}, **known)],
+        files={str(sheet): held},
+    )
 
     shown = (await plot_the_job(state_no_sim))["ltspice"]
 
@@ -844,6 +850,30 @@ async def test_a_plot_is_tied_to_a_sheet_ltspice_wrote_its_own_way(
     assert shown["not_in_window"] == left_out_of("wires_and_pins")
     assert "not_in_window lists what the file has" in shown["note"]
     assert "x1=608, y1=96, x2=608, y2=192 for WIRE 608 0 608 288" in shown["note"]
+
+
+@pytest.mark.usefixtures("quick_to_tell")
+@pytest.mark.parametrize("opened", ["before the run", "for the plot"])
+async def test_the_labels_ltspice_lost_of_the_sheet_are_listed(
+    state_no_sim: SessionState, work_dir: Path, tmp_path: Path, opened: str
+):
+    """The sheet holds nothing of its own, so it is closed and opened again for
+    its results; it was left open, and the plot not tied to it. What the window
+    then does not show is read from the copy it opened."""
+    sheet, held = recorded_open("labels_on_one_point", work_dir)
+    a_job_of(state_no_sim, sheet, work_dir)
+    before = opened == "before the run"
+    put_windows(
+        state_no_sim, tmp_path / "world.json", [a_window({str(sheet): held} if before else None)]
+    )
+
+    shown = (await plot_the_job(state_no_sim))["ltspice"]
+
+    assert (shown["shown"], shown["tied"]) == (True, True), shown
+    assert shown.get("sheet_reopened", False) is before
+    assert "differs_from_file" not in shown, shown
+    assert shown["not_in_window"] == lost_of("labels_on_one_point")
+    assert "does not show label 'one' at (96,96)" in shown["note"]
 
 
 @pytest.mark.usefixtures("quick_to_tell")

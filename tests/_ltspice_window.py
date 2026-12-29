@@ -30,10 +30,17 @@ from ltspice_mcp.lib.ltspice_frame import (
 )
 from ltspice_mcp.lib.ltspice_window import OpenWindows
 from ltspice_mcp.state import SessionState
+from tests._schematic_fixtures import SUITE_LIBRARY
 from tests.conftest import LIVENESS_S
 from tests.fake_ltspice_bridge import front_design, in_front
 from tests.ltspice_bridge_recorder import FIXTURES, INPUTS, input_symbols
 
+#: What LTspice was recorded asking (``conversation.json``) before it saves a
+#: sheet without the parts whose symbols it did not find.
+SAVE_WITHOUT_PARTS = (
+    "This schematic uses symbols that couldn't be found.  Saving it will remove all reference "
+    "to these symbols from the schematic!\n\n          Do you wish to continue?"
+)
 FAKE = Path(__file__).with_name("fake_ltspice_bridge.py")
 PID = 4242
 #: The process a stand-in start of LTspice makes.
@@ -107,6 +114,19 @@ LEFT_OUT = [
 ]
 
 
+def lost_of(sheet: str) -> list[str]:
+    """The lines of the recorded ``sheet`` that LTspice left out as it opened it
+    for the labels on their points: each FLAG and IOPIN line of the input that is
+    not in LTspice's copy, which writes ground as ``0``."""
+    kept = (FIXTURES / "ltspice26" / "sheets" / f"{sheet}.asc").read_text("utf-8").splitlines()
+    lines = (INPUTS / f"{sheet}.asc").read_text("utf-8").splitlines()
+    return [
+        line
+        for line in dict.fromkeys(lines)
+        if line.startswith(("FLAG ", "IOPIN ")) and re.sub(r"(?i) gnd$", " 0", line) not in kept
+    ]
+
+
 def left_out_of(sheet: str) -> list[str]:
     """The lines of the recorded ``sheet`` that draw the wires LTspice left out."""
     return [line for wire in LEFT_OUT if wire.sheet == sheet for line in wire.lines]
@@ -129,7 +149,9 @@ def running_in(world: Path) -> Callable[[], frozenset[int]]:
 
 
 def stand_in(world: Path, **options: Any) -> OpenWindows:
-    """``OpenWindows`` reaching the windows of ``world`` through the stand-in bridge."""
+    """``OpenWindows`` reaching the windows of ``world`` through the stand-in
+    bridge. The suite's symbols are the LTspice library of those windows."""
+    options = {"library": SUITE_LIBRARY, **options}
     return OpenWindows(fake_command(world), running=running_in(world), **options)
 
 
@@ -264,7 +286,9 @@ class FakeFrame(LtspiceFrame):
     world with ``box_up`` is a window waiting on a box of its own.
 
     Save writes the window's copy of the sheet in front to its file and no
-    longer counts it changed, as LTspice was recorded doing; in a world with
+    longer counts it changed, as LTspice was recorded doing. Of a sheet it left
+    a part out of as it opened it (``without_parts``) it asks first, and writes
+    it once it is answered Yes, also as recorded. In a world with
     ``save_box`` the window puts up a box with those words instead, and in
     one with ``frame_ignores`` it does nothing.
 
@@ -333,12 +357,31 @@ class FakeFrame(LtspiceFrame):
         if label == SAVE and front and not world.get("frame_ignores"):
             if world.get("save_box"):
                 entry["box_words"] = [world["save_box"]]
+            elif front in entry.get("without_parts", []):
+                entry["box_words"] = [SAVE_WITHOUT_PARTS]
             else:
-                # As the stand-in bridge reads a file it opens.
-                Path(front).write_bytes(entry["designs"][front].encode("cp1252", "replace"))
-                if front in entry.get("unsaved", []):
-                    entry["unsaved"].remove(front)
+                self._save(entry, front)
         self._keep(world)
+
+    @staticmethod
+    def _save(entry: dict[str, Any], sheet: str) -> None:
+        # As the stand-in bridge reads a file it opens.
+        Path(sheet).write_bytes(entry["designs"][sheet].encode("cp1252", "replace"))
+        for listed in ("unsaved", "without_parts"):
+            if sheet in entry.get(listed, []):
+                entry[listed].remove(sheet)
+
+    def save_without_parts(self, pid: int) -> int | None:
+        world = read_world(self._world)
+        entry = self._entry(world, pid)
+        if entry.get("box_words") != [SAVE_WITHOUT_PARTS]:
+            return None
+        del entry["box_words"]
+        entry.setdefault("answers", []).append("yes")
+        self._save(entry, in_front(entry) or "")
+        self._keep(world)
+        # No window: the box is gone by the time anyone looks.
+        return 0
 
     @staticmethod
     def _closed(entry: dict[str, Any], path: str) -> None:
@@ -353,7 +396,7 @@ class FakeFrame(LtspiceFrame):
                 entry["tied"].remove(path)
             return
         del entry["designs"][path]
-        for listed in ("with_results", "unsaved"):
+        for listed in ("with_results", "unsaved", "without_parts"):
             if path in entry.get(listed, []):
                 entry[listed].remove(path)
         if entry.get("active") == path:

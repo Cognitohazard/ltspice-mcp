@@ -21,6 +21,13 @@ LTspice was recorded naming the symbols of a sheet it did not find. It opens a
 results file that exists on disk, or one the world lists under ``results``;
 each one asked for is added to the window's ``shown``.
 
+A sheet opened from disk loses what LTspice was recorded losing: of several
+labels on one point all but the last, with every port line there, and each
+part whose symbol the world lists under ``unfound``, the names LTspice finds
+nowhere. Handing a window a text that places one of those ends it, as LTspice
+was recorded ending: the window is gone from the world, and this program exits
+with the request unanswered. (The recorded bridge stayed and never answered.)
+
 A window's ``panes`` are the results files it has open, by path, the one in
 front of the others first: that one is the results in front to the bridge,
 whether or not a document is in front of it, as LTspice was recorded
@@ -34,6 +41,11 @@ behind, naming a process id another program has taken since: the bridge
 lists it like any other window and cannot attach to it, as LTspice 26.1.1's
 was recorded doing. Every request this program is sent is written, one line
 each, beside the world (``calls_of``).
+
+``unreadable_after`` names ``open_design`` or ``set_design_content``: the bridge
+refuses to give the text of a sheet that tool has just put in a window.
+``rewrites`` is what a window makes of a sheet either puts there, other text for
+some of its text.
 
 ``silent_on`` names a tool this program stops answering at, for the tests of a
 bridge that hangs. As it stops it writes that tool's name beside the world
@@ -125,6 +137,60 @@ def _to_front(entry: dict[str, Any], results: str) -> None:
         panes.remove(results)
     panes.insert(0, results)
     entry["plot_in_front"] = True
+
+
+def _symbol(line: str) -> str:
+    """The symbol a ``SYMBOL`` line places, in one spelling: LTspice doubles a backslash."""
+    return line.split()[1].replace("\\\\", "\\").casefold()
+
+
+def _places(text: str, unfound: list[str]) -> bool:
+    """Whether a sheet of ``text`` places one of the symbols ``unfound``."""
+    names = {name.casefold() for name in unfound}
+    return any(_symbol(line) in names for line in text.splitlines() if line.startswith("SYMBOL "))
+
+
+def as_opened(text: str, unfound: list[str], cut: dict[str, list[str]] | None = None) -> str:
+    """A sheet's text without what LTspice leaves out as it opens the file: a
+    part whose symbol is ``unfound``, labels on a point that has a later one,
+    and of each wire of ``cut`` all but the pieces it gives, since no symbol is
+    read here to say where a part's pins are."""
+    names = {name.casefold() for name in unfound}
+    lines = text.splitlines(keepends=True)
+    labels: dict[tuple[str, ...], list[int]] = {}
+    for number, line in enumerate(lines):
+        if line.startswith("FLAG "):
+            labels.setdefault(tuple(line.split()[1:3]), []).append(number)
+    kept: list[str] = []
+    in_lost_part = False
+    for number, line in enumerate(lines):
+        word = line.split(" ", 1)[0]
+        if word == "SYMBOL":
+            in_lost_part = _symbol(line) in names
+        elif word not in ("WINDOW", "SYMATTR"):
+            in_lost_part = False
+        on_point = labels.get(tuple(line.split()[1:3]), [])
+        lost_label = word == "FLAG" and number != on_point[-1]
+        lost_port = word == "IOPIN" and len(on_point) > 1
+        if line.rstrip() in (cut or {}):
+            kept += [f"{piece}\n" for piece in (cut or {})[line.rstrip()]]
+        elif not (in_lost_part or lost_label or lost_port):
+            kept.append(line)
+    return "".join(kept)
+
+
+def _rewritten(text: str, world: dict[str, Any]) -> str:
+    """``text`` as a window of ``world`` then holds it (``rewrites``)."""
+    for given, held in world.get("rewrites", {}).items():
+        text = text.replace(given, held)
+    return text
+
+
+def _unreadable(entry: dict[str, Any], path: str, world: dict[str, Any], tool: str) -> None:
+    """Have the bridge refuse the text of ``path``, which ``tool`` has just put in
+    the window ``entry``, where ``world`` says so (``unreadable_after``)."""
+    if world.get("unreadable_after") == tool:
+        entry.setdefault("unreadable", []).append(path)
 
 
 class _Refused(Exception):
@@ -223,9 +289,15 @@ class Bridge:
             if path in world.get("files", {}):
                 entry["designs"][path] = world["files"][path]
             elif Path(path).is_file():
-                entry["designs"][path] = Path(path).read_bytes().decode("cp1252", "replace")
+                text = Path(path).read_bytes().decode("cp1252", "replace")
+                unfound = world.get("unfound", [])
+                opened = as_opened(text, unfound, world.get("cut"))
+                entry["designs"][path] = _rewritten(opened, world)
+                if _places(text, unfound):
+                    entry.setdefault("without_parts", []).append(path)
             else:
                 raise _Refused("file not found")
+            _unreadable(entry, path, world, "open_design")
             entry["active"] = path
             entry["plot_in_front"] = False
             if Path(path).with_suffix(".raw").is_file():
@@ -276,11 +348,19 @@ class Bridge:
         _window, held = self._design(path)
         if held == text:
             return {"status": "ok", "unchanged": "true"}
+        world = self._load()
+        if _places(text, world.get("unfound", [])):
+            world["windows"] = [w for w in world["windows"] if w["pid"] != self._attached]
+            self._world.write_text(json.dumps(world), encoding="utf-8")
+            raise SystemExit(0)
 
-        def replace(entry: dict[str, Any], _world: dict[str, Any]) -> None:
-            entry["designs"][path] = text
+        def replace(entry: dict[str, Any], world: dict[str, Any]) -> None:
+            entry["designs"][path] = _rewritten(text, world)
+            _unreadable(entry, path, world, "set_design_content")
             if path not in entry.setdefault("unsaved", []):
                 entry["unsaved"].append(path)
+            if path in entry.get("without_parts", []):
+                entry["without_parts"].remove(path)
 
         self._in_window(replace)
         self._committed = True
@@ -318,7 +398,10 @@ class Bridge:
             self._bring_to_front(arguments.get("path"))
             return {"status": "ok"}
         if name == "get_design_content":
-            return {"path": arguments["path"], "text": self._design(arguments["path"])[1]}
+            window, text = self._design(arguments["path"])
+            if arguments["path"] in window.get("unreadable", []):
+                raise _Refused("the document is busy")
+            return {"path": arguments["path"], "text": text}
         if name == "set_design_content":
             return self._replace(arguments["path"], arguments["text"])
         raise _Refused(f"unknown tool {name}")

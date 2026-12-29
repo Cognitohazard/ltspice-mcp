@@ -868,11 +868,13 @@ _UNUSABLE = {
     # The symbols of a sheet recorded from a window are beside its input only.
     "ltspice_bridge_recorded/inputs/missing_symbol",
     "ltspice_bridge_recorded/inputs/symbol_defaults",
+    "ltspice_bridge_recorded/ltspice26/sheets/labels_on_one_point",
     "ltspice_bridge_recorded/ltspice26/sheets/missing_symbol",
     "ltspice_bridge_recorded/ltspice26/sheets/symbol_defaults",
     "ltspice_bridge_recorded/ltspice26/sheets/wires_and_pins",
     "ltspice_bridge_recorded/ltspice26/sheets/written_by_the_tools",
     "ltspice_recorded/inputs/blocks/nest_top",
+    "ltspice_recorded/inputs/connectivity/missing_symbol",
     "ltspice_recorded/inputs/deck/libname/sheet_sub_part",
     "ltspice_recorded/inputs/draw/window_short",
     "ltspice_recorded/inputs/export/adevice_and_grounded_input",
@@ -881,11 +883,14 @@ _UNUSABLE = {
     "ltspice_recorded/inputs/export/boilerplate",
     "ltspice_recorded/inputs/export/open_pin_controlled",
     "ltspice_recorded/inputs/export/open_pin_letters",
+    "ltspice_recorded/inputs/save/missing_symbol",
     "ltspice_recorded/inputs/search/in_subfolder",
     "ltspice_recorded/inputs/search/library_folder_bare",
     "ltspice_recorded/inputs/search/library_folder_named",
     "ltspice_recorded/inputs/search/library_folder_wrong",
     "ltspice_recorded/inputs/search_flat/named_folder_absent",
+    "ltspice_recorded/ltspice17/save/labels_on_one_point",
+    "ltspice_recorded/ltspice26/save/labels_on_one_point",
 }
 
 

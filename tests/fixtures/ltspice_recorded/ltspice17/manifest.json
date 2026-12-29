@@ -2119,6 +2119,27 @@
         ".net"
       ]
     },
+    "connectivity/missing_symbol": {
+      "behaviour": "missing-symbol-export",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/missing_symbol.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "dialog": "LTspice XVII\nCouldn't find symbol(s):\n   nowhere_to_be_found ",
+      "exit_code": null,
+      "inputs": {
+        "connectivity/missing_symbol.asc": "65be77aaa4e0196f7a2bfd64154d14c0ecdbff5f7b3da03013e817b25257b4bc",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {},
+      "reported_build": null,
+      "stopped": true,
+      "written": []
+    },
     "connectivity/nmos4_bulk_to_source_straight": {
       "behaviour": "transistor-pin-wires",
       "command": [
@@ -2331,6 +2352,114 @@
         "connectivity/pmos4_bulk_to_source_straight.net": {
           "bytes": 187,
           "sha256": "8afd1c55cb5dd44753a800ac825a4c97ee8dc0d176f7db90fe9134559bd4c3b0"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/point_ground_then_label": {
+      "behaviour": "labels-on-one-point-export",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/point_ground_then_label.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/point_ground_then_label.asc": "415aeecda815ed5216c4dfd7f54c39afef7f4ed0c24fff6b9e16c13be10a3db2",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/point_ground_then_label.net": {
+          "bytes": 83,
+          "sha256": "512b2aa94f6158c8cd220bb9bc03486147bb760780a24fc6809073358ad1db89"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/point_label_then_ground": {
+      "behaviour": "labels-on-one-point-export",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/point_label_then_ground.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/point_label_then_ground.asc": "f7c923781356b00d28dd02f217b2ff0ab9e8b61ac299b8a615cbe7de2f3c3c57",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/point_label_then_ground.net": {
+          "bytes": 83,
+          "sha256": "ee0b08591eaa5411f039eda7ca83ea2109583d9b48a8994b74c60c03ac821913"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/point_two_labels_shared_first": {
+      "behaviour": "labels-on-one-point-export",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/point_two_labels_shared_first.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/point_two_labels_shared_first.asc": "189abe79698c3bb38002b584b017009340f60edef2677a0d948b37c8a5f3b1b4",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/point_two_labels_shared_first.net": {
+          "bytes": 89,
+          "sha256": "2ac28879e5f0ecabf32aa4bfd0bb33cb3a724d46aa87da719371a3f1029a292b"
+        }
+      },
+      "reported_build": null,
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/point_two_labels_shared_last": {
+      "behaviour": "labels-on-one-point-export",
+      "command": [
+        "XVIIx64.exe",
+        "-netlist",
+        "<dir>/point_two_labels_shared_last.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/point_two_labels_shared_last.asc": "dbf1273089a0652616d7e7be509118dd54803c573680edbe73156cf3aeabf897",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/point_two_labels_shared_last.net": {
+          "bytes": 88,
+          "sha256": "ad3437c09dfea8f42fb432bd444ffbbf70348d15d8d4942cb6d1af6c754d41fc"
         }
       },
       "reported_build": null,
@@ -28123,6 +28252,32 @@
         ".asc"
       ]
     },
+    "save/labels_on_one_point": {
+      "behaviour": "sheet-saved-without-what-is-lost",
+      "command": [
+        "XVIIx64.exe",
+        "<dir>/labels_on_one_point.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": null,
+      "inputs": {
+        "save/labels_on_one_point.asc": "ba88c8001233b3a03d3aad48d5c6f3fd23f67e15c497709debaf8c81f0663f5f",
+        "save/leg.asy": "de0983a80ed6eb88e0069a6d4f98ff21c52bfc9d7d7f4f0669c4b7fa605ebc1e"
+      },
+      "kind": "save",
+      "outputs": {
+        "save/labels_on_one_point.asc": {
+          "bytes": 439,
+          "sha256": "e6dc53c354ee92b6a9f5dbc26c84cb5108ba492196e3c27b4b3fe878d00a5c24"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "written": [
+        ".asc"
+      ]
+    },
     "save/micro_cp1252": {
       "behaviour": "schematic-save-encoding",
       "command": [
@@ -28241,6 +28396,26 @@
       "stopped": true,
       "written": []
     },
+    "save/missing_symbol": {
+      "behaviour": "sheet-saved-without-what-is-lost",
+      "command": [
+        "XVIIx64.exe",
+        "<dir>/missing_symbol.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "dialog": "LTspice XVII\nCouldn't find symbol(s):\n   nowhere_to_be_found ",
+      "exit_code": null,
+      "inputs": {
+        "save/leg.asy": "de0983a80ed6eb88e0069a6d4f98ff21c52bfc9d7d7f4f0669c4b7fa605ebc1e",
+        "save/missing_symbol.asc": "fd06a3de093888b3ce5f4719bd9d7b843bab0779abd6164e16e0998e6c47c41d"
+      },
+      "kind": "save",
+      "outputs": {},
+      "reported_build": null,
+      "stopped": true,
+      "written": []
+    },
     "save/shuffled": {
       "behaviour": "schematic-save-encoding",
       "command": [
@@ -28259,6 +28434,32 @@
         "save/shuffled.asc": {
           "bytes": 482,
           "sha256": "77f4fbb585f3fe8763a8782518609491d861b8762a16d0c577075e9b0ee14980"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "written": [
+        ".asc"
+      ]
+    },
+    "save/two_labels_on_a_point": {
+      "behaviour": "sheet-saved-without-what-is-lost",
+      "command": [
+        "XVIIx64.exe",
+        "<dir>/two_labels_on_a_point.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": null,
+      "inputs": {
+        "save/leg.asy": "de0983a80ed6eb88e0069a6d4f98ff21c52bfc9d7d7f4f0669c4b7fa605ebc1e",
+        "save/two_labels_on_a_point.asc": "857dc3ff020ccc1c60924b754e12e358bab3bb6ed9de99a6da5fbce280429fff"
+      },
+      "kind": "save",
+      "outputs": {
+        "save/two_labels_on_a_point.asc": {
+          "bytes": 178,
+          "sha256": "3c91181d337402ecda9368470108d42dca20ead19a794e3ef7e26f8e869fe03c"
         }
       },
       "reported_build": null,

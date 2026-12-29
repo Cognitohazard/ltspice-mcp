@@ -49,9 +49,12 @@ appears in both, once with each value. They hold 25 entries a side; past that,
 `pid` pages through every entry. Use them to tell the user what is unsaved,
 and do not treat them as the circuit to work on.
 `not_in_window` lists `.asc` lines of the file that the window lacks, all or
-part of each: LTspice left them out when it opened the sheet, or the user
-deleted them in the window. If the user deleted one, delete it from the file too, as
-the reply's `hint` or `note` says.
+part of each, because LTspice 26.1.1 leaves them out when it opens a sheet: all
+but the last label on a point, a part whose symbol it does not find, and some
+wires. It does not stop an edit, but a save from the window removes those lines
+from the file, so tell the user. A wire or a label listed there may instead be
+one the user deleted in the window; the reply's `hint` or `note` says how to
+delete it from the file too.
 
 ### Showing a sheet in the user's LTspice
 
@@ -161,7 +164,9 @@ the reply's `sha256`, which opens the file there. An edit that fails with `open_
 window's copy differs from the file. Ask the user whether to keep the changes in
 their window, then call `edit_schematic` with `ops=[]`, the same
 `expected_sha256` and their choice in `open_window`. With `"save"`, LTspice saves
-the sheet as Ctrl+S would, and the reply gives the file's new `sha256`. With
+the sheet as Ctrl+S would, and the reply gives the file's new `sha256`; what
+the file had and the window did not show is then gone from the file and listed
+under `removed_from_file`. With
 `"discard"`, the server closes the sheet there without saving and opens it
 again from the file, so their changes are gone and the file is unchanged. Read
 the sheet again before you resubmit. Pass `open_window` only with the user's

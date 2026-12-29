@@ -199,7 +199,6 @@ from ltspice_mcp.lib.ltspice_window import (
     OpenSheet,
     OpenWindows,
     WindowsUnavailable,
-    compare_with_file,
 )
 from ltspice_mcp.lib.model_fields import literal_values, model_union
 from ltspice_mcp.lib.montecarlo import matches_prefix
@@ -297,7 +296,6 @@ from ltspice_mcp.tools._base import (
     declare_output_schema,
     format_response,
     in_automatic_door,  # noqa: TID251 - decides whether the lists of an answer and of its stored pages are capped
-    not_in_window_note,
     open_window_call,
     outcome_of,
     outcome_schema,
@@ -311,6 +309,7 @@ from ltspice_mcp.tools._base import (
     safe_path,
     sandboxed,
     say_over_target,
+    window_copy_notes,
     window_difference,
 )
 from ltspice_mcp.tools.reference_index import (
@@ -2321,10 +2320,10 @@ def _design_row(design: OpenDesign, resolved: Path | None, state: SessionState) 
     on_disk = resolved.read_bytes()
     row["sha256"] = hashlib.sha256(on_disk).hexdigest()
     symbols = state.symbols.for_sheet(resolved)
-    compared = compare_with_file(on_disk, design.text, symbols, design.earlier)
+    compared = state.open_windows.compare(on_disk, design.text, symbols, design.earlier)
     row.update(window_difference(compared, entries=_DIFFERENCE_ENTRIES_LIMIT))
-    if compared.undecided:
-        row["hint"] = not_in_window_note(compared.undecided, listed=True)
+    if notes := window_copy_notes(compared, sheet="this path", sha256="this sha256"):
+        row["hint"] = " ".join([*filter(None, [row.get("hint")]), *notes])
     if row.get("difference_omitted"):
         # The rest of each side is read whole by the query on this sheet and
         # window, which the presenter cuts and continues like any other list.
@@ -2492,7 +2491,7 @@ async def _window_difference_page(
         )
     (sheet,) = chosen
     compared = await asyncio.to_thread(
-        compare_with_file, on_disk, sheet.text, symbols, sheet.earlier
+        state.open_windows.compare, on_disk, sheet.text, symbols, sheet.earlier
     )
     difference = compared.difference
     sides = (difference.only_in_window, difference.only_in_file) if difference else ((), ())
@@ -2504,8 +2503,8 @@ async def _window_difference_page(
         "sha256": hashlib.sha256(on_disk).hexdigest(),
         **window_difference(compared),
     }
-    if compared.undecided:
-        data["hint"] = not_in_window_note(compared.undecided, listed=True)
+    if notes := window_copy_notes(compared, sheet="this path", sha256="this sha256"):
+        data["hint"] = " ".join(notes)
     # The window's copy the answer was read from: a page of a stored answer
     # checks that window still holds this copy.
     window = {

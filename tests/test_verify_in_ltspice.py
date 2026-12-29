@@ -32,6 +32,7 @@ from tests._ltspice_window import (
     as_ltspice_reads,
     follow_open_window_referral,
     left_out_of,
+    lost_of,
     put_windows,
     read_world,
     recorded_open,
@@ -314,3 +315,30 @@ async def test_without_the_argument_ltspice_is_not_asked(
     assert "ltspice" not in data
     assert window_of(world)["designs"] == {}
     assert "LTspice" not in data["hint"]
+
+
+@pytest.mark.parametrize("name", ["labels_on_one_point", "missing_symbol"])
+@pytest.mark.parametrize("already_open", [False, True])
+async def test_what_ltspice_left_out_of_the_sheet_is_listed(
+    asc_state: SessionState, work_dir: Path, tmp_path: Path, name: str, already_open: bool
+):
+    """Opened just now or before, the window shows the file's sheet without some
+    of it, which the reply names. The one it opened just now said nothing."""
+    sheet, held = recorded_open(name, work_dir)
+    world = tmp_path / "world.json"
+    windows = [a_window({str(sheet): held} if already_open else None)]
+    put_windows(asc_state, world, windows, unfound=["nowhere_to_be_found"])
+
+    data = await check(asc_state, sheet, in_ltspice=True)
+
+    shown = data["ltspice"]
+    assert shown["shown"] is True
+    assert "differs_from_file" not in shown, shown
+    if name == "missing_symbol":
+        [part] = shown["not_in_window"]
+        assert part.startswith("SYMBOL nowhere_to_be_found 96 336 R0\n")
+        assert "does not show X1 at (96,336), symbol 'nowhere_to_be_found'" in data["hint"]
+    else:
+        assert shown["not_in_window"] == lost_of(name)
+        assert "does not show label 'one' at (96,96)" in data["hint"]
+        assert "labels_on_one_point" in {finding["rule_id"] for finding in data["findings"]}

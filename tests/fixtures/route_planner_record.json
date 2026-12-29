@@ -140,9 +140,9 @@
   },
   "refused: Multiple '\u2026' labels found at: (#,#), (#,#), (#,#), (#,#), (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": {
    "from": "net:0",
-   "refused": "Multiple '0' labels found at: (64,240), (160,464), (544,464), (304,368), (400,368), (352,608). Give the one you mean by its point, e.g. {'x': 64, 'y': 240}, or a component pin (Ref.Pin) on its net.",
-   "sheet": "fixtures/ltspice_recorded/inputs/benchmark/diff_pair_drawn.asc",
-   "to": "M1.D",
+   "refused": "Multiple '0' labels found at: (224,96), (352,96), (96,224), (96,224), (224,224), (224,224). Give the one you mean by its point, e.g. {'x': 224, 'y': 96}, or a component pin (Ref.Pin) on its net.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "R1.A",
    "waypoints": []
   },
   "refused: Multiple '\u2026' labels found at: (#,#), (#,#), (#,#), (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": {
@@ -918,6 +918,36 @@
     }
    ]
   },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026', '\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
+   "from": "R1.A",
+   "refused": "Refused to connect R1.A to (128,96): Net-label conflict \u2014 R1.A is on net ['pin_one', 'pin_two'] and (128,96) is on net ['one', 'three', 'two']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 128,
+    "y": 96
+   },
+   "waypoints": []
+  },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
+   "from": "R1.A",
+   "refused": "Refused to connect R1.A to (400,512): Net-label conflict \u2014 R1.A is on net ['pin_one', 'pin_two'] and (400,512) is on net ['wire_end', 'wire_start']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 400,
+    "y": 512
+   },
+   "waypoints": []
+  },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
+   "from": "R1.A",
+   "refused": "Refused to connect R1.A to (608,224): Net-label conflict \u2014 R1.A is on net ['pin_one', 'pin_two'] and (608,224) is on net ['same_port']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 608,
+    "y": 224
+   },
+   "waypoints": []
+  },
   "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026'] and (#,#) is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
    "from": "R1.1",
    "refused": "Refused to connect R1.1 to (320,128): Net-label conflict \u2014 R1.1 is on net ['a'] and (320,128) is on net ['c', 'd']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
@@ -968,6 +998,21 @@
     }
    ]
   },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (608,96): Net-label conflict \u2014 the proposed route would merge named nets ['B', 'C', 'after_ground', 'again', 'b', 'before_ground', 'between', 'c', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['B', 'after_ground', 'again', 'b', 'before_ground', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 608,
+    "y": 96
+   },
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 96
+    }
+   ]
+  },
   "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
    "from": "RM270.2",
    "refused": "Refused to connect RM270.2 to (304,336): Net-label conflict \u2014 the proposed route would merge named nets ['x1024y336', 'x1104y336', 'x1136y336', 'x1216y336', 'x1424y336', 'x304y336', 'x336y336', 'x416y336', 'x624y336', 'x704y336', 'x736y336', 'x816y336'] (a label on a mid-segment of the wire path adds ['x1024y336', 'x1104y336', 'x1136y336', 'x1216y336', 'x1424y336', 'x336y336', 'x416y336', 'x624y336', 'x704y336', 'x736y336', 'x816y336'] to the merged net). Reroute to avoid the labelled wire.",
@@ -998,48 +1043,93 @@
     }
    ]
   },
-  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
-   "from": "RR270.2",
-   "refused": "Refused to connect RR270.2 to (704,304): Net-label conflict \u2014 the proposed route would merge named nets ['x1024y304', 'x1104y304', 'x1136y304', 'x1216y304', 'x1424y304', 'x1504y304', 'x1536y304', 'x704y304', 'x736y304', 'x816y304'] (a label on a mid-segment of the wire path adds ['x1024y304', 'x1104y304', 'x1136y304', 'x1216y304', 'x1424y304', 'x1504y304', 'x1536y304', 'x736y304', 'x816y304'] to the merged net). Reroute to avoid the labelled wire.",
-   "sheet": "fixtures/ltspice_recorded/inputs/export/orientation_res.asc",
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (480,96): Net-label conflict \u2014 the proposed route would merge named nets ['B', 'after_ground', 'again', 'b', 'before_ground', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['after_ground', 'again', 'before_ground', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
    "to": {
-    "x": 704,
-    "y": 304
+    "x": 480,
+    "y": 96
    },
    "waypoints": [
     {
-     "x": 1568,
-     "y": 304
+     "x": 96,
+     "y": 96
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (736,224): Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'other_port', 'pin_one', 'pin_two', 'plain_first', 'plain_last', 'port_first', 'port_last', 'same_port'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two', 'plain_first', 'plain_last', 'port_first', 'port_last', 'same_port'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 736,
+    "y": 224
+   },
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 224
     }
    ]
   },
   "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
-   "from": "RR270.1",
-   "refused": "Refused to connect RR270.1 to (624,304): Net-label conflict \u2014 the proposed route would merge named nets ['x1024y304', 'x1104y304', 'x1136y304', 'x1216y304', 'x1424y304', 'x624y304', 'x704y304', 'x736y304', 'x816y304'] (a label on a mid-segment of the wire path adds ['x1024y304', 'x1104y304', 'x1136y304', 'x1216y304', 'x1424y304', 'x704y304', 'x736y304', 'x816y304'] to the merged net). Reroute to avoid the labelled wire.",
-   "sheet": "fixtures/ltspice_recorded/inputs/export/orientation_res.asc",
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (608,224): Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'pin_one', 'pin_two', 'plain_first', 'plain_last', 'port_first', 'port_last', 'same_port'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two', 'plain_first', 'plain_last', 'port_first', 'port_last'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
    "to": {
-    "x": 624,
-    "y": 304
+    "x": 608,
+    "y": 224
    },
    "waypoints": [
     {
-     "x": 1472,
-     "y": 304
+     "x": 96,
+     "y": 224
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (352,96): Net-label conflict \u2014 the proposed route would merge named nets ['after_ground', 'again', 'before_ground', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 352,
+    "y": 96
+   },
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 96
     }
    ]
   },
   "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
-   "from": "RR180.1",
-   "refused": "Refused to connect RR180.1 to (336,336): Net-label conflict \u2014 the proposed route would merge named nets ['x1024y336', 'x1104y336', 'x336y336', 'x416y336', 'x624y336', 'x704y336', 'x736y336', 'x816y336'] (a label on a mid-segment of the wire path adds ['x1024y336', 'x1104y336', 'x416y336', 'x624y336', 'x704y336', 'x736y336', 'x816y336'] to the merged net). Reroute to avoid the labelled wire.",
-   "sheet": "fixtures/ltspice_recorded/inputs/export/orientation_res.asc",
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (224,96): Net-label conflict \u2014 the proposed route would merge named nets ['after_ground', 'again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
    "to": {
-    "x": 336,
-    "y": 336
+    "x": 224,
+    "y": 96
    },
    "waypoints": [
     {
-     "x": 1120,
-     "y": 336
+     "x": 96,
+     "y": 96
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (480,224): Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'pin_one', 'pin_two', 'plain_first', 'plain_last', 'port_first', 'port_last'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two', 'plain_last', 'port_first'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 480,
+    "y": 224
+   },
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 224
     }
    ]
   },
@@ -1058,6 +1148,16 @@
     }
    ]
   },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (96,96): Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 96,
+    "y": 96
+   },
+   "waypoints": []
+  },
   "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
    "from": "RM270.2",
    "refused": "Refused to connect RM270.2 to (816,304): Net-label conflict \u2014 the proposed route would merge named nets ['x1024y304', 'x1104y304', 'x1136y304', 'x1216y304', 'x1424y304', 'x816y304'] (a label on a mid-segment of the wire path adds ['x1024y304', 'x1104y304', 'x1136y304', 'x1216y304', 'x1424y304'] to the merged net). Reroute to avoid the labelled wire.",
@@ -1073,20 +1173,45 @@
     }
    ]
   },
-  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
-   "from": "RM180.1",
-   "refused": "Refused to connect RM180.1 to (704,336): Net-label conflict \u2014 the proposed route would merge named nets ['x1024y336', 'x1104y336', 'x704y336', 'x736y336', 'x816y336'] (a label on a mid-segment of the wire path adds ['x1024y336', 'x1104y336', 'x736y336', 'x816y336'] to the merged net). Reroute to avoid the labelled wire.",
-   "sheet": "fixtures/ltspice_recorded/inputs/export/orientation_res.asc",
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (352,224): Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'pin_one', 'pin_two', 'plain_last', 'port_first'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
    "to": {
-    "x": 704,
-    "y": 336
+    "x": 352,
+    "y": 224
    },
    "waypoints": [
     {
-     "x": 1120,
-     "y": 336
+     "x": 96,
+     "y": 224
     }
    ]
+  },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (224,352): Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'both_ports', 'pin_one', 'pin_two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 224,
+    "y": 352
+   },
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 352
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (96,224): Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'pin_one', 'pin_two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 96,
+    "y": 224
+   },
+   "waypoints": []
   },
   "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
    "from": "R11.2",
@@ -1102,6 +1227,16 @@
      "y": 1792
     }
    ]
+  },
+  "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (608,96): Net-label conflict \u2014 the proposed route would merge named nets ['C', 'c', 'plain_first', 'port_last'] (a label on a mid-segment of the wire path adds ['plain_first', 'port_last'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": {
+    "x": 608,
+    "y": 96
+   },
+   "waypoints": []
   },
   "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
    "from": "C4.2",
@@ -1149,11 +1284,11 @@
    ]
   },
   "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
-   "from": "R3.B",
-   "refused": "Refused to connect R3.B to (96,96): Net-label conflict \u2014 the proposed route would merge named nets ['in', 'out'] (a label on a mid-segment of the wire path adds ['out'] to the merged net). Reroute to avoid the labelled wire.",
-   "sheet": "fixtures/ltspice_bridge_recorded/inputs/written_by_the_tools.asc",
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to (352,96): Net-label conflict \u2014 the proposed route would merge named nets ['before_ground', 'both_ports'] (a label on a mid-segment of the wire path adds ['both_ports'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
    "to": {
-    "x": 96,
+    "x": 352,
     "y": 96
    },
    "waypoints": []
@@ -3413,6 +3548,30 @@
     }
    ]
   },
+  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and net:NAME is on net ['\u2026', '\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
+   "from": "R1.A",
+   "refused": "Refused to connect R1.A to net:one: Net-label conflict \u2014 R1.A is on net ['pin_one', 'pin_two'] and net:one is on net ['one', 'three', 'two']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "net:one",
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 96
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and net:NAME is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
+   "from": "R1.A",
+   "refused": "Refused to connect R1.A to net:after_ground: Net-label conflict \u2014 R1.A is on net ['pin_one', 'pin_two'] and net:after_ground is on net ['after_ground', 'before_ground']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "net:after_ground",
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 96
+    }
+   ]
+  },
   "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 PIN is on net ['\u2026'] and net:NAME is on net ['\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
    "from": "R1.B",
    "refused": "Refused to connect R1.B to net:in: Net-label conflict \u2014 R1.B is on net ['out'] and net:in is on net ['in']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
@@ -3485,15 +3644,39 @@
     }
    ]
   },
-  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
-   "from": "RM0.1",
-   "refused": "Refused to connect RM0.1 to net:x1104y304: Net-label conflict \u2014 the proposed route would merge named nets ['x1024y304', 'x1104y304', 'x336y304', 'x416y304', 'x624y304', 'x704y304', 'x736y304', 'x816y304'] (a label on a mid-segment of the wire path adds ['x1024y304', 'x336y304', 'x416y304', 'x624y304', 'x704y304', 'x736y304', 'x816y304'] to the merged net). Reroute to avoid the labelled wire.",
-   "sheet": "fixtures/ltspice_recorded/inputs/export/orientation_res.asc",
-   "to": "net:x1104y304",
+  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to net:before_ground: Net-label conflict \u2014 the proposed route would merge named nets ['after_ground', 'again', 'before_ground', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "net:before_ground",
    "waypoints": [
     {
-     "x": 320,
-     "y": 304
+     "x": 96,
+     "y": 96
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to net:after_ground: Net-label conflict \u2014 the proposed route would merge named nets ['after_ground', 'again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "net:after_ground",
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 96
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to net:plain_first: Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'pin_one', 'pin_two', 'plain_first', 'plain_last', 'port_first', 'port_last'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two', 'plain_last', 'port_first'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "net:plain_first",
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 224
     }
    ]
   },
@@ -3509,6 +3692,18 @@
     }
    ]
   },
+  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to net:one: Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "net:one",
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 96
+    }
+   ]
+  },
   "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
    "from": "RM180.1",
    "refused": "Refused to connect RM180.1 to net:x624y304: Net-label conflict \u2014 the proposed route would merge named nets ['x1024y304', 'x1104y304', 'x624y304', 'x704y304', 'x736y304', 'x816y304'] (a label on a mid-segment of the wire path adds ['x1024y304', 'x1104y304', 'x704y304', 'x736y304', 'x816y304'] to the merged net). Reroute to avoid the labelled wire.",
@@ -3518,6 +3713,18 @@
     {
      "x": 1120,
      "y": 304
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to net:port_first: Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'pin_one', 'pin_two', 'plain_last', 'port_first'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "net:port_first",
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 224
     }
    ]
   },
@@ -3542,6 +3749,18 @@
     {
      "x": -16,
      "y": 16
+    }
+   ]
+  },
+  "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "R1.B",
+   "refused": "Refused to connect R1.B to net:between: Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'pin_one', 'pin_two'] (a label on a mid-segment of the wire path adds ['pin_one', 'pin_two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "net:between",
+   "waypoints": [
+    {
+     "x": 96,
+     "y": 352
     }
    ]
   },
@@ -4026,10 +4245,31 @@
     }
    ]
   },
+  "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 net:NAME is on net ['\u2026', '\u2026', '\u2026'] and PIN is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
+   "from": "net:one",
+   "refused": "Refused to connect net:one to R1.A: Net-label conflict \u2014 net:one is on net ['one', 'three', 'two'] and R1.A is on net ['pin_one', 'pin_two']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "R1.A",
+   "waypoints": []
+  },
+  "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 net:NAME is on net ['\u2026', '\u2026'] and PIN is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
+   "from": "net:after_ground",
+   "refused": "Refused to connect net:after_ground to R1.A: Net-label conflict \u2014 net:after_ground is on net ['after_ground', 'before_ground'] and R1.A is on net ['pin_one', 'pin_two']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "R1.A",
+   "waypoints": []
+  },
   "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 net:NAME is on net ['\u2026'] and PIN is on net ['\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": {
    "from": "net:in",
    "refused": "Refused to connect net:in to R1.B: Net-label conflict \u2014 net:in is on net ['in'] and R1.B is on net ['out']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side's labels with remove_net_label and label it with the other's name; no wire is needed.",
    "sheet": "fixtures/ltspice_bridge_recorded/inputs/written_by_the_tools.asc",
+   "to": "R1.B",
+   "waypoints": []
+  },
+  "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "net:one",
+   "refused": "Refused to connect net:one to R1.B: Net-label conflict \u2014 the proposed route would merge named nets ['again', 'between', 'one', 'pin_one', 'pin_two', 'three', 'two'] (a label on a mid-segment of the wire path adds ['again', 'between', 'pin_one', 'pin_two'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
    "to": "R1.B",
    "waypoints": []
   },
@@ -4066,6 +4306,18 @@
     {
      "x": 1136,
      "y": 768
+    }
+   ]
+  },
+  "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": {
+   "from": "net:plain_first",
+   "refused": "Refused to connect net:plain_first to R1.B: Net-label conflict \u2014 the proposed route would merge named nets ['plain_first', 'port_last', 'wire_end', 'wire_start'] (a label on a mid-segment of the wire path adds ['wire_end', 'wire_start'] to the merged net). Reroute to avoid the labelled wire.",
+   "sheet": "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc",
+   "to": "R1.B",
+   "waypoints": [
+    {
+     "x": 480,
+     "y": 608
     }
    ]
   },
@@ -5084,6 +5336,59 @@
     "routed": 18,
     "routed: joins its net by waypoint": 4,
     "routed: joins its net by wire_end": 1
+   }
+  },
+  "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc": {
+   "asked_sha256": "6502999b7918448d0954763e51607f8f90388b78f98b7bb414bec1e08cee22f7",
+   "order": "26 44 26 9 10 0 26 44 26 8 8 0 37 37 27 39 39 32 37 37 27 39 39 32 37 37 27 39 39 32 6 6 6 6 6 6 38 38 28 36 42 30 38 38 28 42 41 29 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 6 6 6 6 6 6 38 38 28 36 44 33 38 38 28 36 44 33 38 38 28 36 40 31 38 38 28 36 40 31 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 38 38 28 40 40 34 7 7 7 7 7 7 4 5 3 43 43 35 4 5 3 43 43 35 38 38 28 36 44 34 38 38 28 36 44 34 9 9 19 19 9 9 19 19 9 9 19 19 10 10 8 17 10 10 8 17 10 10 24 16 10 10 24 16 10 10 8 13 10 10 8 13 10 10 23 12 10 10 23 12 23 23 22 22 23 23 22 22 8 23 8 22 8 23 8 22 10 10 8 20 10 10 8 20 10 10 8 18 10 10 8 18 11 11 8 15 11 11 8 15 11 11 8 14 11 11 8 14 10 10 23 23 10 10 23 23 10 10 23 23 11 11 8 21 11 11 8 21 1 2 25 25 1 2 25 25 10 10 8 23 10 10 8 23",
+   "proposals": 284,
+   "sha256": "60a75455d691a3d7e93fe12cae2f45cda820c96a5a665770c75681885f39e0d6",
+   "shapes": {
+    "refused: (#,#) touches no wire, component pin or net label. A coordinate endpoint must land on one; to end a wire at a free point, place a net label there first, and to turn a corner there, give it as a waypoint instead.": 2,
+    "refused: Cannot connect PIN to (#,#): both endpoints resolve to the same coordinate (#,#).": 2,
+    "refused: Cannot connect PIN to (#,#): the requested route has zero length after deduplicating waypoints.": 2,
+    "refused: Cannot connect PIN to net:NAME: the requested route has zero length after deduplicating waypoints.": 2,
+    "refused: Cannot connect net:NAME to PIN: both endpoints resolve to the same coordinate (#,#).": 2,
+    "refused: Cannot connect net:NAME to PIN: the requested route has zero length after deduplicating waypoints.": 2,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#), (#,#), (#,#), (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 12,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 48,
+    "refused: Refused to connect PIN to (#,#):\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 22,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026', '\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 7,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 35,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 12,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 6,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 6,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 16,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 4,
+    "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 4,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and net:NAME is on net ['\u2026', '\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 3,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and net:NAME is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 9,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 1,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 1,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 3,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 3,
+    "refused: Refused to connect PIN to net:NAME: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 2,
+    "refused: Refused to connect net:NAME to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 7,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 net:NAME is on net ['\u2026', '\u2026', '\u2026'] and PIN is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 6,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 net:NAME is on net ['\u2026', '\u2026'] and PIN is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 18,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 6,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 4,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 1,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect net:NAME to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 4,
+    "routed": 6
    }
   },
   "fixtures/ltspice_bridge_recorded/inputs/micro_sign.asc": {
@@ -7133,6 +7438,88 @@
     "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 net:NAME is on net ['\u2026'] and PIN is on net ['\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 12,
     "refused: Refused to connect net:NAME to PIN: this is a same-instance wire \u2014 it ties two pins of the same component M# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 5,
     "routed": 7
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/point_ground_then_label.asc": {
+   "asked_sha256": "92ff15e8c77d62396c414402f26caefc4500a1cbbf9f4ef624df82d0b90d3b8d",
+   "order": "8 9 8 9 9 9 7 8 8 0 0 8 9 8 7 8 8 9 9 9 0 0 9 9 9 7 8 8 8 9 8 0 0 7 8 8 9 9 9 8 9 8 0 0 3 3 3 3 3 3 3 3 3 3 3 3 4 4 4 4 4 4 4 4 4 4 4 4 1 2 6 6 9 9 5 6 1 2 6 6 9 9 5 6 6 6 1 2 5 6 9 9 9 9 5 6 1 2 6 6 5 6 9 9 6 6 1 2",
+   "proposals": 108,
+   "sha256": "d84236168a7fb4eb817acc5b0af70cb568cd3cfc18e3d3d5fec397a3be702748",
+   "shapes": {
+    "refused: (#,#) touches no wire, component pin or net label. A coordinate endpoint must land on one; to end a wire at a free point, place a net label there first, and to turn a corner there, give it as a waypoint instead.": 8,
+    "refused: Cannot connect PIN to (#,#): both endpoints resolve to the same coordinate (#,#).": 5,
+    "refused: Cannot connect PIN to (#,#): the requested route has zero length after deduplicating waypoints.": 5,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 12,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 12,
+    "refused: Refused to connect PIN to (#,#):\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 5,
+    "refused: Refused to connect PIN to (#,#): this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 15,
+    "refused: Refused to connect PIN to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 16,
+    "routed": 26
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/point_label_then_ground.asc": {
+   "asked_sha256": "d2d66184bd65fa5ccf0ecf2d50c3d76ccab7c66cbc8d98dd60629fe5d3fb1b43",
+   "order": "8 9 8 9 9 9 7 8 8 0 0 8 9 8 7 8 8 9 9 9 0 0 9 9 9 7 8 8 8 9 8 0 0 7 8 8 9 9 9 8 9 8 0 0 4 4 4 4 4 4 4 4 4 4 4 4 3 3 3 3 3 3 3 3 3 3 3 3 1 2 6 6 9 9 5 6 1 2 6 6 9 9 5 6 6 6 1 2 5 6 9 9 9 9 5 6 1 2 6 6 5 6 9 9 6 6 1 2",
+   "proposals": 108,
+   "sha256": "9910dd568eb8a0cf0fb0aaae0075c0a5aa807317e1d4e21bd124868e73b27945",
+   "shapes": {
+    "refused: (#,#) touches no wire, component pin or net label. A coordinate endpoint must land on one; to end a wire at a free point, place a net label there first, and to turn a corner there, give it as a waypoint instead.": 8,
+    "refused: Cannot connect PIN to (#,#): both endpoints resolve to the same coordinate (#,#).": 5,
+    "refused: Cannot connect PIN to (#,#): the requested route has zero length after deduplicating waypoints.": 5,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 12,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 12,
+    "refused: Refused to connect PIN to (#,#):\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 5,
+    "refused: Refused to connect PIN to (#,#): this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 15,
+    "refused: Refused to connect PIN to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 16,
+    "routed": 26
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/point_two_labels_shared_first.asc": {
+   "asked_sha256": "814b6ba75d1fc4d73e3c8a964e82d7a6f06f7f6a38c20e560673d192d30e78f6",
+   "order": "10 14 10 14 14 14 9 10 10 0 0 10 14 10 9 10 10 14 14 14 0 0 14 14 14 9 10 10 10 14 10 0 0 9 10 10 14 14 14 10 14 10 0 0 6 6 6 6 6 6 6 6 6 6 6 6 4 5 3 13 13 11 14 14 14 12 13 11 6 6 6 6 6 6 6 6 6 6 6 6 1 2 8 8 14 14 7 8 1 2 8 8 14 14 7 8 8 8 1 2 7 8 14 14 14 14 7 8 1 2 8 8 7 8 14 14 8 8 1 2",
+   "proposals": 120,
+   "sha256": "dd2dc607ebb5df51caf3cdd51d8329bcc77a073e1c0388d1293ec90749b799db",
+   "shapes": {
+    "refused: (#,#) touches no wire, component pin or net label. A coordinate endpoint must land on one; to end a wire at a free point, place a net label there first, and to turn a corner there, give it as a waypoint instead.": 8,
+    "refused: Cannot connect PIN to (#,#): both endpoints resolve to the same coordinate (#,#).": 5,
+    "refused: Cannot connect PIN to (#,#): the requested route has zero length after deduplicating waypoints.": 5,
+    "refused: Cannot connect PIN to net:NAME: the requested route has zero length after deduplicating waypoints.": 1,
+    "refused: Cannot connect net:NAME to PIN: both endpoints resolve to the same coordinate (#,#).": 1,
+    "refused: Cannot connect net:NAME to PIN: the requested route has zero length after deduplicating waypoints.": 1,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 24,
+    "refused: Refused to connect PIN to (#,#):\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 5,
+    "refused: Refused to connect PIN to (#,#): this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 15,
+    "refused: Refused to connect PIN to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 16,
+    "refused: Refused to connect PIN to net:NAME: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 2,
+    "refused: Refused to connect net:NAME to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 1,
+    "refused: Refused to connect net:NAME to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 3,
+    "routed": 29
+   }
+  },
+  "fixtures/ltspice_recorded/inputs/connectivity/point_two_labels_shared_last.asc": {
+   "asked_sha256": "e6081b9eccd73a9acccd93eea92514ed396caa2feed57ce0cf851e774d14c69d",
+   "order": "10 14 10 14 14 14 9 10 10 0 0 10 14 10 9 10 10 14 14 14 0 0 14 14 14 9 10 10 10 14 10 0 0 9 10 10 14 14 14 10 14 10 0 0 4 5 3 13 13 11 14 14 14 12 13 11 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 1 2 8 8 14 14 7 8 1 2 8 8 14 14 7 8 8 8 1 2 7 8 14 14 14 14 7 8 1 2 8 8 7 8 14 14 8 8 1 2",
+   "proposals": 120,
+   "sha256": "1e99245e9c3eda8a59fb0e0021003e96137c4168eaf1625b1028f1c5dab97f44",
+   "shapes": {
+    "refused: (#,#) touches no wire, component pin or net label. A coordinate endpoint must land on one; to end a wire at a free point, place a net label there first, and to turn a corner there, give it as a waypoint instead.": 8,
+    "refused: Cannot connect PIN to (#,#): both endpoints resolve to the same coordinate (#,#).": 5,
+    "refused: Cannot connect PIN to (#,#): the requested route has zero length after deduplicating waypoints.": 5,
+    "refused: Cannot connect PIN to net:NAME: the requested route has zero length after deduplicating waypoints.": 1,
+    "refused: Cannot connect net:NAME to PIN: both endpoints resolve to the same coordinate (#,#).": 1,
+    "refused: Cannot connect net:NAME to PIN: the requested route has zero length after deduplicating waypoints.": 1,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 24,
+    "refused: Refused to connect PIN to (#,#):\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 5,
+    "refused: Refused to connect PIN to (#,#): this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 15,
+    "refused: Refused to connect PIN to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 4,
+    "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 16,
+    "refused: Refused to connect PIN to net:NAME: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 2,
+    "refused: Refused to connect net:NAME to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 1,
+    "refused: Refused to connect net:NAME to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 3,
+    "routed": 29
    }
   },
   "fixtures/ltspice_recorded/inputs/connectivity/same_instance_bare.asc": {
@@ -9464,6 +9851,59 @@
     "routed: joins its net by waypoint": 1
    }
   },
+  "fixtures/ltspice_recorded/inputs/save/labels_on_one_point.asc": {
+   "asked_sha256": "6502999b7918448d0954763e51607f8f90388b78f98b7bb414bec1e08cee22f7",
+   "order": "26 44 26 9 10 0 26 44 26 8 8 0 37 37 27 39 39 32 37 37 27 39 39 32 37 37 27 39 39 32 6 6 6 6 6 6 38 38 28 36 42 30 38 38 28 42 41 29 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 6 6 6 6 6 6 38 38 28 36 44 33 38 38 28 36 44 33 38 38 28 36 40 31 38 38 28 36 40 31 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 38 38 28 40 40 34 7 7 7 7 7 7 4 5 3 43 43 35 4 5 3 43 43 35 38 38 28 36 44 34 38 38 28 36 44 34 9 9 19 19 9 9 19 19 9 9 19 19 10 10 8 17 10 10 8 17 10 10 24 16 10 10 24 16 10 10 8 13 10 10 8 13 10 10 23 12 10 10 23 12 23 23 22 22 23 23 22 22 8 23 8 22 8 23 8 22 10 10 8 20 10 10 8 20 10 10 8 18 10 10 8 18 11 11 8 15 11 11 8 15 11 11 8 14 11 11 8 14 10 10 23 23 10 10 23 23 10 10 23 23 11 11 8 21 11 11 8 21 1 2 25 25 1 2 25 25 10 10 8 23 10 10 8 23",
+   "proposals": 284,
+   "sha256": "60a75455d691a3d7e93fe12cae2f45cda820c96a5a665770c75681885f39e0d6",
+   "shapes": {
+    "refused: (#,#) touches no wire, component pin or net label. A coordinate endpoint must land on one; to end a wire at a free point, place a net label there first, and to turn a corner there, give it as a waypoint instead.": 2,
+    "refused: Cannot connect PIN to (#,#): both endpoints resolve to the same coordinate (#,#).": 2,
+    "refused: Cannot connect PIN to (#,#): the requested route has zero length after deduplicating waypoints.": 2,
+    "refused: Cannot connect PIN to net:NAME: the requested route has zero length after deduplicating waypoints.": 2,
+    "refused: Cannot connect net:NAME to PIN: both endpoints resolve to the same coordinate (#,#).": 2,
+    "refused: Cannot connect net:NAME to PIN: the requested route has zero length after deduplicating waypoints.": 2,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#), (#,#), (#,#), (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 12,
+    "refused: Multiple '\u2026' labels found at: (#,#), (#,#). Give the one you mean by its point, PIN. {'\u2026': #, '\u2026': #}, or a component pin (PIN) on its net.": 48,
+    "refused: Refused to connect PIN to (#,#):\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 22,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026', '\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 7,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 35,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and (#,#) is on net ['\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 12,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 6,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 6,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 16,
+    "refused: Refused to connect PIN to (#,#): Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to (#,#): this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 4,
+    "refused: Refused to connect PIN to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 4,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and net:NAME is on net ['\u2026', '\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 3,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 PIN is on net ['\u2026', '\u2026'] and net:NAME is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 9,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 1,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 1,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 3,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect PIN to net:NAME: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 3,
+    "refused: Refused to connect PIN to net:NAME: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 2,
+    "refused: Refused to connect net:NAME to PIN:\n  Diagonal wire (#,#)->(#,#): not orthogonal\n\nFix the route with different waypoints to avoid these issues.": 7,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 net:NAME is on net ['\u2026', '\u2026', '\u2026'] and PIN is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 6,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 net:NAME is on net ['\u2026', '\u2026'] and PIN is on net ['\u2026', '\u2026']. Connecting them would short the two named nets. To join them on purpose, give both the same name: remove one side'\u2026's name; no wire is needed.": 18,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026', '\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 6,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 4,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026', '\u2026'] to the merged net). Reroute to avoid the labelled wire.": 1,
+    "refused: Refused to connect net:NAME to PIN: Net-label conflict \u2014 the proposed route would merge named nets ['\u2026', '\u2026'] (a label on a mid-segment of the wire path adds ['\u2026'] to the merged net). Reroute to avoid the labelled wire.": 2,
+    "refused: Refused to connect net:NAME to PIN: this is a same-instance wire \u2014 it ties two pins of the same component R# (PIN and PIN). LTspice drops such a wire from the exported netlist, so the tie would have no electrical effect. To tie two pins of one component: route the wire so it bends out of line with the two pins (a waypoint that stays collinear with them is merged back into a straight wire and still dropped; the bend must leave that line), or drop the wire and give both pins the same net label via the edit_schematic add_net_label op (same-name labels merge into one net).": 4,
+    "routed": 6
+   }
+  },
   "fixtures/ltspice_recorded/inputs/save/shuffled.asc": {
    "asked_sha256": "8091ae98d760320408f2c1f705ad4a0b5e53149d898e725b0dd8d09f79dcfaa3",
    "order": "9 13 9 9 13 9 13 13 13 6 7 8 0 0 9 13 9 9 13 9 9 13 9 6 8 8 0 0 9 13 9 9 13 9 9 13 9 6 8 7 0 0 13 13 13 9 13 9 9 13 9 6 7 8 0 0 11 13 10 11 13 10 11 13 14 11 13 10 12 12 10 4 5 3 12 12 10 12 12 10 6 8 6 8 6 7 6 8 8 8 1 2 8 8 8 8",
@@ -9486,6 +9926,13 @@
     "routed": 20,
     "routed: joins its net by waypoint": 1
    }
+  },
+  "fixtures/ltspice_recorded/inputs/save/two_labels_on_a_point.asc": {
+   "asked_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "order": "",
+   "proposals": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "shapes": {}
   },
   "fixtures/ltspice_recorded/inputs/search/named_subfolder.asc": {
    "asked_sha256": "e7c473994bd83e7fb2485e579ca40a2fdd4ecb83e170974c5b990467889ab98e",
@@ -9632,6 +10079,13 @@
     "routed: joins its net by waypoint": 1
    }
   },
+  "fixtures/ltspice_recorded/ltspice17/save/two_labels_on_a_point.asc": {
+   "asked_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "order": "",
+   "proposals": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "shapes": {}
+  },
   "fixtures/ltspice_recorded/ltspice26/save/built.asc": {
    "asked_sha256": "a7fd3c0c2de7f6064d4d0ab97ab03b80369e0d0e8d302086ba637f7a4ec73ee0",
    "order": "9 13 9 9 13 9 9 13 9 6 7 8 0 0 9 13 9 13 13 13 9 13 9 6 8 7 0 0 9 13 9 13 13 13 9 13 9 6 8 7 0 0 9 13 9 9 13 9 9 13 9 6 8 8 0 0 12 12 10 12 12 10 12 12 10 4 5 3 11 13 14 11 13 10 11 13 10 11 13 10 8 8 8 8 8 8 1 2 6 7 6 8 6 8 6 8",
@@ -9757,6 +10211,13 @@
     "routed": 20,
     "routed: joins its net by waypoint": 1
    }
+  },
+  "fixtures/ltspice_recorded/ltspice26/save/two_labels_on_a_point.asc": {
+   "asked_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "order": "",
+   "proposals": 0,
+   "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "shapes": {}
   },
   "fixtures/nmos4_mirrored_quarter_turns.asc": {
    "asked_sha256": "08a276c7dd28dc5a3844e43213fe5f8d7d74f65405642ca68c81d5f1fa3edef5",

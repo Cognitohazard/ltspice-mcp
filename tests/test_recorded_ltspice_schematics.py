@@ -565,6 +565,36 @@ async def test_an_edit_that_changes_a_label_only_pins_net_names_lists_the_pin(
 
 
 @pytest.mark.parametrize("build", rec.BUILDS)
+@pytest.mark.parametrize(
+    ("name", "r1", "r2"),
+    [
+        ("point_two_labels_shared_first", "b", "a"),
+        ("point_two_labels_shared_last", "a", "a"),
+        ("point_ground_then_label", "b", "b"),
+        ("point_label_then_ground", "0", "b"),
+    ],
+)
+def test_an_export_names_a_point_by_the_last_label_on_it(build: str, name: str, r1: str, r2: str):
+    """R1 has two labels on its pin, and R2 one that spells the first or the
+    last of them. The label that is not the last joins nothing: R1 is on R2's
+    node only where they share the last one. The server's own reading of these
+    nets differs, as the cells of the sheet-net grid declare."""
+    cards = {part: exported_card(build, f"connectivity/{name}", part) for part in ("R1", "R2")}
+    assert [list(card.nodes) for card in cards.values()] == [[r1, "0"], [r2, "0"]]
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
+def test_a_sheet_with_a_symbol_the_build_does_not_find_is_not_netlisted(build: str):
+    entry = rec.entry(build, "connectivity/missing_symbol")
+    assert entry["written"] == [] and entry["outputs"] == {}
+    # XVII says so in a box; LTspice 26 ends with a code and says nothing.
+    if rec.generation(build) == "xvii":
+        assert "Couldn't find symbol(s):\n   nowhere_to_be_found" in entry["dialog"]
+    else:
+        assert "dialog" not in entry and entry["exit_code"] not in (0, None)
+
+
+@pytest.mark.parametrize("build", rec.BUILDS)
 async def test_a_name_on_no_net_is_refused_alike_on_a_sheet_and_on_its_export(
     build: str, state_no_sim: SessionState, work_dir: Path
 ):

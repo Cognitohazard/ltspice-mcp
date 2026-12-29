@@ -874,6 +874,7 @@ async def test_layout_and_quality_hold_the_rules_an_edit_reports_too(
     assert by_rule["label_over_component"]["at"]["x"] == 100
     # Each reply lists the rules its check ran and no others, zero included.
     assert layout["rules_run"] == {
+        "labels_on_one_point": 0,
         "joined_at_crossing": 0,
         "pin_inside_wire": 0,
         "unjoined_crossing": 0,
@@ -1698,7 +1699,9 @@ def test_two_unparseable_decks_are_not_equivalent(work_dir):
     assert vc._outcome(ran, {"compare"}) == "partial"
 
 
-async def test_unreadable_reference_contract_differs_by_mode_as_documented(state_no_sim, work_dir, monkeypatch):
+async def test_unreadable_reference_contract_differs_by_mode_as_documented(
+    state_no_sim, work_dir, monkeypatch
+):
     """The two modes answer an unreadable reference differently, on purpose, and
     ``compare.mode``'s description promises exactly this. Equivalence cannot build
     a comparison at all — isomorphism is undefined without both graphs — so it

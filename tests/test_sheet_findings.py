@@ -33,12 +33,12 @@ def only(view: SheetView, rule: str) -> list[Finding]:
     return findings(view, [rule])
 
 
-
 def _opamp_of_u1(at: tuple[int, int]) -> UnresolvedSymbol:
     """Symbol 'opamp', not found beside a sheet, placed by U1 at ``at``."""
     return UnresolvedSymbol.of(
         "opamp", None, ((Path("sheets"), "schematic-local"),), parts=(("U1", at),)
     )
+
 
 class TestTheRegistry:
     def test_every_rule_either_tool_reports_is_in_it(self) -> None:
@@ -66,6 +66,7 @@ class TestTheRegistry:
                 "duplicate_parameter",
                 "subcircuit_value_slot",
                 "net_with_two_names",
+                "labels_on_one_point",
                 "joined_at_crossing",
                 "pin_inside_wire",
                 "unjoined_crossing",
@@ -99,6 +100,7 @@ class TestTheRegistry:
             "symbols": {"unresolved_symbol"},
             "export": {"dropped_wire", "net_with_two_names"},
             "layout": {
+                "labels_on_one_point",
                 "joined_at_crossing",
                 "pin_inside_wire",
                 "unjoined_crossing",
@@ -128,6 +130,7 @@ class TestTheRegistry:
         called = {rule.rule_id: rule.severity for rule in RULES.values()}
         assert called.pop("dropped_wire") == "warning"
         assert called.pop("subcircuit_value_slot") == "warning"
+        assert called.pop("labels_on_one_point") == "warning"
         assert called.pop("unresolved_symbol") == "error"
         assert called.pop("shared_reference") == "error"
         assert set(called.values()) == {"observation"}
@@ -471,6 +474,39 @@ class TestWhatJoinsAndWhatDoesNot:
         self, names: tuple[str, str]
     ) -> None:
         view = SheetView(wires=((0, 0, 64, 0),), labels=((0, 0, names[0]), (64, 0, names[1])))
+        assert only(view, "net_with_two_names") == []
+
+    def test_labels_of_two_names_on_one_point(self) -> None:
+        """LTspice 26.1.1 keeps the last as it opens the sheet, so the sheet's
+        other names are the only ones left to be a second name of the net."""
+        view = SheetView(
+            wires=((0, 0, 64, 0),), labels=((0, 0, "a"), (64, 0, "c"), (0, 0, "b"), (0, 0, "b"))
+        )
+        (found,) = only(view, "labels_on_one_point")
+        assert (found.points, found.facts) == (((0, 0),), {"names": ("a", "b"), "kept": "b"})
+        assert found.detail == (
+            "Labels 'a' and 'b' are on one point, (0,0); LTspice 26.1.1 keeps only the "
+            "last in the file, 'b', when it opens the sheet."
+        )
+        (net,) = only(view, "net_with_two_names")
+        assert net.facts == {"names": ("b", "c")}
+
+    @pytest.mark.parametrize(
+        ("texts", "names"),
+        [
+            (("a", "a"), None),
+            (("GND", "0"), None),
+            (("B", "b"), ("B", "b")),
+            (("a", "0"), ("a", "0")),
+            (("0", "a"), ("0", "a")),
+        ],
+    )
+    def test_which_labels_on_one_point_ltspice_tells_apart(
+        self, texts: tuple[str, str], names: tuple[str, str] | None
+    ) -> None:
+        view = SheetView(labels=((0, 0, texts[0]), (0, 0, texts[1])))
+        found = only(view, "labels_on_one_point")
+        assert [one.facts["names"] for one in found] == ([] if names is None else [names])
         assert only(view, "net_with_two_names") == []
 
     def test_a_label_on_a_crossing_joins_the_wires(self) -> None:

@@ -1,0 +1,5 @@
+* C:\recording\point_label_then_ground.asc
+R1 0 0 1k
+R2 b 0 2k
+.backanno
+.end

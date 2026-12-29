@@ -1254,6 +1254,1493 @@
    }
   ]
  },
+ "fixtures/ltspice_bridge_recorded/inputs/labels_on_one_point.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 320,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       512
+      ],
+      [
+       480,
+       512
+      ]
+     ],
+     "detail": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "wire_end",
+      "wire_start"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "net_with_two_names",
+    "severity": "observation",
+    "subject": "(320,512)"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "net_with_two_names",
+     "message": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "wire_end",
+      "wire_start"
+     ],
+     "points": [
+      {
+       "x": 320,
+       "y": 512
+      },
+      {
+       "x": 480,
+       "y": 512
+      }
+     ],
+     "x": 320,
+     "y": 512
+    },
+    {
+     "kept": "three",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'one', 'two' and 'three' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'three', when it opens the sheet.",
+     "names": [
+      "one",
+      "two",
+      "three"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kept": "after_ground",
+     "kind": "labels_on_one_point",
+     "message": "Labels '0' and 'after_ground' are on one point, (224,96); LTspice 26.1.1 keeps only the last in the file, 'after_ground', when it opens the sheet.",
+     "names": [
+      "0",
+      "after_ground"
+     ],
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kept": "0",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'before_ground' and '0' are on one point, (352,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "names": [
+      "before_ground",
+      "0"
+     ],
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kept": "b",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'B' and 'b' are on one point, (480,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "names": [
+      "B",
+      "b"
+     ],
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kept": "C",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'c' and 'C' are on one point, (608,96); LTspice 26.1.1 keeps only the last in the file, 'C', when it opens the sheet.",
+     "names": [
+      "c",
+      "C"
+     ],
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kept": "plain_last",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'port_first' and 'plain_last' are on one point, (352,224); LTspice 26.1.1 keeps only the last in the file, 'plain_last', when it opens the sheet.",
+     "names": [
+      "port_first",
+      "plain_last"
+     ],
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kept": "port_last",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'plain_first' and 'port_last' are on one point, (480,224); LTspice 26.1.1 keeps only the last in the file, 'port_last', when it opens the sheet.",
+     "names": [
+      "plain_first",
+      "port_last"
+     ],
+     "x": 480,
+     "y": 224
+    },
+    {
+     "kept": "again",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'again' and 'between' are on one point, (96,352); LTspice 26.1.1 keeps only the last in the file, 'again', when it opens the sheet.",
+     "names": [
+      "again",
+      "between"
+     ],
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kept": "pin_two",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'pin_one' and 'pin_two' are on one point, (96,512); LTspice 26.1.1 keeps only the last in the file, 'pin_two', when it opens the sheet.",
+     "names": [
+      "pin_one",
+      "pin_two"
+     ],
+     "x": 96,
+     "y": 512
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.B at (96,608)",
+     "pin": "R1.B",
+     "ref": "R1",
+     "x": 96,
+     "y": 608
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (160,96) meets no pin, net label, or other wire",
+     "x": 160,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (224,96)",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "after_ground",
+     "message": "Dangling label 'after_ground' at (224,96), which LTspice leaves out of the netlist",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "before_ground",
+     "message": "Dangling label 'before_ground' at (352,96), which LTspice leaves out of the netlist",
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (352,96)",
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "B",
+     "message": "Dangling label 'B' at (480,96)",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "b",
+     "message": "Dangling label 'b' at (480,96)",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "c",
+     "message": "Dangling label 'c' at (608,96)",
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "C",
+     "message": "Dangling label 'C' at (608,96)",
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "GND",
+     "message": "Dangling label 'GND' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "GND",
+     "message": "Dangling label 'GND' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port_first",
+     "message": "Dangling label 'port_first' at (352,224)",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "plain_last",
+     "message": "Dangling label 'plain_last' at (352,224), which LTspice leaves out of the netlist",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "plain_first",
+     "message": "Dangling label 'plain_first' at (480,224), which LTspice leaves out of the netlist",
+     "x": 480,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port_last",
+     "message": "Dangling label 'port_last' at (480,224)",
+     "x": 480,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "same_port",
+     "message": "Dangling label 'same_port' at (608,224)",
+     "x": 608,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "same_port",
+     "message": "Dangling label 'same_port' at (608,224)",
+     "x": 608,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "other_port",
+     "message": "Dangling label 'other_port' at (736,224)",
+     "x": 736,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "other_port",
+     "message": "Dangling label 'other_port' at (736,224)",
+     "x": 736,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "again",
+     "message": "Dangling label 'again' at (96,352)",
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "dangling_label",
+     "label": "between",
+     "message": "Dangling label 'between' at (96,352), which LTspice leaves out of the netlist",
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "dangling_label",
+     "label": "again",
+     "message": "Dangling label 'again' at (96,352)",
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "dangling_label",
+     "label": "both_ports",
+     "message": "Dangling label 'both_ports' at (224,352)",
+     "x": 224,
+     "y": 352
+    },
+    {
+     "kind": "dangling_label",
+     "label": "both_ports",
+     "message": "Dangling label 'both_ports' at (224,352)",
+     "x": 224,
+     "y": 352
+    },
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text 'after_ground' at (224,96) is drawn across the text 'before_ground' at (352,96)",
+     "other_text": "before_ground",
+     "points": [
+      {
+       "x": 224,
+       "y": 96
+      },
+      {
+       "x": 352,
+       "y": 96
+      }
+     ],
+     "text": "after_ground",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'again' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "again",
+     "points": [
+      {
+       "x": 96,
+       "y": 352
+      },
+      {
+       "x": 96,
+       "y": 352
+      }
+     ],
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "points": [
+      {
+       "x": 480,
+       "y": 96
+      },
+      {
+       "x": 480,
+       "y": 96
+      }
+     ],
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'both_ports' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "both_ports",
+     "points": [
+      {
+       "x": 224,
+       "y": 352
+      },
+      {
+       "x": 224,
+       "y": 352
+      }
+     ],
+     "x": 224,
+     "y": 352
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'c' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "c",
+     "points": [
+      {
+       "x": 608,
+       "y": 96
+      },
+      {
+       "x": 608,
+       "y": 96
+      }
+     ],
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'other_port' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "other_port",
+     "points": [
+      {
+       "x": 736,
+       "y": 224
+      },
+      {
+       "x": 736,
+       "y": 224
+      }
+     ],
+     "x": 736,
+     "y": 224
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'same_port' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "same_port",
+     "points": [
+      {
+       "x": 608,
+       "y": 224
+      },
+      {
+       "x": 608,
+       "y": 224
+      }
+     ],
+     "x": 608,
+     "y": 224
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 1,
+    "pins_total": 2,
+    "pins_wired": 0,
+    "wire_segments": 2
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'one', 'two' and 'three' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'three', when it opens the sheet.",
+     "kept": "three",
+     "names": [
+      "one",
+      "two",
+      "three"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Labels '0' and 'after_ground' are on one point, (224,96); LTspice 26.1.1 keeps only the last in the file, 'after_ground', when it opens the sheet.",
+     "kept": "after_ground",
+     "names": [
+      "0",
+      "after_ground"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Labels 'before_ground' and '0' are on one point, (352,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "kept": "0",
+     "names": [
+      "before_ground",
+      "0"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(352,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Labels 'B' and 'b' are on one point, (480,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "kept": "b",
+     "names": [
+      "B",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Labels 'c' and 'C' are on one point, (608,96); LTspice 26.1.1 keeps only the last in the file, 'C', when it opens the sheet.",
+     "kept": "C",
+     "names": [
+      "c",
+      "C"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(608,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Labels 'port_first' and 'plain_last' are on one point, (352,224); LTspice 26.1.1 keeps only the last in the file, 'plain_last', when it opens the sheet.",
+     "kept": "plain_last",
+     "names": [
+      "port_first",
+      "plain_last"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Labels 'plain_first' and 'port_last' are on one point, (480,224); LTspice 26.1.1 keeps only the last in the file, 'port_last', when it opens the sheet.",
+     "kept": "port_last",
+     "names": [
+      "plain_first",
+      "port_last"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(480,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Labels 'again' and 'between' are on one point, (96,352); LTspice 26.1.1 keeps only the last in the file, 'again', when it opens the sheet.",
+     "kept": "again",
+     "names": [
+      "again",
+      "between"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ]
+     ],
+     "detail": "Labels 'pin_one' and 'pin_two' are on one point, (96,512); LTspice 26.1.1 keeps only the last in the file, 'pin_two', when it opens the sheet.",
+     "kept": "pin_two",
+     "names": [
+      "pin_one",
+      "pin_two"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,512)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 608
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       608
+      ]
+     ],
+     "detail": "Floating pin: R1.B at (96,608)",
+     "pin": "R1.B",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 160,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       96
+      ]
+     ],
+     "detail": "Wire end at (160,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(160,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (224,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'after_ground' at (224,96), which LTspice leaves out of the netlist",
+     "label": "after_ground",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'before_ground' at (352,96), which LTspice leaves out of the netlist",
+     "label": "before_ground",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (352,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'B' at (480,96)",
+     "label": "B",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'b' at (480,96)",
+     "label": "b",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'c' at (608,96)",
+     "label": "c",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(608,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'C' at (608,96)",
+     "label": "C",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(608,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'GND' at (96,224)",
+     "label": "GND",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (96,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (224,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'GND' at (224,224)",
+     "label": "GND",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port_first' at (352,224)",
+     "label": "port_first",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'plain_last' at (352,224), which LTspice leaves out of the netlist",
+     "label": "plain_last",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'plain_first' at (480,224), which LTspice leaves out of the netlist",
+     "label": "plain_first",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port_last' at (480,224)",
+     "label": "port_last",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'same_port' at (608,224)",
+     "label": "same_port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(608,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'same_port' at (608,224)",
+     "label": "same_port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(608,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 736,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       736,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'other_port' at (736,224)",
+     "label": "other_port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(736,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 736,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       736,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'other_port' at (736,224)",
+     "label": "other_port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(736,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'again' at (96,352)",
+     "label": "again",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'between' at (96,352), which LTspice leaves out of the netlist",
+     "label": "between",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'again' at (96,352)",
+     "label": "again",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'both_ports' at (224,352)",
+     "label": "both_ports",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'both_ports' at (224,352)",
+     "label": "both_ports",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ],
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "The text 'after_ground' at (224,96) is drawn across the text 'before_ground' at (352,96)",
+     "other_text": "before_ground",
+     "refs": [],
+     "text": "after_ground"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ],
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Net 'again' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "again",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "again"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ],
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "b"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       352
+      ],
+      [
+       224,
+       352
+      ]
+     ],
+     "detail": "Net 'both_ports' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "both_ports",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "both_ports"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ],
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Net 'c' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "c",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "c"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 736,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       736,
+       224
+      ],
+      [
+       736,
+       224
+      ]
+     ],
+     "detail": "Net 'other_port' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "other_port",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "other_port"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       224
+      ],
+      [
+       608,
+       224
+      ]
+     ],
+     "detail": "Net 'same_port' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "same_port",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "same_port"
+   }
+  ]
+ },
  "fixtures/ltspice_bridge_recorded/inputs/micro_sign.asc": {
   "dropped_wire": [],
   "edit": {
@@ -3634,55 +5121,16 @@
   ]
  },
  "fixtures/ltspice_bridge_recorded/inputs/two_labels_on_a_point.asc": {
-  "dropped_wire": [
-   {
-    "at": {
-     "file": "two_labels_on_a_point.asc",
-     "x": 96,
-     "y": 96
-    },
-    "evidence": {
-     "coords": [
-      [
-       96,
-       96
-      ],
-      [
-       96,
-       96
-      ]
-     ],
-     "detail": "One net carries labels ['first', 'second']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
-     "names": [
-      "first",
-      "second"
-     ],
-     "refs": []
-    },
-    "ok": false,
-    "rule_id": "net_with_two_names",
-    "severity": "observation",
-    "subject": "(96,96)"
-   }
-  ],
+  "dropped_wire": [],
   "edit": {
    "warnings": [
     {
-     "kind": "net_with_two_names",
-     "message": "One net carries labels ['first', 'second']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "kept": "second",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'first' and 'second' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'second', when it opens the sheet.",
      "names": [
       "first",
       "second"
-     ],
-     "points": [
-      {
-       "x": 96,
-       "y": 96
-      },
-      {
-       "x": 96,
-       "y": 96
-      }
      ],
      "x": 96,
      "y": 96
@@ -3736,6 +5184,32 @@
    }
   },
   "verify": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'first' and 'second' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'second', when it opens the sheet.",
+     "kept": "second",
+     "names": [
+      "first",
+      "second"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
    {
     "at": {
      "file": "two_labels_on_a_point.asc",
@@ -7460,6 +8934,185 @@
    }
   },
   "verify": []
+ },
+ "fixtures/ltspice_bridge_recorded/ltspice26/sheets/labels_on_one_point.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 320,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       512
+      ],
+      [
+       480,
+       512
+      ]
+     ],
+     "detail": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "wire_end",
+      "wire_start"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "net_with_two_names",
+    "severity": "observation",
+    "subject": "(320,512)"
+   }
+  ],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 560
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       560
+      ]
+     ],
+     "detail": "Symbol 'leg' of R1 at (96,560) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
+     "refs": [
+      "R1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "leg"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "leg"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 160,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       96
+      ]
+     ],
+     "count": 1,
+     "detail": "1 wire end meets no pin, net label or other wire: (160,96). R1 has no usable symbol, so its pins are not known and it may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(160,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ],
+      [
+       352,
+       96
+      ],
+      [
+       480,
+       96
+      ],
+      [
+       608,
+       96
+      ],
+      [
+       96,
+       224
+      ],
+      [
+       224,
+       224
+      ],
+      [
+       352,
+       224
+      ],
+      [
+       480,
+       224
+      ],
+      [
+       608,
+       224
+      ],
+      [
+       736,
+       224
+      ],
+      [
+       96,
+       352
+      ],
+      [
+       224,
+       352
+      ],
+      [
+       96,
+       512
+      ]
+     ],
+     "count": 13,
+     "detail": "13 net labels are on no wire and no pin: 'after_ground' at (224,96), '0' at (352,96), 'b' at (480,96), 'C' at (608,96), '0' at (96,224), '0' at (224,224), 'plain_last' at (352,224), 'port_last' at (480,224), 'same_port' at (608,224), 'other_port' at (736,224), 'again' at (96,352), 'both_ports' at (224,352), 'pin_two' at (96,512). R1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "after_ground",
+      "0",
+      "b",
+      "C",
+      "0",
+      "0",
+      "plain_last",
+      "port_last",
+      "same_port",
+      "other_port",
+      "again",
+      "both_ports",
+      "pin_two"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,96)"
+   }
+  ]
  },
  "fixtures/ltspice_bridge_recorded/ltspice26/sheets/micro_sign.asc": {
   "dropped_wire": [],
@@ -22315,6 +23968,95 @@
   },
   "verify": []
  },
+ "fixtures/ltspice_recorded/inputs/connectivity/missing_symbol.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 336
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       336
+      ]
+     ],
+     "detail": "Symbol 'nowhere_to_be_found' of X1 at (96,336) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). X1 has no known pins, so what they join is not checked.",
+     "refs": [
+      "X1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "nowhere_to_be_found"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "nowhere_to_be_found"
+   },
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       288
+      ]
+     ],
+     "count": 1,
+     "detail": "1 wire end meets no pin, net label or other wire: (96,288). X1 has no usable symbol, so its pins are not known and it may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "X1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(96,288)"
+   },
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 384
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       384
+      ]
+     ],
+     "count": 1,
+     "detail": "1 net label is on no wire and no pin: '0' at (96,384). X1 has no usable symbol, so its pins are not known and this label may be on one of them.",
+     "labels": [
+      "0"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "X1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,384)"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/connectivity/nmos4_bulk_to_source_straight.asc": {
   "dropped_wire": [
    {
@@ -23178,6 +24920,436 @@
     "rule_id": "floating_pin",
     "severity": "observation",
     "subject": "M1"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/point_ground_then_label.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kept": "b",
+     "kind": "labels_on_one_point",
+     "message": "Labels '0' and 'b' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "names": [
+      "0",
+      "b"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 288,
+       "y": 96
+      }
+     ],
+     "x": 96,
+     "y": 96
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 4,
+    "pins_total": 4,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "point_ground_then_label.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels '0' and 'b' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "kept": "b",
+     "names": [
+      "0",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "point_ground_then_label.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       288,
+       96
+      ]
+     ],
+     "detail": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "b"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/point_label_then_ground.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kept": "0",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'b' and '0' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "names": [
+      "b",
+      "0"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 288,
+       "y": 96
+      }
+     ],
+     "x": 96,
+     "y": 96
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 4,
+    "pins_total": 4,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "point_label_then_ground.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'b' and '0' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "kept": "0",
+     "names": [
+      "b",
+      "0"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "point_label_then_ground.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       288,
+       96
+      ]
+     ],
+     "detail": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "b"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/point_two_labels_shared_first.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "point_two_labels_shared_first.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       288,
+       96
+      ]
+     ],
+     "detail": "One net carries labels ['a', 'b']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "a",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "net_with_two_names",
+    "severity": "observation",
+    "subject": "(96,96)"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "net_with_two_names",
+     "message": "One net carries labels ['a', 'b']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "a",
+      "b"
+     ],
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 288,
+       "y": 96
+      }
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kept": "b",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'a' and 'b' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "names": [
+      "a",
+      "b"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 288,
+       "y": 96
+      }
+     ],
+     "x": 96,
+     "y": 96
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 4,
+    "pins_total": 4,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "point_two_labels_shared_first.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'a' and 'b' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "kept": "b",
+     "names": [
+      "a",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "point_two_labels_shared_first.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       288,
+       96
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/connectivity/point_two_labels_shared_last.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kept": "a",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'b' and 'a' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'a', when it opens the sheet.",
+     "names": [
+      "b",
+      "a"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "points": [
+      {
+       "x": 96,
+       "y": 96
+      },
+      {
+       "x": 288,
+       "y": 96
+      }
+     ],
+     "x": 96,
+     "y": 96
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 4,
+    "pins_total": 4,
+    "pins_wired": 0,
+    "wire_segments": 0
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "point_two_labels_shared_last.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'b' and 'a' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'a', when it opens the sheet.",
+     "kept": "a",
+     "names": [
+      "b",
+      "a"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "point_two_labels_shared_last.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ],
+      [
+       288,
+       96
+      ]
+     ],
+     "detail": "Net 'a' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "a",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "a"
    }
   ]
  },
@@ -126868,6 +129040,1584 @@
   },
   "verify": []
  },
+ "fixtures/ltspice_recorded/inputs/save/labels_on_one_point.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 320,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       512
+      ],
+      [
+       480,
+       512
+      ]
+     ],
+     "detail": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "wire_end",
+      "wire_start"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "net_with_two_names",
+    "severity": "observation",
+    "subject": "(320,512)"
+   }
+  ],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "net_with_two_names",
+     "message": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "wire_end",
+      "wire_start"
+     ],
+     "points": [
+      {
+       "x": 320,
+       "y": 512
+      },
+      {
+       "x": 480,
+       "y": 512
+      }
+     ],
+     "x": 320,
+     "y": 512
+    },
+    {
+     "kept": "three",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'one', 'two' and 'three' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'three', when it opens the sheet.",
+     "names": [
+      "one",
+      "two",
+      "three"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kept": "after_ground",
+     "kind": "labels_on_one_point",
+     "message": "Labels '0' and 'after_ground' are on one point, (224,96); LTspice 26.1.1 keeps only the last in the file, 'after_ground', when it opens the sheet.",
+     "names": [
+      "0",
+      "after_ground"
+     ],
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kept": "0",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'before_ground' and '0' are on one point, (352,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "names": [
+      "before_ground",
+      "0"
+     ],
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kept": "b",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'B' and 'b' are on one point, (480,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "names": [
+      "B",
+      "b"
+     ],
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kept": "C",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'c' and 'C' are on one point, (608,96); LTspice 26.1.1 keeps only the last in the file, 'C', when it opens the sheet.",
+     "names": [
+      "c",
+      "C"
+     ],
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kept": "plain_last",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'port_first' and 'plain_last' are on one point, (352,224); LTspice 26.1.1 keeps only the last in the file, 'plain_last', when it opens the sheet.",
+     "names": [
+      "port_first",
+      "plain_last"
+     ],
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kept": "port_last",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'plain_first' and 'port_last' are on one point, (480,224); LTspice 26.1.1 keeps only the last in the file, 'port_last', when it opens the sheet.",
+     "names": [
+      "plain_first",
+      "port_last"
+     ],
+     "x": 480,
+     "y": 224
+    },
+    {
+     "kept": "again",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'again' and 'between' are on one point, (96,352); LTspice 26.1.1 keeps only the last in the file, 'again', when it opens the sheet.",
+     "names": [
+      "again",
+      "between"
+     ],
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kept": "pin_two",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'pin_one' and 'pin_two' are on one point, (96,512); LTspice 26.1.1 keeps only the last in the file, 'pin_two', when it opens the sheet.",
+     "names": [
+      "pin_one",
+      "pin_two"
+     ],
+     "x": 96,
+     "y": 512
+    },
+    {
+     "kind": "floating_pin",
+     "message": "Floating pin: R1.B at (96,608)",
+     "pin": "R1.B",
+     "ref": "R1",
+     "x": 96,
+     "y": 608
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (160,96) meets no pin, net label, or other wire",
+     "x": 160,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (224,96)",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "after_ground",
+     "message": "Dangling label 'after_ground' at (224,96), which LTspice leaves out of the netlist",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "before_ground",
+     "message": "Dangling label 'before_ground' at (352,96), which LTspice leaves out of the netlist",
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (352,96)",
+     "x": 352,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "B",
+     "message": "Dangling label 'B' at (480,96)",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "b",
+     "message": "Dangling label 'b' at (480,96)",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "c",
+     "message": "Dangling label 'c' at (608,96)",
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "C",
+     "message": "Dangling label 'C' at (608,96)",
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "GND",
+     "message": "Dangling label 'GND' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "GND",
+     "message": "Dangling label 'GND' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port_first",
+     "message": "Dangling label 'port_first' at (352,224)",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "plain_last",
+     "message": "Dangling label 'plain_last' at (352,224), which LTspice leaves out of the netlist",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "plain_first",
+     "message": "Dangling label 'plain_first' at (480,224), which LTspice leaves out of the netlist",
+     "x": 480,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port_last",
+     "message": "Dangling label 'port_last' at (480,224)",
+     "x": 480,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "same_port",
+     "message": "Dangling label 'same_port' at (608,224)",
+     "x": 608,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "same_port",
+     "message": "Dangling label 'same_port' at (608,224)",
+     "x": 608,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "other_port",
+     "message": "Dangling label 'other_port' at (736,224)",
+     "x": 736,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "other_port",
+     "message": "Dangling label 'other_port' at (736,224)",
+     "x": 736,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "again",
+     "message": "Dangling label 'again' at (96,352)",
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "dangling_label",
+     "label": "between",
+     "message": "Dangling label 'between' at (96,352), which LTspice leaves out of the netlist",
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "dangling_label",
+     "label": "again",
+     "message": "Dangling label 'again' at (96,352)",
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "dangling_label",
+     "label": "both_ports",
+     "message": "Dangling label 'both_ports' at (224,352)",
+     "x": 224,
+     "y": 352
+    },
+    {
+     "kind": "dangling_label",
+     "label": "both_ports",
+     "message": "Dangling label 'both_ports' at (224,352)",
+     "x": 224,
+     "y": 352
+    },
+    {
+     "kind": "sheet_text_overlap",
+     "message": "The text 'after_ground' at (224,96) is drawn across the text 'before_ground' at (352,96)",
+     "other_text": "before_ground",
+     "points": [
+      {
+       "x": 224,
+       "y": 96
+      },
+      {
+       "x": 352,
+       "y": 96
+      }
+     ],
+     "text": "after_ground",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'again' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "again",
+     "points": [
+      {
+       "x": 96,
+       "y": 352
+      },
+      {
+       "x": 96,
+       "y": 352
+      }
+     ],
+     "x": 96,
+     "y": 352
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "points": [
+      {
+       "x": 480,
+       "y": 96
+      },
+      {
+       "x": 480,
+       "y": 96
+      }
+     ],
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'both_ports' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "both_ports",
+     "points": [
+      {
+       "x": 224,
+       "y": 352
+      },
+      {
+       "x": 224,
+       "y": 352
+      }
+     ],
+     "x": 224,
+     "y": 352
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'c' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "c",
+     "points": [
+      {
+       "x": 608,
+       "y": 96
+      },
+      {
+       "x": 608,
+       "y": 96
+      }
+     ],
+     "x": 608,
+     "y": 96
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'other_port' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "other_port",
+     "points": [
+      {
+       "x": 736,
+       "y": 224
+      },
+      {
+       "x": 736,
+       "y": 224
+      }
+     ],
+     "x": 736,
+     "y": 224
+    },
+    {
+     "kind": "label_island",
+     "message": "Net 'same_port' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "same_port",
+     "points": [
+      {
+       "x": 608,
+       "y": 224
+      },
+      {
+       "x": 608,
+       "y": 224
+      }
+     ],
+     "x": 608,
+     "y": 224
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 1,
+    "pins_total": 2,
+    "pins_wired": 0,
+    "wire_segments": 2
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'one', 'two' and 'three' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'three', when it opens the sheet.",
+     "kept": "three",
+     "names": [
+      "one",
+      "two",
+      "three"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Labels '0' and 'after_ground' are on one point, (224,96); LTspice 26.1.1 keeps only the last in the file, 'after_ground', when it opens the sheet.",
+     "kept": "after_ground",
+     "names": [
+      "0",
+      "after_ground"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Labels 'before_ground' and '0' are on one point, (352,96); LTspice 26.1.1 keeps only the last in the file, '0', when it opens the sheet.",
+     "kept": "0",
+     "names": [
+      "before_ground",
+      "0"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(352,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Labels 'B' and 'b' are on one point, (480,96); LTspice 26.1.1 keeps only the last in the file, 'b', when it opens the sheet.",
+     "kept": "b",
+     "names": [
+      "B",
+      "b"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Labels 'c' and 'C' are on one point, (608,96); LTspice 26.1.1 keeps only the last in the file, 'C', when it opens the sheet.",
+     "kept": "C",
+     "names": [
+      "c",
+      "C"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(608,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Labels 'port_first' and 'plain_last' are on one point, (352,224); LTspice 26.1.1 keeps only the last in the file, 'plain_last', when it opens the sheet.",
+     "kept": "plain_last",
+     "names": [
+      "port_first",
+      "plain_last"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Labels 'plain_first' and 'port_last' are on one point, (480,224); LTspice 26.1.1 keeps only the last in the file, 'port_last', when it opens the sheet.",
+     "kept": "port_last",
+     "names": [
+      "plain_first",
+      "port_last"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(480,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Labels 'again' and 'between' are on one point, (96,352); LTspice 26.1.1 keeps only the last in the file, 'again', when it opens the sheet.",
+     "kept": "again",
+     "names": [
+      "again",
+      "between"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       512
+      ]
+     ],
+     "detail": "Labels 'pin_one' and 'pin_two' are on one point, (96,512); LTspice 26.1.1 keeps only the last in the file, 'pin_two', when it opens the sheet.",
+     "kept": "pin_two",
+     "names": [
+      "pin_one",
+      "pin_two"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,512)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 608
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       608
+      ]
+     ],
+     "detail": "Floating pin: R1.B at (96,608)",
+     "pin": "R1.B",
+     "refs": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 160,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       96
+      ]
+     ],
+     "detail": "Wire end at (160,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(160,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (224,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'after_ground' at (224,96), which LTspice leaves out of the netlist",
+     "label": "after_ground",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'before_ground' at (352,96), which LTspice leaves out of the netlist",
+     "label": "before_ground",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "Dangling label '0' at (352,96)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'B' at (480,96)",
+     "label": "B",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'b' at (480,96)",
+     "label": "b",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'c' at (608,96)",
+     "label": "c",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(608,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Dangling label 'C' at (608,96)",
+     "label": "C",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(608,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'GND' at (96,224)",
+     "label": "GND",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (96,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (224,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'GND' at (224,224)",
+     "label": "GND",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port_first' at (352,224)",
+     "label": "port_first",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'plain_last' at (352,224), which LTspice leaves out of the netlist",
+     "label": "plain_last",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'plain_first' at (480,224), which LTspice leaves out of the netlist",
+     "label": "plain_first",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port_last' at (480,224)",
+     "label": "port_last",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'same_port' at (608,224)",
+     "label": "same_port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(608,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'same_port' at (608,224)",
+     "label": "same_port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(608,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 736,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       736,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'other_port' at (736,224)",
+     "label": "other_port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(736,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 736,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       736,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'other_port' at (736,224)",
+     "label": "other_port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(736,224)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'again' at (96,352)",
+     "label": "again",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'between' at (96,352), which LTspice leaves out of the netlist",
+     "label": "between",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'again' at (96,352)",
+     "label": "again",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'both_ports' at (224,352)",
+     "label": "both_ports",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       352
+      ]
+     ],
+     "detail": "Dangling label 'both_ports' at (224,352)",
+     "label": "both_ports",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,352)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ],
+      [
+       352,
+       96
+      ]
+     ],
+     "detail": "The text 'after_ground' at (224,96) is drawn across the text 'before_ground' at (352,96)",
+     "other_text": "before_ground",
+     "refs": [],
+     "text": "after_ground"
+    },
+    "ok": false,
+    "rule_id": "sheet_text_overlap",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       352
+      ],
+      [
+       96,
+       352
+      ]
+     ],
+     "detail": "Net 'again' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "again",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "again"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ],
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Net 'b' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "b",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "b"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 352
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       352
+      ],
+      [
+       224,
+       352
+      ]
+     ],
+     "detail": "Net 'both_ports' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "both_ports",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "both_ports"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       96
+      ],
+      [
+       608,
+       96
+      ]
+     ],
+     "detail": "Net 'c' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "c",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "c"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 736,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       736,
+       224
+      ],
+      [
+       736,
+       224
+      ]
+     ],
+     "detail": "Net 'other_port' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "other_port",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "other_port"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 608,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       608,
+       224
+      ],
+      [
+       608,
+       224
+      ]
+     ],
+     "detail": "Net 'same_port' is connected by 2 net-label stubs and no drawn wire segment",
+     "net": "same_port",
+     "stub_count": 2
+    },
+    "ok": false,
+    "rule_id": "label_island",
+    "severity": "observation",
+    "subject": "same_port"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/save/missing_symbol.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 336
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       336
+      ]
+     ],
+     "detail": "Symbol 'nowhere_to_be_found' of X1 at (96,336) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). X1 has no known pins, so what they join is not checked.",
+     "refs": [
+      "X1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "nowhere_to_be_found"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "nowhere_to_be_found"
+   },
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "count": 1,
+     "detail": "1 pin has nothing else on its net: R1.A at (96,96). X1 has no usable symbol, so its pins are not known and this net may reach one of them.",
+     "pins": [
+      "R1.A"
+     ],
+     "refs": [
+      "R1"
+     ],
+     "unknown_pins": [
+      "X1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "floating_pin",
+    "severity": "observation",
+    "subject": "R1"
+   },
+   {
+    "at": {
+     "file": "missing_symbol.asc",
+     "x": 96,
+     "y": 288
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       288
+      ]
+     ],
+     "count": 1,
+     "detail": "1 wire end meets no pin, net label or other wire: (96,288). X1 has no usable symbol, so its pins are not known and it may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "X1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(96,288)"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/inputs/save/shuffled.asc": {
   "dropped_wire": [],
   "edit": {
@@ -126925,6 +130675,228 @@
     "rule_id": "sheet_text_overlap",
     "severity": "observation",
     "subject": "(16,48)"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/inputs/save/two_labels_on_a_point.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kept": "second",
+     "kind": "labels_on_one_point",
+     "message": "Labels 'first' and 'second' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'second', when it opens the sheet.",
+     "names": [
+      "first",
+      "second"
+     ],
+     "x": 96,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "GND",
+     "message": "Dangling label 'GND' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "gnd",
+     "message": "Dangling label 'gnd' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (352,224)",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port",
+     "message": "Dangling label 'port' at (480,224)",
+     "x": 480,
+     "y": 224
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 2
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       96
+      ]
+     ],
+     "detail": "Labels 'first' and 'second' are on one point, (96,96); LTspice 26.1.1 keeps only the last in the file, 'second', when it opens the sheet.",
+     "kept": "second",
+     "names": [
+      "first",
+      "second"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "labels_on_one_point",
+    "severity": "warning",
+    "subject": "(96,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'GND' at (96,224)",
+     "label": "GND",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'gnd' at (224,224)",
+     "label": "gnd",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (352,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port' at (480,224)",
+     "label": "port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
    }
   ]
  },
@@ -127312,6 +131284,185 @@
   },
   "verify": []
  },
+ "fixtures/ltspice_recorded/ltspice17/save/labels_on_one_point.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 320,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       512
+      ],
+      [
+       480,
+       512
+      ]
+     ],
+     "detail": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "wire_end",
+      "wire_start"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "net_with_two_names",
+    "severity": "observation",
+    "subject": "(320,512)"
+   }
+  ],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 560
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       560
+      ]
+     ],
+     "detail": "Symbol 'leg' of R1 at (96,560) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
+     "refs": [
+      "R1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "leg"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "leg"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 160,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       96
+      ]
+     ],
+     "count": 1,
+     "detail": "1 wire end meets no pin, net label or other wire: (160,96). R1 has no usable symbol, so its pins are not known and it may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(160,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ],
+      [
+       352,
+       96
+      ],
+      [
+       480,
+       96
+      ],
+      [
+       608,
+       96
+      ],
+      [
+       96,
+       224
+      ],
+      [
+       224,
+       224
+      ],
+      [
+       352,
+       224
+      ],
+      [
+       480,
+       224
+      ],
+      [
+       608,
+       224
+      ],
+      [
+       736,
+       224
+      ],
+      [
+       96,
+       352
+      ],
+      [
+       224,
+       352
+      ],
+      [
+       96,
+       512
+      ]
+     ],
+     "count": 13,
+     "detail": "13 net labels are on no wire and no pin: 'after_ground' at (224,96), '0' at (352,96), 'b' at (480,96), 'C' at (608,96), '0' at (96,224), '0' at (224,224), 'plain_last' at (352,224), 'port_last' at (480,224), 'same_port' at (608,224), 'other_port' at (736,224), 'again' at (96,352), 'both_ports' at (224,352), 'pin_two' at (96,512). R1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "after_ground",
+      "0",
+      "b",
+      "C",
+      "0",
+      "0",
+      "plain_last",
+      "port_last",
+      "same_port",
+      "other_port",
+      "again",
+      "both_ports",
+      "pin_two"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,96)"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/ltspice17/save/micro_cp1252.asc": {
   "dropped_wire": [],
   "edit": {
@@ -127411,6 +131562,191 @@
    }
   ]
  },
+ "fixtures/ltspice_recorded/ltspice17/save/two_labels_on_a_point.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (352,224)",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port",
+     "message": "Dangling label 'port' at (480,224)",
+     "x": 480,
+     "y": 224
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 2
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (96,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (224,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (352,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port' at (480,224)",
+     "label": "port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
+   }
+  ]
+ },
  "fixtures/ltspice_recorded/ltspice26/save/built.asc": {
   "dropped_wire": [],
   "edit": {
@@ -127436,6 +131772,185 @@
    }
   },
   "verify": []
+ },
+ "fixtures/ltspice_recorded/ltspice26/save/labels_on_one_point.asc": {
+  "dropped_wire": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 320,
+     "y": 512
+    },
+    "evidence": {
+     "coords": [
+      [
+       320,
+       512
+      ],
+      [
+       480,
+       512
+      ]
+     ],
+     "detail": "One net carries labels ['wire_end', 'wire_start']; LTspice gives the node one of these names, so a directive or probe that uses another may not find it",
+     "names": [
+      "wire_end",
+      "wire_start"
+     ],
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "net_with_two_names",
+    "severity": "observation",
+    "subject": "(320,512)"
+   }
+  ],
+  "edit": {
+   "unopenable": true
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 96,
+     "y": 560
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       560
+      ]
+     ],
+     "detail": "Symbol 'leg' of R1 at (96,560) was not found: searched beside the sheet in <sheet>, under [schematic] symbol_paths in <configured 1> and under LTspice's symbol library (none found). R1 has no known pins, so what they join is not checked.",
+     "refs": [
+      "R1"
+     ],
+     "searched": [
+      "<sheet>",
+      "<configured 1>"
+     ],
+     "symbol": "leg"
+    },
+    "ok": false,
+    "rule_id": "unresolved_symbol",
+    "severity": "error",
+    "subject": "leg"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 160,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       160,
+       96
+      ]
+     ],
+     "count": 1,
+     "detail": "1 wire end meets no pin, net label or other wire: (160,96). R1 has no usable symbol, so its pins are not known and it may be on one of them.",
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(160,96)"
+   },
+   {
+    "at": {
+     "file": "labels_on_one_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ],
+      [
+       352,
+       96
+      ],
+      [
+       480,
+       96
+      ],
+      [
+       608,
+       96
+      ],
+      [
+       96,
+       224
+      ],
+      [
+       224,
+       224
+      ],
+      [
+       352,
+       224
+      ],
+      [
+       480,
+       224
+      ],
+      [
+       608,
+       224
+      ],
+      [
+       736,
+       224
+      ],
+      [
+       96,
+       352
+      ],
+      [
+       224,
+       352
+      ],
+      [
+       96,
+       512
+      ]
+     ],
+     "count": 13,
+     "detail": "13 net labels are on no wire and no pin: 'after_ground' at (224,96), '0' at (352,96), 'b' at (480,96), 'C' at (608,96), '0' at (96,224), '0' at (224,224), 'plain_last' at (352,224), 'port_last' at (480,224), 'same_port' at (608,224), 'other_port' at (736,224), 'again' at (96,352), 'both_ports' at (224,352), 'pin_two' at (96,512). R1 has no usable symbol, so its pins are not known and any of these labels may be on one of them.",
+     "labels": [
+      "after_ground",
+      "0",
+      "b",
+      "C",
+      "0",
+      "0",
+      "plain_last",
+      "port_last",
+      "same_port",
+      "other_port",
+      "again",
+      "both_ports",
+      "pin_two"
+     ],
+     "refs": [],
+     "unknown_pins": [
+      "R1"
+     ]
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,96)"
+   }
+  ]
  },
  "fixtures/ltspice_recorded/ltspice26/save/micro_cp1252.asc": {
   "dropped_wire": [],
@@ -127533,6 +132048,191 @@
     "rule_id": "sheet_text_overlap",
     "severity": "observation",
     "subject": "(16,48)"
+   }
+  ]
+ },
+ "fixtures/ltspice_recorded/ltspice26/save/two_labels_on_a_point.asc": {
+  "dropped_wire": [],
+  "edit": {
+   "warnings": [
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "x": 224,
+     "y": 96
+    },
+    {
+     "kind": "dangling_wire_end",
+     "message": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "x": 480,
+     "y": 96
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (96,224)",
+     "x": 96,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (224,224)",
+     "x": 224,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "0",
+     "message": "Dangling label '0' at (352,224)",
+     "x": 352,
+     "y": 224
+    },
+    {
+     "kind": "dangling_label",
+     "label": "port",
+     "message": "Dangling label 'port' at (480,224)",
+     "x": 480,
+     "y": 224
+    }
+   ],
+   "wiring": {
+    "pins_label_only": 0,
+    "pins_total": 0,
+    "pins_wired": 0,
+    "wire_segments": 2
+   }
+  },
+  "verify": [
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       96
+      ]
+     ],
+     "detail": "Wire end at (224,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(224,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 96
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       96
+      ]
+     ],
+     "detail": "Wire end at (480,96) meets no pin, net label, or other wire",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_wire_end",
+    "severity": "observation",
+    "subject": "(480,96)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 96,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       96,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (96,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(96,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 224,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       224,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (224,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(224,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 352,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       352,
+       224
+      ]
+     ],
+     "detail": "Dangling label '0' at (352,224)",
+     "label": "0",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(352,224)"
+   },
+   {
+    "at": {
+     "file": "two_labels_on_a_point.asc",
+     "x": 480,
+     "y": 224
+    },
+    "evidence": {
+     "coords": [
+      [
+       480,
+       224
+      ]
+     ],
+     "detail": "Dangling label 'port' at (480,224)",
+     "label": "port",
+     "refs": []
+    },
+    "ok": false,
+    "rule_id": "dangling_label",
+    "severity": "observation",
+    "subject": "(480,224)"
    }
   ]
  },

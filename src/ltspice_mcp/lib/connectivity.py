@@ -233,6 +233,42 @@ def named_labels(labels: Iterable[str]) -> set[str]:
     return {label for label in labels if not is_ground(label)}
 
 
+class LabelNotKept(NamedTuple):
+    """A label LTspice leaves out as it opens a file, and the one it keeps there."""
+
+    label: LabelAt
+    kept: LabelAt
+
+
+def label_as_written(name: str) -> str:
+    """A label's name as LTspice writes it: ``0`` for ground however it is spelled."""
+    return GROUND if is_ground(name) else name
+
+
+def label_kept(labels: Iterable[LabelAt]) -> dict[Point, LabelAt]:
+    """The label LTspice 26.1.1 keeps on each point when it opens a file whose
+    labels are ``labels``, in file order: the last there (the ``open-window-copy``
+    recording: ``labels_on_one_point``)."""
+    return {label.point: label for label in labels}
+
+
+def labels_not_kept(labels: Sequence[LabelAt]) -> list[LabelNotKept]:
+    """The labels of a sheet, given in file order, that LTspice 26.1.1 leaves out
+    when it opens the file, each with the one it keeps (``label_kept``), point by
+    point in the order given.
+
+    Ground flags count as one text (``label_as_written``). Names that differ only
+    in case are one node and two texts, and the earlier is lost.
+    """
+    kept = label_kept(labels)
+    lost: dict[Point, list[LabelNotKept]] = {point: [] for point in kept}
+    for label in labels:
+        last = kept[label.point]
+        if label_as_written(label.text) != label_as_written(last.text):
+            lost[label.point].append(LabelNotKept(label, last))
+    return [each for there in lost.values() for each in there]
+
+
 class Joined(NamedTuple):
     """What a pin or a label put on a point of a sheet would make one node."""
 

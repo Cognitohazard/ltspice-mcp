@@ -2095,6 +2095,26 @@
         ".net"
       ]
     },
+    "connectivity/missing_symbol": {
+      "behaviour": "missing-symbol-export",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/missing_symbol.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 4294967295,
+      "inputs": {
+        "connectivity/missing_symbol.asc": "65be77aaa4e0196f7a2bfd64154d14c0ecdbff5f7b3da03013e817b25257b4bc",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {},
+      "reported_build": null,
+      "stopped": false,
+      "written": []
+    },
     "connectivity/nmos4_bulk_to_source_straight": {
       "behaviour": "transistor-pin-wires",
       "command": [
@@ -2307,6 +2327,114 @@
         "connectivity/pmos4_bulk_to_source_straight.net": {
           "bytes": 223,
           "sha256": "ec13be81e0fcf61e079b7f4d31e9e14eb4f90584b5f6ec506f76bacc210abba2"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/point_ground_then_label": {
+      "behaviour": "labels-on-one-point-export",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/point_ground_then_label.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/point_ground_then_label.asc": "415aeecda815ed5216c4dfd7f54c39afef7f4ed0c24fff6b9e16c13be10a3db2",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/point_ground_then_label.net": {
+          "bytes": 121,
+          "sha256": "45c2aa012596f3ba9c0440c8835f81906fe4808bf15a4e6beadc63650bc36593"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/point_label_then_ground": {
+      "behaviour": "labels-on-one-point-export",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/point_label_then_ground.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/point_label_then_ground.asc": "f7c923781356b00d28dd02f217b2ff0ab9e8b61ac299b8a615cbe7de2f3c3c57",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/point_label_then_ground.net": {
+          "bytes": 121,
+          "sha256": "32a2b64dc65fea858049be059528d67f7f6861cad4ca39671de1244ab8b727ce"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/point_two_labels_shared_first": {
+      "behaviour": "labels-on-one-point-export",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/point_two_labels_shared_first.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/point_two_labels_shared_first.asc": "189abe79698c3bb38002b584b017009340f60edef2677a0d948b37c8a5f3b1b4",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/point_two_labels_shared_first.net": {
+          "bytes": 127,
+          "sha256": "d3b04f7d30503e541faf8807693224dc3f0f15915397ff2b4f068e726269e319"
+        }
+      },
+      "reported_build": "LTspice 26.1.1 for Windows",
+      "stopped": false,
+      "written": [
+        ".net"
+      ]
+    },
+    "connectivity/point_two_labels_shared_last": {
+      "behaviour": "labels-on-one-point-export",
+      "command": [
+        "LTspice.exe",
+        "-netlist",
+        "<dir>/point_two_labels_shared_last.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": 0,
+      "inputs": {
+        "connectivity/point_two_labels_shared_last.asc": "dbf1273089a0652616d7e7be509118dd54803c573680edbe73156cf3aeabf897",
+        "connectivity/res.asy": "92a811a8b1b08bbaa8749dec6126136f0e264ad89526ba5cd7d1abb92c17d37b"
+      },
+      "kind": "netlist",
+      "outputs": {
+        "connectivity/point_two_labels_shared_last.net": {
+          "bytes": 126,
+          "sha256": "200d24e5f6562ae4b4d8f1d50c48fca3cf3026a30a5fd552ac24664103d035a8"
         }
       },
       "reported_build": "LTspice 26.1.1 for Windows",
@@ -28520,6 +28648,32 @@
         ".asc"
       ]
     },
+    "save/labels_on_one_point": {
+      "behaviour": "sheet-saved-without-what-is-lost",
+      "command": [
+        "LTspice.exe",
+        "<dir>/labels_on_one_point.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": null,
+      "inputs": {
+        "save/labels_on_one_point.asc": "ba88c8001233b3a03d3aad48d5c6f3fd23f67e15c497709debaf8c81f0663f5f",
+        "save/leg.asy": "de0983a80ed6eb88e0069a6d4f98ff21c52bfc9d7d7f4f0669c4b7fa605ebc1e"
+      },
+      "kind": "save",
+      "outputs": {
+        "save/labels_on_one_point.asc": {
+          "bytes": 441,
+          "sha256": "eb7aad84fe35ce9db3da3e7f720752bc0bcee8fcfd3dd2e5b1c62b2af9ef0949"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "written": [
+        ".asc"
+      ]
+    },
     "save/micro_cp1252": {
       "behaviour": "schematic-save-encoding",
       "command": [
@@ -28638,6 +28792,26 @@
       "stopped": true,
       "written": []
     },
+    "save/missing_symbol": {
+      "behaviour": "sheet-saved-without-what-is-lost",
+      "command": [
+        "LTspice.exe",
+        "<dir>/missing_symbol.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "dialog": "LTspice\nC:\\recording\\missing_symbol.asc: Couldn't find symbol(s):\n   nowhere_to_be_found \n",
+      "exit_code": null,
+      "inputs": {
+        "save/leg.asy": "de0983a80ed6eb88e0069a6d4f98ff21c52bfc9d7d7f4f0669c4b7fa605ebc1e",
+        "save/missing_symbol.asc": "fd06a3de093888b3ce5f4719bd9d7b843bab0779abd6164e16e0998e6c47c41d"
+      },
+      "kind": "save",
+      "outputs": {},
+      "reported_build": null,
+      "stopped": true,
+      "written": []
+    },
     "save/shuffled": {
       "behaviour": "schematic-save-encoding",
       "command": [
@@ -28656,6 +28830,32 @@
         "save/shuffled.asc": {
           "bytes": 484,
           "sha256": "8d7e1feacfa41dec9158c55df4df73fa5b7490704fa617d842a37b578a814962"
+        }
+      },
+      "reported_build": null,
+      "stopped": true,
+      "written": [
+        ".asc"
+      ]
+    },
+    "save/two_labels_on_a_point": {
+      "behaviour": "sheet-saved-without-what-is-lost",
+      "command": [
+        "LTspice.exe",
+        "<dir>/two_labels_on_a_point.asc",
+        "-ini",
+        "<settings>"
+      ],
+      "exit_code": null,
+      "inputs": {
+        "save/leg.asy": "de0983a80ed6eb88e0069a6d4f98ff21c52bfc9d7d7f4f0669c4b7fa605ebc1e",
+        "save/two_labels_on_a_point.asc": "857dc3ff020ccc1c60924b754e12e358bab3bb6ed9de99a6da5fbce280429fff"
+      },
+      "kind": "save",
+      "outputs": {
+        "save/two_labels_on_a_point.asc": {
+          "bytes": 180,
+          "sha256": "3a713d8cd44322cea1a0966ba206d5ad0b2b3ec505d137ac052c71990139435b"
         }
       },
       "reported_build": null,

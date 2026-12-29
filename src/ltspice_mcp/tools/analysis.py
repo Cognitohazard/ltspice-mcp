@@ -85,7 +85,6 @@ from ltspice_mcp.lib.ltspice_window import (
     OpenWindows,
     Shown,
     WindowsUnavailable,
-    compare_with_file,
 )
 from ltspice_mcp.lib.metrics import (
     RESULTS_TABLE_CALL,
@@ -163,14 +162,13 @@ from ltspice_mcp.tools._base import (
     difference_in_full,
     format_response,
     image_content,
-    not_in_window_note,
     open_window_call,
     registry,
     safe_path,
     sandboxed,
     sha256_from_open_in_ltspice,
+    shown_copy,
     shown_in_window,
-    window_difference,
 )
 from ltspice_mcp.tools._schema import prune_unreferenced_defs, schema_from_typeddict
 from ltspice_mcp.tools.analyze import AnalyzeSourceInput, unique_source_labels
@@ -1233,8 +1231,7 @@ def off_log_axis_text(facts: Mapping[str, Any]) -> str | None:
     whole = facts["wholly_off_log_axis"]
     return (
         f"{count} point(s) at or below 0 on the x axis are not drawn: a logarithmic axis has "
-        "no place for them."
-        + (f" No other point is held by {', '.join(whole)}." if whole else "")
+        "no place for them." + (f" No other point is held by {', '.join(whole)}." if whole else "")
     )
 
 
@@ -1826,11 +1823,11 @@ _IMAGE_SCHEMA: dict[str, Any] = {
 _TIED_NOTE = "The plot is tied to the sheet: a click on a net there plots it."
 _ALONE_NOTE = (
     "The plot is not tied to the sheet, so clicking a net there does not plot it, "
-    "because LTspice opened the sheet before it had results and has unsaved changes "
-    "to it. Ask the user whether to keep those changes, then call "
+    "because LTspice opened the sheet before it had results, and its copy of the sheet "
+    "differs from the file. Ask the user whether to keep that copy, then call "
     + open_window_call("this sheet", sha256_from_open_in_ltspice("this sheet"), None)
     + ". After 'discard', showing this run again ties the plot; after 'save', the "
-    "sheet holds their changes, so run it again and show that run."
+    "sheet holds that copy, so run it again and show that run."
 )
 _BY_HAND_NOTE = (
     "The results are beside the sheet: View > Visible Traces on it in LTspice opens "
@@ -2133,16 +2130,10 @@ def _show_from_sheet(
         return
     report["tied"] = shown.tied
     _say_shown(report, shown, _TIED_NOTE if shown.tied else _ALONE_NOTE, left_alone)
-    copy = shown.held if shown.closed is None else shown.closed
-    if copy is not None:
-        compared = compare_with_file(sheet.read_bytes(), copy, symbols, shown.earlier)
-        if shown.closed is not None:
-            # The window holds the file now: only what it may have lost is left to say.
-            compared = compared._replace(difference=None)
-        report.update(window_difference(compared))
-        if compared.undecided:
-            said = not_in_window_note(compared.undecided, listed=True)
-            report["note"] = f"{report['note']} {said}" if report.get("note") else said
+    fields, notes = shown_copy(windows, shown, sheet, symbols, sheet="this sheet")
+    report.update(fields)
+    if notes:
+        report["note"] = " ".join([*filter(None, [report.get("note")]), *notes])
     if report.get("differs_from_file"):
         # ``difference`` names the entries in part; the note names the call for all of them.
         whole = difference_in_full(sheet="this sheet", window="this pid")
@@ -2823,8 +2814,8 @@ def _steps_named(args: PlotWaveformInput, raw: Any, step_dicts: list[dict[str, A
                         "type": "boolean",
                         "description": (
                             "With sheet: whether the plot is tied to the sheet, so "
-                            "clicking a net there plots it. False when the sheet has "
-                            "unsaved changes in LTspice and could not be reopened; "
+                            "clicking a net there plots it. False when LTspice's copy of the "
+                            "sheet differs from the file, so it was not reopened; "
                             "note says more."
                         ),
                     },

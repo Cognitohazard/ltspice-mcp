@@ -57,7 +57,7 @@ from tests._schematic_fixtures import open_editor, suite_resolver
 Point = tuple[int, int]
 
 #: The sheet rules that say what placing a label or moving a part joined.
-_JOIN_RULES = ("net_with_two_names", "joined_at_crossing")
+_JOIN_RULES = ("net_with_two_names", "labels_on_one_point", "joined_at_crossing")
 
 _T = TypeVar("_T")
 

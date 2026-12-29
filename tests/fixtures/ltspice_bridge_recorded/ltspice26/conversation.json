@@ -166,6 +166,19 @@
   "note": "open another sheet",
   "call": "open_design",
   "arguments": {
+   "path": "C:\\recording\\micro_sign.asc"
+  },
+  "reply": {
+   "already_open": "false",
+   "path": "C:\\recording\\micro_sign.asc",
+   "status": "ok",
+   "type": "schematic"
+  }
+ },
+ {
+  "note": "open another sheet",
+  "call": "open_design",
+  "arguments": {
    "path": "C:\\recording\\missing_symbol.asc"
   },
   "reply": {
@@ -298,7 +311,7 @@
   "call": "list_open_designs",
   "arguments": {},
   "reply": {
-   "paths": "C:\\recording\\micro_sign.asc\nC:\\recording\\missing_symbol.asc\nC:\\recording\\older_version.asc\nC:\\recording\\symbol_attributes.asc\nC:\\recording\\symbol_defaults.asc\nC:\\recording\\text_and_shapes.asc\nC:\\recording\\text_off_grid.asc\nC:\\recording\\two_labels_on_a_point.asc\nC:\\recording\\wires.asc\nC:\\recording\\wires_and_pins.asc\nC:\\recording\\written_by_the_tools.asc"
+   "paths": "C:\\recording\\labels_on_one_point.asc\nC:\\recording\\micro_sign.asc\nC:\\recording\\missing_symbol.asc\nC:\\recording\\older_version.asc\nC:\\recording\\symbol_attributes.asc\nC:\\recording\\symbol_defaults.asc\nC:\\recording\\text_and_shapes.asc\nC:\\recording\\text_off_grid.asc\nC:\\recording\\two_labels_on_a_point.asc\nC:\\recording\\wires.asc\nC:\\recording\\wires_and_pins.asc\nC:\\recording\\written_by_the_tools.asc"
   }
  },
  {
@@ -314,11 +327,11 @@
   "note": "open a sheet that is already open",
   "call": "open_design",
   "arguments": {
-   "path": "C:\\recording\\micro_sign.asc"
+   "path": "C:\\recording\\labels_on_one_point.asc"
   },
   "reply": {
    "already_open": "true",
-   "path": "C:\\recording\\micro_sign.asc",
+   "path": "C:\\recording\\labels_on_one_point.asc",
    "status": "ok",
    "type": "schematic"
   }
@@ -327,7 +340,7 @@
   "note": "put it in front",
   "call": "bring_to_front",
   "arguments": {
-   "path": "C:\\recording\\micro_sign.asc"
+   "path": "C:\\recording\\labels_on_one_point.asc"
   },
   "reply": {
    "status": "ok"
@@ -338,7 +351,7 @@
   "call": "get_active_design_path",
   "arguments": {},
   "reply": {
-   "path": "C:\\recording\\micro_sign.asc",
+   "path": "C:\\recording\\labels_on_one_point.asc",
    "type": "schematic"
   }
  },
@@ -349,6 +362,17 @@
    "path": "C:\\recording\\absent.asc"
   },
   "error": "file not found"
+ },
+ {
+  "note": "the window's copy",
+  "call": "get_design_content",
+  "arguments": {
+   "path": "C:\\recording\\labels_on_one_point.asc"
+  },
+  "reply": {
+   "path": "C:\\recording\\labels_on_one_point.asc",
+   "text": "<23 lines>"
+  }
  },
  {
   "note": "the window's copy",
@@ -635,7 +659,7 @@
   "note": "put the open sheet in front",
   "call": "bring_to_front",
   "arguments": {
-   "path": "C:\\recording\\micro_sign.asc"
+   "path": "C:\\recording\\labels_on_one_point.asc"
   },
   "reply": {
    "status": "ok"
@@ -751,7 +775,7 @@
   "note": "put a sheet in front",
   "call": "bring_to_front",
   "arguments": {
-   "path": "C:\\recording\\micro_sign.asc"
+   "path": "C:\\recording\\labels_on_one_point.asc"
   },
   "reply": {
    "status": "ok"
@@ -1397,5 +1421,351 @@
    true,
    true
   ]
+ },
+ {
+  "note": "labels_on_one_point, opened and saved with nothing changed",
+  "observed": {
+   "written": true,
+   "lacks": [
+    "FLAG 224 224 GND",
+    "FLAG 224 352 both_ports",
+    "FLAG 224 96 0",
+    "FLAG 352 224 port_first",
+    "FLAG 352 96 before_ground",
+    "FLAG 480 224 plain_first",
+    "FLAG 480 96 B",
+    "FLAG 608 224 same_port",
+    "FLAG 608 96 c",
+    "FLAG 736 224 other_port",
+    "FLAG 96 224 GND",
+    "FLAG 96 352 again",
+    "FLAG 96 352 between",
+    "FLAG 96 512 pin_one",
+    "FLAG 96 96 one",
+    "FLAG 96 96 two",
+    "IOPIN 224 352 In",
+    "IOPIN 224 352 In",
+    "IOPIN 352 224 In",
+    "IOPIN 480 224 Out",
+    "IOPIN 608 224 BiDir",
+    "IOPIN 736 224 BiDir"
+   ],
+   "runs": true
+  }
+ },
+ {
+  "note": "labels_on_one_point, opened, given back its own copy with a comment more, and saved",
+  "observed": {
+   "written": true,
+   "lacks": [
+    "FLAG 224 224 GND",
+    "FLAG 224 352 both_ports",
+    "FLAG 224 96 0",
+    "FLAG 352 224 port_first",
+    "FLAG 352 96 before_ground",
+    "FLAG 480 224 plain_first",
+    "FLAG 480 96 B",
+    "FLAG 608 224 same_port",
+    "FLAG 608 96 c",
+    "FLAG 736 224 other_port",
+    "FLAG 96 224 GND",
+    "FLAG 96 352 again",
+    "FLAG 96 352 between",
+    "FLAG 96 512 pin_one",
+    "FLAG 96 96 one",
+    "FLAG 96 96 two",
+    "IOPIN 224 352 In",
+    "IOPIN 224 352 In",
+    "IOPIN 352 224 In",
+    "IOPIN 480 224 Out",
+    "IOPIN 608 224 BiDir",
+    "IOPIN 736 224 BiDir"
+   ],
+   "has_besides": [
+    "TEXT 96 640 Left 2 ;a change"
+   ],
+   "runs": true
+  }
+ },
+ {
+  "note": "labels_on_one_point, told to close and opened again",
+  "observed": {
+   "closed": true,
+   "asked": false,
+   "same_copy": true,
+   "takes_input": true,
+   "runs": true
+  }
+ },
+ {
+  "note": "missing_symbol, opened and saved with nothing changed",
+  "observed": {
+   "written": false,
+   "runs": true,
+   "boxes": [
+    [
+     "&Yes",
+     "&No",
+     "Cancel",
+     "This schematic uses symbols that couldn't be found.  Saving it will remove all reference to these symbols from the schematic!\n\n          Do you wish to continue?"
+    ]
+   ]
+  }
+ },
+ {
+  "note": "missing_symbol, opened, given back its own copy with a comment more, and saved",
+  "observed": {
+   "written": true,
+   "lacks": [
+    "SYMATTR InstName X1",
+    "SYMATTR Value 1k",
+    "SYMATTR Value sub",
+    "SYMBOL nowhere_to_be_found 96 336 R0"
+   ],
+   "has_besides": [
+    "TEXT 96 640 Left 2 ;a change"
+   ],
+   "runs": true
+  }
+ },
+ {
+  "note": "missing_symbol, told to close and opened again",
+  "observed": {
+   "closed": true,
+   "asked": false,
+   "same_copy": true,
+   "takes_input": true,
+   "runs": true
+  }
+ },
+ {
+  "note": "two_labels_on_a_point, opened and saved with nothing changed",
+  "observed": {
+   "written": true,
+   "lacks": [
+    "FLAG 224 224 gnd",
+    "FLAG 352 96 once",
+    "FLAG 96 224 GND",
+    "FLAG 96 96 first"
+   ],
+   "has_besides": [
+    "FLAG 224 224 0",
+    "FLAG 96 224 0"
+   ],
+   "runs": true
+  }
+ },
+ {
+  "note": "two_labels_on_a_point, opened, given back its own copy with a comment more, and saved",
+  "observed": {
+   "written": true,
+   "lacks": [
+    "FLAG 224 224 gnd",
+    "FLAG 352 96 once",
+    "FLAG 96 224 GND",
+    "FLAG 96 96 first"
+   ],
+   "has_besides": [
+    "FLAG 224 224 0",
+    "FLAG 96 224 0",
+    "TEXT 96 640 Left 2 ;a change"
+   ],
+   "runs": true
+  }
+ },
+ {
+  "note": "two_labels_on_a_point, told to close and opened again",
+  "observed": {
+   "closed": true,
+   "asked": false,
+   "same_copy": true,
+   "takes_input": true,
+   "runs": true
+  }
+ },
+ {
+  "note": "missing_symbol, saved, and the question answered Cancel",
+  "observed": {
+   "asked": true,
+   "frame_on_while_asked": true,
+   "runs": true
+  }
+ },
+ {
+  "note": "missing_symbol, saved, and the question answered Yes",
+  "observed": {
+   "asked": true,
+   "frame_on_while_asked": true,
+   "lacks": [
+    "SYMATTR InstName X1",
+    "SYMATTR Value 1k",
+    "SYMATTR Value sub",
+    "SYMBOL nowhere_to_be_found 96 336 R0"
+   ],
+   "runs": true
+  }
+ },
+ {
+  "note": "whether the window shows a part whose symbol was missing when the sheet was opened: then, with the symbol put beside the sheet, and closed and opened again",
+  "observed": [
+   false,
+   false,
+   true
+  ]
+ },
+ {
+  "note": "two_labels_on_a_point, opened and handed its file with a comment more",
+  "observed": {
+   "reply": {
+    "message": "",
+    "status": "ok",
+    "unchanged": "false"
+   },
+   "runs": true,
+   "lacks": [
+    "FLAG 224 224 gnd",
+    "FLAG 96 224 GND"
+   ],
+   "has_besides": [
+    "FLAG 224 224 0",
+    "FLAG 96 224 0"
+   ]
+  }
+ },
+ {
+  "note": "two_labels_on_a_point, saved after that, over a file that holds what the window was handed",
+  "observed": {
+   "written": true,
+   "lacks": [
+    "FLAG 224 224 gnd",
+    "FLAG 96 224 GND"
+   ],
+   "has_besides": [
+    "FLAG 224 224 0",
+    "FLAG 96 224 0"
+   ],
+   "runs": true
+  }
+ },
+ {
+  "note": "labels_on_one_point, opened and handed its file with a comment more",
+  "observed": {
+   "reply": {
+    "message": "",
+    "status": "ok",
+    "unchanged": "false"
+   },
+   "runs": true,
+   "lacks": [
+    "FLAG 224 224 GND",
+    "FLAG 96 224 GND",
+    "IOPIN 224 352 In"
+   ],
+   "has_besides": [
+    "FLAG 224 224 0",
+    "FLAG 96 224 0"
+   ]
+  }
+ },
+ {
+  "note": "labels_on_one_point, saved after that, over a file that holds what the window was handed",
+  "observed": {
+   "written": true,
+   "lacks": [
+    "FLAG 224 224 GND",
+    "FLAG 96 224 GND",
+    "IOPIN 224 352 In"
+   ],
+   "has_besides": [
+    "FLAG 224 224 0",
+    "FLAG 96 224 0"
+   ],
+   "runs": true
+  }
+ },
+ {
+  "note": "a sheet open with a part whose symbol is nowhere, handed that part again",
+  "observed": {
+   "answered": false,
+   "runs": false,
+   "exit_code": 3221225477
+  }
+ },
+ {
+  "note": "a sheet open without it, handed a part whose symbol is nowhere",
+  "observed": {
+   "answered": false,
+   "runs": false,
+   "exit_code": 3221225477
+  }
+ },
+ {
+  "note": "a sheet open with a part whose symbol was then deleted, handed that part again",
+  "observed": {
+   "answered": false,
+   "runs": false,
+   "exit_code": 3221225477
+  }
+ },
+ {
+  "note": "a sheet open with a part whose symbol was then deleted and put back, handed that part again",
+  "observed": {
+   "reply": {
+    "message": "",
+    "status": "ok",
+    "unchanged": "false"
+   },
+   "runs": true
+  }
+ },
+ {
+  "note": "a sheet open without it, handed a part whose symbol is in a folder LTspice does not search",
+  "observed": {
+   "answered": false,
+   "runs": false,
+   "exit_code": 3221225477
+  }
+ },
+ {
+  "note": "a sheet open without it, handed a part whose symbol was beside the sheet all along",
+  "observed": {
+   "reply": {
+    "message": "",
+    "status": "ok",
+    "unchanged": "false"
+   },
+   "runs": true
+  }
+ },
+ {
+  "note": "a sheet open without it, handed a part whose symbol was put beside the sheet since",
+  "observed": {
+   "answered": false,
+   "runs": false,
+   "exit_code": 3221225477
+  }
+ },
+ {
+  "note": "a sheet open with a part whose symbol was nowhere and is beside the sheet since, handed that part again",
+  "observed": {
+   "answered": false,
+   "runs": false,
+   "exit_code": 3221225477
+  }
+ },
+ {
+  "note": "a sheet open without them, handed two parts of LTspice's own library, one in a folder of it",
+  "observed": {
+   "reply": {
+    "message": "",
+    "status": "ok",
+    "unchanged": "false"
+   },
+   "runs": true
+  }
+ },
+ {
+  "note": "another LTspice on that desktop still runs after all of this",
+  "observed": true
  }
 ]
