@@ -229,8 +229,20 @@ class LtspiceFrame:
 
         False while LTspice has a box up that must be answered first. A pane
         closed from outside then would go from under whatever the box is about.
+        LTspice 26.1.1 leaves its frame on under the box that asks about parts
+        without a symbol (recorded), so that one is looked for.
         """
-        return hidden_desktop.takes_input(self._frame(pid))
+        return (
+            hidden_desktop.takes_input(self._frame(pid)) and self._without_parts_box(pid) is None
+        )
+
+    def _without_parts_box(self, pid: int) -> int | None:
+        """The box in which LTspice process ``pid`` asks whether to save a sheet
+        without the parts whose symbols it did not find, or None."""
+        for box, words in self._boxes(pid):
+            if any(each.startswith(_SAVE_WITHOUT_PARTS) for each in words):
+                return box
+        return None
 
     def _boxes(self, pid: int) -> Iterator[tuple[int, list[str]]]:
         """Each box LTspice process ``pid`` has up, with the words it shows.
@@ -277,14 +289,13 @@ class LtspiceFrame:
         without the parts whose symbols it did not find, and return the box it
         asked in; None where it does not ask that. Returns before LTspice has
         acted on it. Raises ``FrameError`` when the box does not take the answer."""
-        for box, words in self._boxes(pid):
-            if any(each.startswith(_SAVE_WITHOUT_PARTS) for each in words):
-                try:
-                    hidden_desktop.post_command(box, _YES)
-                except OSError as error:
-                    raise FrameError(f"LTspice's box did not take Yes: {error}") from error
-                return box
-        return None
+        box = self._without_parts_box(pid)
+        if box is not None:
+            try:
+                hidden_desktop.post_command(box, _YES)
+            except OSError as error:
+                raise FrameError(f"LTspice's box did not take Yes: {error}") from error
+        return box
 
     def save_question(self, pid: int) -> SaveQuestion | None:
         """The question LTspice process ``pid`` is asking about saving a document, or None."""

@@ -481,10 +481,12 @@ class TestRecording:
             # What _save_window answers.
             "missing_symbol, saved, and the question answered Cancel": {
                 "asked": True,
+                "frame_on_while_asked": True,
                 "runs": True,
             },
             "missing_symbol, saved, and the question answered Yes": {
                 "asked": True,
+                "frame_on_while_asked": True,
                 "lacks": LOST_PART,
                 "runs": True,
             },

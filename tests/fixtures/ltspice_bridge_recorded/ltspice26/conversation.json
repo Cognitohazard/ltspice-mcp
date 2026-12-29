@@ -1587,6 +1587,7 @@
   "note": "missing_symbol, saved, and the question answered Cancel",
   "observed": {
    "asked": true,
+   "frame_on_while_asked": true,
    "runs": true
   }
  },
@@ -1594,6 +1595,7 @@
   "note": "missing_symbol, saved, and the question answered Yes",
   "observed": {
    "asked": true,
+   "frame_on_while_asked": true,
    "lacks": [
     "SYMATTR InstName X1",
     "SYMATTR Value 1k",

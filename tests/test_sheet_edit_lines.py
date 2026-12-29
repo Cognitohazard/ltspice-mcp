@@ -411,6 +411,7 @@ CHANGED: dict[str, list[str]] = {
 
 #: Each recorded sheet the edit path refuses, with the refusal's code.
 REFUSED: dict[str, str] = {
+    "inputs/connectivity/missing_symbol.asc": "symbol_unresolved",
     "inputs/connectivity/shared_reference.asc": "netlist_invalid",
     "inputs/deck/libname/sheet_sub_part.asc": "symbol_unresolved",
     "inputs/draw/window_short.asc": "netlist_invalid",
@@ -428,6 +429,7 @@ REFUSED: dict[str, str] = {
     "inputs/export/window_no_justification.asc": "netlist_invalid",
     "inputs/export/window_no_size.asc": "netlist_invalid",
     "inputs/export/window_short_symbol.asc": "netlist_invalid",
+    "inputs/save/missing_symbol.asc": "symbol_unresolved",
     "inputs/search/in_subfolder.asc": "symbol_unresolved",
     "inputs/search/library_folder_bare.asc": "symbol_unresolved",
     "inputs/search/library_folder_named.asc": "symbol_unresolved",
@@ -436,7 +438,7 @@ REFUSED: dict[str, str] = {
 
 #: The counts of the two tables, which may only fall.
 CHANGED_PIN = 59
-REFUSED_PIN = 21
+REFUSED_PIN = 23
 
 _SOURCE_CASE: dict[str, str] = {}
 for _case in rec.CASES.cases:

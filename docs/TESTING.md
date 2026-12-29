@@ -807,7 +807,8 @@ The recording also covers:
   recorder saves the sheet from its window, unchanged and after the bridge
   changed it, and closes and reopens it. A save drops the lost labels from the
   file without asking. Where a part was lost and nothing changed, LTspice asks
-  before it drops the part. The recorder then hands sheets with labels on one
+  before it drops the part, and its frame still accepts input while the box is
+  open. The recorder then hands sheets with labels on one
   point, and sheets with a part whose symbol LTspice has not loaded, to a
   window. The labels are kept, and the part ends LTspice, also where its symbol
   file was put beside the sheet after the sheet was opened. Each question gets

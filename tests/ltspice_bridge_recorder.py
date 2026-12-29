@@ -84,6 +84,7 @@ from ltspice_mcp.lib.hidden_desktop import (
     StartedProcess,
     child_windows,
     post_command,
+    takes_input,
     window_class,
     window_text,
 )
@@ -1870,13 +1871,15 @@ class _ShownIncompletely:
                 asked = self._save(session, process, sheet)
                 before = sheet.read_bytes()
                 (box,) = _dialogs(self._desktop, process.pid)
+                frame_on = takes_input(self._frame._frame(process.pid))
                 post_command(box, answer)
-                _until(lambda: self._frame.takes_input(process.pid), "taking the answer")
+                _until(lambda box=box: not self._frame.is_open(box), "taking the answer")
                 time.sleep(1.0)  # timing: for a write, which may not come
                 self._recording.fact(
                     f"missing_symbol, saved, and the question answered {button}",
                     {
                         "asked": bool(asked.get("boxes")),
+                        "frame_on_while_asked": frame_on,
                         **_lines_changed(
                             decode_spice_bytes(before), decode_spice_bytes(sheet.read_bytes())
                         ),

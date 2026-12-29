@@ -890,7 +890,7 @@ class TestSheetOpenInAWindow:
         folder = tmp_path / "project_symbols"
         folder.mkdir()
         (folder / "foo.asy").write_text(FOO, encoding="ascii")
-        ltspice_state.symbols = SymbolLibrary([folder], ltspice_state.symbols.roots)
+        ltspice_state.symbols = SymbolLibrary([folder, *ltspice_state.symbols.roots])
 
         placed = await self._edit(ltspice_state, sheet, ops=ADD_FOO)
         changed = await self._edit(ltspice_state, sheet, "2.2k")

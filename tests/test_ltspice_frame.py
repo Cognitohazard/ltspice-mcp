@@ -198,15 +198,23 @@ def test_the_question_ltspice_was_recorded_asking_is_read_for_the_document_it_na
 def test_the_box_about_parts_without_a_symbol_is_answered_yes(
     build: str, monkeypatch: pytest.MonkeyPatch
 ):
-    """Recorded: Yes saves the sheet without them. No other box is answered."""
+    """Recorded: Yes saves the sheet without them, and the frame stays on while
+    it asks, so only the box says that LTspice waits. No other box is answered."""
+    assert observed(build)["missing_symbol, saved, and the question answered Yes"][
+        "frame_on_while_asked"
+    ]
     (asked,) = observed(build)["missing_symbol, opened and saved with nothing changed"]["boxes"]
     assert SAVE_WITHOUT_PARTS in asked
     windows = Windows(monkeypatch)
     windows.frame(7, {71: "missing_symbol.asc"})
+    monkeypatch.setattr(hidden_desktop, "takes_input", lambda _window: True)
     a_box(windows, 8, ["OK", "The file is read-only."])
-    assert LtspiceFrame(lambda _pid: [7, 8]).save_without_parts(PID) is None
+    other = LtspiceFrame(lambda _pid: [7, 8])
+    assert other.takes_input(PID) and other.save_without_parts(PID) is None
     a_box(windows, 9, asked)
-    assert LtspiceFrame(lambda _pid: [7, 8, 9]).save_without_parts(PID) == 9
+    asking = LtspiceFrame(lambda _pid: [7, 8, 9])
+    assert not asking.takes_input(PID)
+    assert asking.save_without_parts(PID) == 9
     assert windows.posted == [(9, 6)]
 
 

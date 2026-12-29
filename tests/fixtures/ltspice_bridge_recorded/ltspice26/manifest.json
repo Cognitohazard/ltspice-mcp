@@ -406,7 +406,7 @@
   }
  },
  "files": {
-  "conversation.json": "2f15ce98bedae8c02efe863266debb69d90858905469c437b6d8b45896bda9ab",
+  "conversation.json": "e088c083783f8aa5d6ab7ab3fbd0af06064ec65a8ecaaec4957609ac442a5e95",
   "reader/ltspice17/ac.json": "509fc750a0699105a1dfff5c069959d29f3c841b5608d9692f9024debc2940da",
   "reader/ltspice17/ac_as_text.json": "fedb27dfb1f811c350ce2e86d421354cb0c0c686ebc940b754c8c3ae8ba981a1",
   "reader/ltspice17/ac_killed.json": "31ad727a5eb077943aff1bb7a0d1981fdaef6417da6587ebfe04d665fcdf7d56",
