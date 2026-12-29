@@ -316,10 +316,16 @@ def test_family_ownership():
             native.validate_family_ownership(families, caller_random=random)
 
 
-@pytest.mark.parametrize("bad", [True, -1, 2**63, 1.5])
+@pytest.mark.parametrize("bad", [True, -1, 2**53, 1.5])
 def test_seed_request_is_strict(bad):
-    with pytest.raises(native.NativeRequestError):
+    with pytest.raises(native.NativeRequestError, match=r"root seed .* 0\.\.9007199254740991$"):
         native.validate_request(replace(request(), root_seed=bad))
+
+
+def test_a_stored_seed_past_the_range_records_were_written_with_is_refused():
+    stored = replace(request(), root_seed=2**63)
+    with pytest.raises(native.NativeRequestError, match=r"0\.\.9223372036854775807$"):
+        native.validate_native_identity(stored, None, None)
 
 
 def paths_at(cwd):

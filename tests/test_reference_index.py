@@ -209,7 +209,7 @@ class TestEntryShape:
     def test_bounds_are_read_off_the_model(self):
         native = _named("run_experiments", "pdk_native")
         seed = next(field for field in native.fields if field.name == "seed")
-        assert ">= 0" in seed.type and f"<= {2**63 - 1}" in seed.type
+        assert ">= 0" in seed.type and f"<= {2**53 - 1}" in seed.type
 
     def test_a_cap_that_holds_is_not_advertised_as_a_bound(self):
         """A value above the harmonics cap is summed to the cap, not refused, so

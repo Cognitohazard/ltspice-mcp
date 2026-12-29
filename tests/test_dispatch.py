@@ -559,6 +559,28 @@ class TestSchemaPostProcessing:
                 f"{schema.get('type')!r}; MCP requires 'object'"
             )
 
+    def test_every_integer_survives_a_javascript_client(self):
+        """A JavaScript client reads JSON numbers as doubles and sends the tool
+        list on, so an integer above 2**53 - 1 reaches the model changed; one
+        rounded past the 64-bit range can have the whole list refused."""
+        found: list[str] = []
+
+        def scan(node, at: str) -> None:
+            if isinstance(node, dict):
+                for key, value in node.items():
+                    scan(value, f"{at}.{key}")
+            elif isinstance(node, list):
+                for index, item in enumerate(node):
+                    scan(item, f"{at}[{index}]")
+            elif isinstance(node, (int, float)) and abs(node) > 2**53 - 1 and node % 1 == 0:
+                found.append(f"{at} = {node}")
+
+        for tool_def in _all_profile_defs():
+            scan(tool_def.input_schema, f"{tool_def.name} input")
+        for tool_def in _all_profile_declared_defs():
+            scan(tool_def.output_schema, f"{tool_def.name} output")
+        assert not found, found
+
     def test_every_output_schema_admits_warnings(self):
         """sanitize_payload can add ``warnings`` to any payload, so every schema
         must accept it.

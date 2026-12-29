@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
+from typing import Any
 
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
+from ltspice_mcp.api import ApiValidationError
 from ltspice_mcp.errors import UnreadableCardError
 from ltspice_mcp.lib.encoding import read_spice_text
 from ltspice_mcp.lib.hierarchy import SemanticProfile
@@ -29,7 +31,9 @@ from ltspice_mcp.lib.variations import (
     materialize_variants,
     normalize_circuit_decks,
 )
+from ltspice_mcp.tools.experiments import RunExperimentsInput
 from tests._mismatch_fixtures import MINI_FET
+from tests.conftest import SyncApi
 
 
 def _deck(path: Path, circuit_id: str = "dut") -> CircuitDeck:
@@ -408,7 +412,6 @@ class TestPdkNativeExpansion:
             ("id", "bad id"),
             ("runs", 0),
             ("seed", -1),
-            ("seed", 2**63),
             ("seed", True),
             ("sample_start", -1),
             ("sample_start", 1.5),
@@ -427,6 +430,29 @@ class TestPdkNativeExpansion:
         data[field] = value
         with pytest.raises(ValidationError):
             TypeAdapter(Variation).validate_python(data)
+
+    def test_a_new_native_seed_is_one_every_client_carries_unchanged(self, state_no_sim):
+        """Through 2**53 - 1 a seed is taken, and above it refused with the
+        bound named, by the tool's input and by the Python API's call."""
+
+        def request(seed: int) -> dict[str, Any]:
+            native = {
+                "kind": "pdk_native",
+                "id": "foundry",
+                "runs": 1,
+                "seed": seed,
+                "profile": "sky130-e6f9c887-ngspice-v1",
+                "mode": "nominal",
+            }
+            return {"circuits": [{"path": "dut.cir"}], "variations": [native]}
+
+        [taken] = RunExperimentsInput.model_validate(request(2**53 - 1)).variations
+        assert isinstance(taken, PdkNativeVariation) and taken.seed == 2**53 - 1
+        for refused in (2**53, 2**63 - 1):
+            with pytest.raises(ValidationError, match="less than or equal to 9007199254740991"):
+                RunExperimentsInput.model_validate(request(refused))
+            with pytest.raises(ApiValidationError, match="less than or equal to 9007199254740991"):
+                SyncApi(state_no_sim).run_experiments(**request(refused))
 
     def test_native_and_caller_random_are_exclusive_per_circuit(self, tmp_path: Path):
         first = _deck(tmp_path / "a.cir", "a")

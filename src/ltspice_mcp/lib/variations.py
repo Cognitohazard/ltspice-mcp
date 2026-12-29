@@ -67,6 +67,7 @@ from ltspice_mcp.lib.montecarlo import (
 from ltspice_mcp.lib.montecarlo import MismatchRule as EngineMismatchRule
 from ltspice_mcp.lib.ngspice_compat import multiplies_m
 from ltspice_mcp.lib.ngspice_driver import SEED_MAX, deck_seeds
+from ltspice_mcp.lib.pdk_native import ROOT_SEED_MAX
 from ltspice_mcp.lib.spice_lex import (
     EditCards,
     SpiceCard,
@@ -389,7 +390,7 @@ class PdkNativeVariation(VariationModel):
     id: str = Field(description="Stable stochastic family name.")
     runs: StrictInt = Field(ge=1)
     seed: StrictInt = Field(
-        ge=0, le=2**63 - 1, description="Root seed used with the logical case identity."
+        ge=0, le=ROOT_SEED_MAX, description="Root seed used with the logical case identity."
     )
     profile: str = Field(description="Supported profile: sky130-e6f9c887-ngspice-v1 for ngspice.")
     mode: Literal["nominal", "mismatch", "process", "combined"]

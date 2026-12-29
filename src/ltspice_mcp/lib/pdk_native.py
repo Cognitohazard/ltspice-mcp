@@ -48,6 +48,14 @@ class NativeLaunchPolicy:
 LAUNCH_POLICY = NativeLaunchPolicy()
 NGBEHAVIOR = LAUNCH_POLICY.ngbehavior
 SEED_MAX = 2147483646
+#: The largest root seed a new request may give: the largest integer that every
+#: client carries unchanged. A JavaScript client reads JSON numbers as doubles,
+#: so a larger bound in the published schema reaches the model altered.
+ROOT_SEED_MAX = 2**53 - 1
+#: The largest root seed a stored record may hold. It is wider than
+#: ``ROOT_SEED_MAX`` on purpose: requests were taken up to it before that bound,
+#: and a job stored then must still load, list and resume.
+RECORDED_ROOT_SEED_MAX = 2**63 - 1
 Mode = Literal["nominal", "mismatch", "process", "combined"]
 _MODES: dict[str, tuple[str, int, int]] = {
     "nominal": ("tt", 0, 0),
@@ -259,7 +267,11 @@ class SimulatorFacts:
     platform: str | None = None
 
 
-def validate_request(request: NativeRequest, *, backend: str = "ngspice") -> None:
+def validate_request(
+    request: NativeRequest, *, backend: str = "ngspice", root_seed_max: int = ROOT_SEED_MAX
+) -> None:
+    """Refuse a request the profile cannot run. ``root_seed_max`` is the bound
+    of a new request; only a stored record is read with a wider one."""
     if request.profile != PROFILE or backend != "ngspice":
         raise NativeRequestError("unsupported native profile or backend")
     if request.mode not in _MODES:
@@ -267,8 +279,8 @@ def validate_request(request: NativeRequest, *, backend: str = "ngspice") -> Non
     for name in (request.circuit_id, request.family_id):
         if not _IDENTIFIER.fullmatch(name):
             raise NativeRequestError("native circuit and family ids must be stable identifiers")
-    if type(request.root_seed) is not int or not 0 <= request.root_seed <= 2**63 - 1:
-        raise NativeRequestError("native root seed must be an integer in 0..2**63-1")
+    if type(request.root_seed) is not int or not 0 <= request.root_seed <= root_seed_max:
+        raise NativeRequestError(f"native root seed must be an integer in 0..{root_seed_max}")
     if request.sample_index is not None and (
         type(request.sample_index) is not int or request.sample_index < 0
     ):
@@ -873,7 +885,10 @@ def validate_native_identity(
     sample: ValidatedSample | None,
     prepared: PreparedLaunch | None,
 ) -> None:
-    validate_request(request)
+    """Refuse a record whose parts disagree. A new request was held to
+    ``ROOT_SEED_MAX`` when it was submitted; this also reads records written
+    before that bound, so it takes the range they were written with."""
+    validate_request(request, root_seed_max=RECORDED_ROOT_SEED_MAX)
     if sample is not None and request.sample_index is None:
         raise NativeRequestError("validated sample requires a logical sample index")
     if sample is not None and sample.request != request:
