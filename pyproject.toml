@@ -36,7 +36,7 @@ dependencies = [
     # what lets a coerced argument (verify_circuit's boolean `render`) advertise
     # the spelling it accepts instead of only accepting it.
     "pydantic>=2.9,<3.0",
-    "rapidfuzz>=3.0,<4.0",
+    "rapidfuzz>=3.0,<5.0",
     # Rasterizes a rendered schematic or plot to PNG, the only image an
     # assistant can see. Prebuilt abi3 wheels for Windows, macOS and Linux
     # (glibc and musl), and no native library to load (see lib/raster.py).
