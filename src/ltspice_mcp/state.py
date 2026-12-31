@@ -482,8 +482,8 @@ class SessionState:
         await asyncio.to_thread(self.results.close_parser)
         if self.code_worker is not None:
             await self.code_worker.close()
-        # Taken before the stops: a job a submission admits after them is not
-        # one this has stopped, so it is not waited for.
+        # Listed before the stops, so a job admitted while they run, which
+        # nothing stopped, is not waited for.
         stopped = list(self.job_registry.live)
         await self.job_registry.cancel_running(self.runners, self)
         await self._launches_returned(stopped)

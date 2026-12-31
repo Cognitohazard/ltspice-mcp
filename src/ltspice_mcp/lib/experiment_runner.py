@@ -188,12 +188,23 @@ _T = TypeVar("_T")
 _LAUNCH_THREADS = concurrent.futures.ThreadPoolExecutor(thread_name_prefix="experiment-launch")
 
 
-async def _in_launch_thread(work: Callable[..., _T], *args: Any) -> _T:
-    """``work(*args)`` on one of ``_LAUNCH_THREADS``, awaited."""
+async def _in_launch_thread(work: Callable[..., _T], *args: Any, claim: threading.Lock) -> _T:
+    """``work(*args)`` on one of ``_LAUNCH_THREADS``, awaited.
+
+    The thread takes ``claim`` as it begins. Whoever takes it first instead has
+    withdrawn work still queued for a thread: it never runs, and this task may
+    be cancelled without losing sight of a thread.
+    """
+
+    def begin() -> _T:
+        if not claim.acquire(blocking=False):
+            raise concurrent.futures.CancelledError
+        return work(*args)
+
     loop = asyncio.get_running_loop()
     # As ``asyncio.to_thread`` does, so the launch sees this request's context.
     context = contextvars.copy_context()
-    return await loop.run_in_executor(_LAUNCH_THREADS, functools.partial(context.run, work, *args))
+    return await loop.run_in_executor(_LAUNCH_THREADS, functools.partial(context.run, begin))
 
 
 def _launch_stopped(exc: BaseException) -> bool:
@@ -1501,10 +1512,6 @@ class ExperimentRunner(RunnerBase):
         one decision against a stop requested on the loop; it is released before
         the launch so the loop never waits on a simulator.
         """
-        if execution.cancel_event.is_set():
-            # Stopped before this thread began: prepare nothing. The gate below
-            # is what decides against a stop that comes later.
-            return False
         working_dir = execution.request.state.working_dir
         job_id = execution.job.job_id
         recovery = execution.job.recovery
@@ -1683,16 +1690,26 @@ class ExperimentRunner(RunnerBase):
 
         A stop cancels the case's task, which ends this wait but not the
         thread, so the launch is a task of its own: this runner's work until
-        the thread has returned, whoever still waits for it (``settled``).
+        the thread has returned, whoever still waits for it (``settled``). One
+        still queued for a thread is withdrawn, so a stopped job never waits
+        for the launches of others.
         """
+        claim = threading.Lock()
         launch = self._background.spawn(
-            _in_launch_thread(self._submit_case_under_cancel_gate, execution, case, suffix),
+            _in_launch_thread(
+                self._submit_case_under_cancel_gate, execution, case, suffix, claim=claim
+            ),
             key=execution.job.job_id,
         )
-        # ``asyncio.wait`` leaves the task running when this wait is cancelled;
-        # nobody else reads how it ended then.
+        # Nobody else reads how the launch ended once this wait is cancelled.
         launch.add_done_callback(_retrieve)
-        await asyncio.wait({launch})
+        try:
+            # Unlike awaiting the task, this leaves it running when cancelled.
+            await asyncio.wait({launch})
+        except asyncio.CancelledError:
+            if claim.acquire(blocking=False):
+                launch.cancel()
+            raise
         return launch.result()
 
     async def _run_case(self, execution: _Execution, case: ExperimentCase) -> None:

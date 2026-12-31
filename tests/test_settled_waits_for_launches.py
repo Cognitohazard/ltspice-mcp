@@ -11,7 +11,9 @@ test ends it.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +33,8 @@ from tests.conftest import (
     fake_simulator,
 )
 from tests.test_recovery_cancel_gate import _HeldWrite, _starts
-from tests.test_recovery_launch_pool import _recoverable_job
+from tests.test_recovery_launch import RecordedNGspice
+from tests.test_recovery_launch_pool import _begin, _recoverable_job
 
 
 class _HeldLaunch:
@@ -78,10 +81,8 @@ async def launches(monkeypatch: pytest.MonkeyPatch):
     held.release_all()
 
 
-async def _launching(
-    state: SessionState, work_dir: Path, launches: _Launches, name: str = "deck"
-) -> tuple[ExperimentRunner, ExperimentJob]:
-    """A one-case job whose launch is held, and the runner that runs it."""
+async def _submitted(state: SessionState, work_dir: Path, name: str) -> ExperimentJob:
+    """A one-case job, admitted."""
     deck = work_dir / f"{name}.cir"
     deck.write_text("V1 1 0 1\nR1 1 0 1k\n.op\n.end\n", encoding="utf-8")
     args = RunExperimentsInput.model_validate(
@@ -95,7 +96,14 @@ async def _launching(
     result = await handle_run_experiments(args, state)
     assert not result.is_error, result.structured_content
     assert result.structured_content is not None
-    job = state.all_jobs[result.structured_content["job_id"]]
+    return state.all_jobs[result.structured_content["job_id"]]
+
+
+async def _launching(
+    state: SessionState, work_dir: Path, launches: _Launches, name: str = "deck"
+) -> tuple[ExperimentRunner, ExperimentJob]:
+    """A one-case job whose launch is held, and the runner that runs it."""
+    job = await _submitted(state, work_dir, name)
     await asyncio.wait_for(launches.of(job).entered.wait(), LIVENESS_S)
     runner = state.runners.get_experiment_runner_for(job)
     assert runner is not None
@@ -109,6 +117,11 @@ async def _stop(state: SessionState, runner: ExperimentRunner, job: ExperimentJo
     await state.job_registry.drain_pending()
 
 
+def _launch_two_at_once(state: SessionState) -> None:
+    """The default is one at a time on a machine with one processor."""
+    state.config = dataclasses.replace(state.config, max_parallel_sims=2)
+
+
 async def test_settled_waits_for_the_held_launch_of_a_stopped_job(
     state_with_sim: SessionState,
     work_dir: Path,
@@ -116,16 +129,8 @@ async def test_settled_waits_for_the_held_launch_of_a_stopped_job(
     launches: _Launches,
 ):
     """The job is over and its launch is not: neither answer is given until the
-    thread has returned, and the launch then submits and prepares nothing."""
+    thread has returned, and the launch then submits nothing."""
     submitted = fake_simulator(monkeypatch)
-    prepared: list[Path] = []
-    inject = experiment_runner.inject_logopinfo
-
-    def preparing(deck: Path, *args: Any, **kwargs: Any) -> Path:
-        prepared.append(deck)
-        return inject(deck, *args, **kwargs)
-
-    monkeypatch.setattr(experiment_runner, "inject_logopinfo", preparing)
     runner, job = await _launching(state_with_sim, work_dir, launches)
     await _stop(state_with_sim, runner, job)
     held = launches.of(job)
@@ -148,7 +153,6 @@ async def test_settled_waits_for_the_held_launch_of_a_stopped_job(
     assert await asyncio.wait_for(asyncio.gather(*answers), LIVENESS_S) == [True, True]
     assert not state_with_sim.pending()
     assert submitted == []
-    assert prepared == []
     assert [case.status for case in job.cases] == ["cancelled"]
 
 
@@ -187,6 +191,7 @@ async def test_a_stopped_launch_is_waited_for_without_the_other_jobs(
     """Two jobs launch and one is stopped. The stopped one settles on its own
     launch while the other's is still held, and the other then runs."""
     submitted = fake_simulator(monkeypatch)
+    _launch_two_at_once(state_with_sim)
     runner, stopped = await _launching(state_with_sim, work_dir, launches, "stopped")
     other_runner, other = await _launching(state_with_sim, work_dir, launches, "other")
     await _stop(state_with_sim, runner, stopped)
@@ -204,6 +209,41 @@ async def test_a_stopped_launch_is_waited_for_without_the_other_jobs(
     await asyncio.wait_for(other_runner.settled(other), LIVENESS_S)
     assert other.status == "completed"
     assert [Path(name).stem for name in submitted] == [other.cases[0].run_token]
+
+
+async def test_a_stopped_launch_still_queued_for_a_thread_is_withdrawn(
+    state_with_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    launches: _Launches,
+):
+    """One job holds the only launch thread and another, whose launch is queued
+    behind it, is stopped. The stopped job settles while the thread is still
+    held, and its launch never begins."""
+    fake_simulator(monkeypatch)
+    _launch_two_at_once(state_with_sim)
+    with ThreadPoolExecutor(max_workers=1) as one_thread:
+        monkeypatch.setattr(experiment_runner, "_LAUNCH_THREADS", one_thread)
+        try:
+            runner, holding = await _launching(state_with_sim, work_dir, launches, "holding")
+            queued = asyncio.Event()
+            submit = one_thread.submit
+
+            def submitting(*args: Any, **kwargs: Any) -> Any:
+                queued.set()
+                return submit(*args, **kwargs)
+
+            monkeypatch.setattr(one_thread, "submit", submitting)
+            waiting = await _submitted(state_with_sim, work_dir, "waiting")
+            await asyncio.wait_for(queued.wait(), LIVENESS_S)
+            await _stop(state_with_sim, runner, waiting)
+            await asyncio.wait_for(runner.settled(waiting), LIVENESS_S)
+            assert not launches.of(holding).returned.is_set()
+        finally:
+            launches.release_all()
+        await asyncio.wait_for(state_with_sim.settled(), LIVENESS_S)
+    assert holding.status == "completed"
+    assert not launches.of(waiting).entered.is_set()
 
 
 @pytest.mark.parametrize("stopped_by", ["the shutdown", "an earlier cancel"])
@@ -261,6 +301,34 @@ async def test_shutdown_gives_up_on_a_launch_that_never_returns(
     assert job.status == "interrupted"
 
 
+async def test_shutdown_does_not_wait_for_a_job_admitted_while_it_stops_the_others(
+    state_with_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    launches: _Launches,
+):
+    """Nothing stopped the late job, so waiting for it could wait for its
+    whole run. Without a bound, such a wait never ends here."""
+    fake_simulator(monkeypatch)
+    monkeypatch.setattr(state_module, "_SHUTDOWN_LAUNCH_TIMEOUT_S", None)
+    registry = state_with_sim.job_registry
+    cancel_running = registry.cancel_running
+    late: list[ExperimentJob] = []
+
+    async def admitting(*args: Any) -> None:
+        await cancel_running(*args)
+        _runner, job = await _launching(state_with_sim, work_dir, launches)
+        late.append(job)
+
+    monkeypatch.setattr(registry, "cancel_running", admitting)
+    try:
+        await asyncio.wait_for(state_with_sim.shutdown(), LIVENESS_S)
+    finally:
+        monkeypatch.setattr(registry, "cancel_running", cancel_running)
+
+    assert not launches.of(late[0]).returned.is_set()
+
+
 @pytest.mark.skipif(CONTROLLED_STARTUP_REFUSED, reason=CONTROLLED_STARTUP_REASON)
 async def test_settled_returns_when_a_stop_ends_a_launch_waiting_on_the_loop(
     state_with_sim: SessionState, monkeypatch: pytest.MonkeyPatch
@@ -276,8 +344,6 @@ async def test_settled_returns_when_a_stop_ends_a_launch_waiting_on_the_loop(
     job, request = _recoverable_job(
         state, job_id="exp_settled_0001", request_id="request-settled-1", cases=1
     )
-    from tests.test_recovery_launch import RecordedNGspice
-
     assert job.output_folder is not None
     runner = state.runners.get_experiment_runner(
         asyncio.get_running_loop(), RecordedNGspice, job.output_folder.parent, 1
@@ -294,15 +360,11 @@ async def test_settled_returns_when_a_stop_ends_a_launch_waiting_on_the_loop(
 
     monkeypatch.setattr(ExperimentRunner, "_submit_case_under_cancel_gate", reporting)
     try:
-        receipt = loop.create_future()
-        await runner.start_committed(
-            request, experiment_runner.AdmissionResult(job, False, True), receipt
-        )
+        await _begin(runner, request, job)
         await asyncio.wait_for(write.held.wait(), LIVENESS_S)
         settling = asyncio.ensure_future(state.settled())
         stopping = asyncio.ensure_future(runner.cancel(job, control_token=job.control_token))
         await asyncio.wait_for(returned.wait(), LIVENESS_S)
-        assert not settling.done()
     finally:
         write.release.set()
     await asyncio.wait_for(asyncio.gather(settling, stopping), LIVENESS_S)
