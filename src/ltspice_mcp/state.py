@@ -44,6 +44,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# How long shutdown waits for the launches of the jobs it stopped. A launch is
+# file work and a lock wait, either of which a slow disk or another process can
+# hold, and the job-persistence flush comes after it.
+_SHUTDOWN_LAUNCH_TIMEOUT_S = 10.0
+
 # Re-export the job-status vocabulary so a caller can read it from either
 # ``ltspice_mcp.state`` or ``ltspice_mcp.lib.job_types``.
 __all__ = [
@@ -439,10 +444,12 @@ class SessionState:
     async def settled(self) -> None:
         """Wait until the work this session started has finished.
 
-        That is every job coordinator it owns, the follow-ups those leave
-        behind, the record writes queued for them, its own background tasks,
-        and the bridges to LTspice windows that are still exiting, until none
-        is left, counting the ones started while this waits. No other program
+        That is every job coordinator it owns, every launch of a case whose
+        thread has not returned, a stopped job's included, the follow-ups the
+        coordinators leave behind, the record writes queued for them, its own
+        background tasks, and the bridges to LTspice windows that are still
+        exiting, until none is left, counting the ones started while this
+        waits. No other program
         is waited on: a simulator that has not exited is not this session's
         work until its exit is reported.
         A running job is this session's work, so this waits for it to finish;
@@ -475,13 +482,32 @@ class SessionState:
         await asyncio.to_thread(self.results.close_parser)
         if self.code_worker is not None:
             await self.code_worker.close()
+        # Taken before the stops: a job a submission admits after them is not
+        # one this has stopped, so it is not waited for.
+        stopped = list(self.job_registry.live)
         await self.job_registry.cancel_running(self.runners, self)
+        await self._launches_returned(stopped)
         await self.job_registry.drain_pending()
         if not await asyncio.to_thread(self.open_windows.settle):
             logger.warning("A bridge to an LTspice window has not ended")
         # After the runs and bridges it held have been stopped: the desktop
         # they were started on goes with the session that made it.
         hidden_desktop.close_shared()
+
+    async def _launches_returned(self, job_ids: list[str]) -> None:
+        """Wait, up to ``_SHUTDOWN_LAUNCH_TIMEOUT_S``, for what the runners
+        still have running for these stopped jobs: a launch whose thread has
+        not returned outlives the stop and may still write in the job's folder.
+
+        The same tasks ``settled()`` waits for, but only these jobs' and with a
+        bound, because a shutdown must end whatever a thread waits on.
+        """
+        left = [task for job_id in job_ids for task in self.runners.background_pending(job_id)]
+        if not left:
+            return
+        _, running = await asyncio.wait(left, timeout=_SHUTDOWN_LAUNCH_TIMEOUT_S)
+        if running:
+            logger.warning("%d task(s) of the stopped jobs have not ended", len(running))
 
 
 def _file_stamp(path: Path) -> tuple[int, int] | None:

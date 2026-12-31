@@ -203,8 +203,9 @@ def _launch_stopped(exc: BaseException) -> bool:
     return isinstance(cause, RecoveryError) and cause.code == "recovery_launch_cancelled"
 
 
-def _retrieve(task: asyncio.Task[None]) -> None:
-    """Mark a finished task's outcome read, for a write nobody awaits any more."""
+def _retrieve(task: asyncio.Task[Any]) -> None:
+    """Mark a finished task's outcome read, for a write or a launch nobody
+    awaits any more."""
     if not task.cancelled():
         task.exception()
 
@@ -685,15 +686,18 @@ class ExperimentRunner(RunnerBase):
         """Whether a submission pipeline or execution still owns live work."""
         return bool(self._background or self._executions)
 
-    def background_pending(self) -> list[asyncio.Task[Any]]:
-        """The tasks this runner started and has not finished."""
-        return self._background.pending()
+    def background_pending(self, job_id: str | None = None) -> list[asyncio.Task[Any]]:
+        """The tasks this runner started and has not finished, or only
+        ``job_id``'s."""
+        return self._background.pending(job_id)
 
     async def settled(self, job: ExperimentJob) -> None:
         """Wait until the work this runner started for ``job`` has finished.
 
-        That is the job's coordinator and the follow-ups it leaves behind,
-        such as recording a simulator that exited after its kill grace. Nothing
+        That is the job's coordinator, each launch whose thread has not
+        returned, which a stop of the job does not end (``_launch``), and the
+        follow-ups the coordinator leaves behind, such as recording a simulator
+        that exited after its kill grace. Nothing
         outside the process is waited on: a simulator that has not exited is
         not this runner's work until its exit is reported.
         """
@@ -1497,6 +1501,10 @@ class ExperimentRunner(RunnerBase):
         one decision against a stop requested on the loop; it is released before
         the launch so the loop never waits on a simulator.
         """
+        if execution.cancel_event.is_set():
+            # Stopped before this thread began: prepare nothing. The gate below
+            # is what decides against a stop that comes later.
+            return False
         working_dir = execution.request.state.working_dir
         job_id = execution.job.job_id
         recovery = execution.job.recovery
@@ -1670,6 +1678,23 @@ class ExperimentRunner(RunnerBase):
                 discard_generated_netlist(run_deck)
         return True
 
+    async def _launch(self, execution: _Execution, case: ExperimentCase, suffix: str) -> bool:
+        """Launch ``case`` on a launch thread; False when a stop refused it.
+
+        A stop cancels the case's task, which ends this wait but not the
+        thread, so the launch is a task of its own: this runner's work until
+        the thread has returned, whoever still waits for it (``settled``).
+        """
+        launch = self._background.spawn(
+            _in_launch_thread(self._submit_case_under_cancel_gate, execution, case, suffix),
+            key=execution.job.job_id,
+        )
+        # ``asyncio.wait`` leaves the task running when this wait is cancelled;
+        # nobody else reads how it ended then.
+        launch.add_done_callback(_retrieve)
+        await asyncio.wait({launch})
+        return launch.result()
+
     async def _run_case(self, execution: _Execution, case: ExperimentCase) -> None:
         acquired = False
         try:
@@ -1701,12 +1726,7 @@ class ExperimentRunner(RunnerBase):
                     except Exception as exc:
                         execution.persistence_error = exc
                         raise
-                submitted = await _in_launch_thread(
-                    self._submit_case_under_cancel_gate,
-                    execution,
-                    case,
-                    suffix,
-                )
+                submitted = await self._launch(execution, case, suffix)
                 if not submitted:
                     self._request_stop(
                         execution,
