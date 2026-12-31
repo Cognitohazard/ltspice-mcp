@@ -1,12 +1,12 @@
 """A job 0.8.0 stored after its process was killed mid-run reads as failed.
 
-``tests/fixtures/store_of_0_8_killed_run`` holds one job not submitted as
-recoverable, whose process 0.8.0 left killed while its case ran (its README
-says how it was written): ``as_left`` is the folder as the process left it,
-``as_read`` the same folder after a 0.8.0 reader stored the case as produced
-because the killed run's raw had a valid header. Neither holds a record that
-the run ended, so each reads as a failed case that names the raw it left, and
-the stored rescue is withdrawn and said so, once.
+``tests/fixtures/0_8_killed`` holds one job not submitted as recoverable, whose
+process 0.8.0 left killed while its case ran, as the process left the folder
+(its README says how it was written). ``tests/fixtures/0_8_rescued`` is the same
+folder after a 0.8.0 reader stored the case as produced because the killed
+run's raw had a valid header. Neither holds a record that the run ended, so
+each reads as a failed case that names the raw it left, and the stored rescue
+is withdrawn and said so, once.
 """
 
 from __future__ import annotations
@@ -22,15 +22,15 @@ from ltspice_mcp.state import SessionState
 from tests.conftest import FIXTURES_DIR, SyncApi, dispatched, stored_record
 from tests.test_stores_of_earlier_releases import WRITTEN_IN, _relocated, _stored_keys
 
-STORE = FIXTURES_DIR / "store_of_0_8_killed_run"
+KILLED = FIXTURES_DIR / "0_8_killed"
+RESCUED = FIXTURES_DIR / "0_8_rescued"
 JOB_ID = "exp_long_1797368142_086b43de"
 CASE_ID = "long-case-0000"
 
 
-def _in_place(form: str, work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The stored ``form`` copied into ``work_dir`` with its paths moved there;
-    the raw the killed run left."""
-    store = STORE / form
+def _in_place(store: Path, work_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """``store`` copied into ``work_dir`` with its paths moved there; the raw
+    the killed run left."""
     monkeypatch.setitem(WRITTEN_IN, store, "/tmp/store-of-0.8-killed")
     _relocated(store, work_dir, build=False)
     return work_dir / ".ltspice-mcp" / "runs" / JOB_ID / f"{JOB_ID}_case_0.raw"
@@ -63,7 +63,7 @@ async def test_a_killed_run_0_8_left_reads_as_failed(
     """The folder as the killed process left it: the reader settles the job,
     and the case fails instead of counting the killed run's files."""
     work_dir = state_no_sim.working_dir
-    raw = _in_place("as_left", work_dir, monkeypatch)
+    raw = _in_place(KILLED, work_dir, monkeypatch)
     stored = _stored_keys(work_dir)
 
     status = await _status(state_no_sim, route)
@@ -82,7 +82,7 @@ async def test_a_killed_run_0_8_counted_as_produced_is_withdrawn(
     """The folder after 0.8.0 counted the killed run as produced: the case
     reads as failed, and the observation that counted it is replaced by one
     that names the case withdrawn, on every read."""
-    raw = _in_place("as_read", state_no_sim.working_dir, monkeypatch)
+    raw = _in_place(RESCUED, state_no_sim.working_dir, monkeypatch)
 
     status = await _status(state_no_sim, route)
 
@@ -102,7 +102,7 @@ async def test_a_withdrawn_rescue_of_0_8_is_written_back_once(
     """The withdrawal is written back, keeping every key the record was stored
     with, and a second read writes nothing."""
     work_dir = state_no_sim.working_dir
-    _in_place("as_read", work_dir, monkeypatch)
+    _in_place(RESCUED, work_dir, monkeypatch)
     stored = _stored_keys(work_dir)
 
     await _status(state_no_sim, "tool")

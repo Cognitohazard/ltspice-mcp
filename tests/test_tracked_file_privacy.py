@@ -79,13 +79,8 @@ def _categories(data: bytes) -> set[str]:
     return {finding.category for finding in privacy_scan.scan_bytes(data)}
 
 
+@pytest.mark.usefixtures("git_checkout")
 def test_current_tracked_tree_is_private() -> None:
-    try:
-        top = _run(ROOT, "git", "rev-parse", "--show-toplevel").decode().strip()
-    except (OSError, subprocess.CalledProcessError):
-        pytest.skip("Git tracked files are unavailable in this source tree")
-    if Path(top).resolve() != ROOT.resolve():
-        pytest.skip("source tree is outside its Git checkout")
     assert privacy_scan.tracked_findings() == []
 
 

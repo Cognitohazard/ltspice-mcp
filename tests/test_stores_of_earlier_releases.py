@@ -1,12 +1,11 @@
 """Jobs stored by an earlier release are read, replayed and resumed as stored.
 
-``tests/fixtures/store_of_0_8_jobs`` is a working folder as the 0.8.0 code left
-it (its README says how it was written): a completed job, a job whose case
-failed, a recoverable job that completed and a recoverable job that the server
-stopped before its case was launched, with its candidate in the recovery
-journal. ``tests/fixtures/store_of_a_0_9_development_build`` holds one such
-interrupted job written by a development build before 0.9.0, whose records
-carry ``"deck_names_xvii": null``.
+``tests/fixtures/0_8_jobs`` is a working folder as the 0.8.0 code left it (its
+README says how it was written): a completed job, a job whose case failed, a
+recoverable job that completed and a recoverable job that the server stopped
+before its case was launched, with its candidate in the recovery journal.
+``tests/fixtures/0_9_dev`` holds one such interrupted job written by a
+development build before 0.9.0, whose records carry ``"deck_names_xvii": null``.
 
 A recovery journal accepts a candidate only if it re-serializes to its own
 JSON, so every key a later writer adds unconditionally breaks the older
@@ -57,8 +56,8 @@ from tests.conftest import (
     patch_stub_bootstrap,
 )
 
-STORE_0_8 = FIXTURES_DIR / "store_of_0_8_jobs"
-STORE_DEV = FIXTURES_DIR / "store_of_a_0_9_development_build"
+STORE_0_8 = FIXTURES_DIR / "0_8_jobs"
+STORE_DEV = FIXTURES_DIR / "0_9_dev"
 #: The folder each store was written in: its records name paths below it.
 WRITTEN_IN = {STORE_0_8: "/tmp/store-of-0.8", STORE_DEV: "/tmp/store-of-a-dev-build"}
 
