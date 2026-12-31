@@ -1,0 +1,1 @@
+Installing the development version from GitHub with `uvx` works on Windows with Git's default settings. It failed with "Git operation failed", because the paths of three test files passed the 260 characters that Windows allows.

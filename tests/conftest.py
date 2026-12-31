@@ -469,6 +469,21 @@ def symlink_or_skip(link: Path, target: Path, **kwargs: typing.Any) -> None:
         pytest.skip(f"symlinks are not available here: {exc.strerror or exc}")
 
 
+@pytest.fixture
+def git_checkout() -> None:
+    """Skip where Git does not track this source tree, such as an unpacked
+    archive, also one inside another repository."""
+    root = Path(__file__).resolve().parent.parent
+    try:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], cwd=root, capture_output=True, check=True
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        pytest.skip("Git tracked files are unavailable in this source tree")
+    if Path(top.decode().strip()).resolve() != root:
+        pytest.skip("source tree is outside its Git checkout")
+
+
 def stage_recorded_fixture(work_dir: Path, name: str) -> Path:
     """Copy a recorded fixture's .raw (and .log when recorded) into work_dir.
 
