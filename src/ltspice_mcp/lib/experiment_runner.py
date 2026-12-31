@@ -188,12 +188,23 @@ _T = TypeVar("_T")
 _LAUNCH_THREADS = concurrent.futures.ThreadPoolExecutor(thread_name_prefix="experiment-launch")
 
 
-async def _in_launch_thread(work: Callable[..., _T], *args: Any) -> _T:
-    """``work(*args)`` on one of ``_LAUNCH_THREADS``, awaited."""
+async def _in_launch_thread(work: Callable[..., _T], *args: Any, claim: threading.Lock) -> _T:
+    """``work(*args)`` on one of ``_LAUNCH_THREADS``, awaited.
+
+    The thread takes ``claim`` as it begins. Whoever takes it first instead has
+    withdrawn work still queued for a thread: it never runs, and this task may
+    be cancelled without losing sight of a thread.
+    """
+
+    def begin() -> _T:
+        if not claim.acquire(blocking=False):
+            raise concurrent.futures.CancelledError
+        return work(*args)
+
     loop = asyncio.get_running_loop()
     # As ``asyncio.to_thread`` does, so the launch sees this request's context.
     context = contextvars.copy_context()
-    return await loop.run_in_executor(_LAUNCH_THREADS, functools.partial(context.run, work, *args))
+    return await loop.run_in_executor(_LAUNCH_THREADS, functools.partial(context.run, begin))
 
 
 def _launch_stopped(exc: BaseException) -> bool:
@@ -203,8 +214,9 @@ def _launch_stopped(exc: BaseException) -> bool:
     return isinstance(cause, RecoveryError) and cause.code == "recovery_launch_cancelled"
 
 
-def _retrieve(task: asyncio.Task[None]) -> None:
-    """Mark a finished task's outcome read, for a write nobody awaits any more."""
+def _retrieve(task: asyncio.Task[Any]) -> None:
+    """Mark a finished task's outcome read, for a write or a launch nobody
+    awaits any more."""
     if not task.cancelled():
         task.exception()
 
@@ -685,15 +697,18 @@ class ExperimentRunner(RunnerBase):
         """Whether a submission pipeline or execution still owns live work."""
         return bool(self._background or self._executions)
 
-    def background_pending(self) -> list[asyncio.Task[Any]]:
-        """The tasks this runner started and has not finished."""
-        return self._background.pending()
+    def background_pending(self, job_id: str | None = None) -> list[asyncio.Task[Any]]:
+        """The tasks this runner started and has not finished, or only
+        ``job_id``'s."""
+        return self._background.pending(job_id)
 
     async def settled(self, job: ExperimentJob) -> None:
         """Wait until the work this runner started for ``job`` has finished.
 
-        That is the job's coordinator and the follow-ups it leaves behind,
-        such as recording a simulator that exited after its kill grace. Nothing
+        That is the job's coordinator, each launch whose thread has not
+        returned, which a stop of the job does not end (``_launch``), and the
+        follow-ups the coordinator leaves behind, such as recording a simulator
+        that exited after its kill grace. Nothing
         outside the process is waited on: a simulator that has not exited is
         not this runner's work until its exit is reported.
         """
@@ -1670,6 +1685,33 @@ class ExperimentRunner(RunnerBase):
                 discard_generated_netlist(run_deck)
         return True
 
+    async def _launch(self, execution: _Execution, case: ExperimentCase, suffix: str) -> bool:
+        """Launch ``case`` on a launch thread; False when a stop refused it.
+
+        A stop cancels the case's task, which ends this wait but not the
+        thread, so the launch is a task of its own: this runner's work until
+        the thread has returned, whoever still waits for it (``settled``). One
+        still queued for a thread is withdrawn, so a stopped job never waits
+        for the launches of others.
+        """
+        claim = threading.Lock()
+        launch = self._background.spawn(
+            _in_launch_thread(
+                self._submit_case_under_cancel_gate, execution, case, suffix, claim=claim
+            ),
+            key=execution.job.job_id,
+        )
+        # Nobody else reads how the launch ended once this wait is cancelled.
+        launch.add_done_callback(_retrieve)
+        try:
+            # Unlike awaiting the task, this leaves it running when cancelled.
+            await asyncio.wait({launch})
+        except asyncio.CancelledError:
+            if claim.acquire(blocking=False):
+                launch.cancel()
+            raise
+        return launch.result()
+
     async def _run_case(self, execution: _Execution, case: ExperimentCase) -> None:
         acquired = False
         try:
@@ -1701,12 +1743,7 @@ class ExperimentRunner(RunnerBase):
                     except Exception as exc:
                         execution.persistence_error = exc
                         raise
-                submitted = await _in_launch_thread(
-                    self._submit_case_under_cancel_gate,
-                    execution,
-                    case,
-                    suffix,
-                )
+                submitted = await self._launch(execution, case, suffix)
                 if not submitted:
                     self._request_stop(
                         execution,

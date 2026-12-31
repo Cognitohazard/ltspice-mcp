@@ -110,6 +110,7 @@ each reads as it would after a crash: `interrupted` while runs were left
 unfinished cases failed with code `server_restarted`, which
 `jobs(action="resume")` retries by default, and an unfinished attached
 analysis failed. Nobody cancelled them, so none reads `cancelled`.
+It waits up to ten seconds for a launch that was under way to end.
 Calls made after it starts raise `ApiClosedError`. It is idempotent, and a
 second `close()` from another thread returns once the first has finished. A
 call already running in another thread when `close()` starts is cancelled and

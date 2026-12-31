@@ -107,9 +107,11 @@ class RunnerManager:
         self._runners.clear()
         self._loop = None
 
-    def background_pending(self) -> list[asyncio.Task[Any]]:
-        """Every cached runner's unfinished background tasks."""
-        return [task for runner in self._runners.values() for task in runner.background_pending()]
+    def background_pending(self, job_id: str | None = None) -> list[asyncio.Task[Any]]:
+        """Every cached runner's unfinished background tasks, or only ``job_id``'s."""
+        return [
+            task for runner in self._runners.values() for task in runner.background_pending(job_id)
+        ]
 
     def get_experiment_runner_for(self, job: Any) -> ExperimentRunner | None:
         """The runner holding a live execution of ``job`` in this session, if

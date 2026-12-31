@@ -1,0 +1,1 @@
+Closing an `Api`, or stopping the server, while a job was still launching a run could finish before that launch did: the job was recorded as stopped, and a thread could still prepare the run's files in the job's folder. Both now wait for the launch to end, for up to ten seconds. As before, a run whose job was stopped is not started.
