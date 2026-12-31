@@ -59,14 +59,25 @@ def _replaced_by_the_note(data: dict[str, Any], cases: int) -> None:
     assert "analyze_results" in note["detail"]
 
 
+def _before_std_was_corrected(current: dict[str, Any]) -> dict[str, Any]:
+    """An analysis of this shape as stored at version 3, when the ``std`` of
+    ``signal_stats`` could be several times too large."""
+    return {**current, "answer_version": 3}
+
+
 @pytest.mark.asyncio
+@pytest.mark.parametrize("stored", ["an earlier shape", "before std was corrected"])
 async def test_every_route_answers_a_job_whose_analysis_an_earlier_release_stored(
-    state_with_sim: SessionState, grid_deck: Path
+    state_with_sim: SessionState, grid_deck: Path, stored: str
 ):
     receipt = await _grid_receipt(state_with_sim, grid_deck, 4, None, recipes=_RECIPES)
     job = state_with_sim.job_registry.get_or_load(receipt["job_id"])
     assert job is not None and job.analysis is not None
-    job.analysis.result = _EARLIER_RELEASE_ANALYSIS
+    if stored == "an earlier shape":
+        job.analysis.result = _EARLIER_RELEASE_ANALYSIS
+    else:
+        assert job.analysis.result is not None
+        job.analysis.result = _before_std_was_corrected(job.analysis.result)
 
     for action in ("status", "wait"):
         _replaced_by_the_note(
@@ -86,13 +97,21 @@ async def test_every_route_answers_a_job_whose_analysis_an_earlier_release_store
     _replaced_by_the_note(replayed, cases=4)
 
 
-def test_the_python_api_answers_such_a_job(state_no_sim: SessionState):
+@pytest.mark.parametrize(
+    "stored",
+    [
+        _EARLIER_RELEASE_ANALYSIS,
+        _before_std_was_corrected(
+            analyze_mod.attached_analysis_record({"outcome": "complete", "results": {}}, {}, {})
+        ),
+    ],
+    ids=["an earlier shape", "before std was corrected"],
+)
+def test_the_python_api_answers_such_a_job(state_no_sim: SessionState, stored: dict[str, Any]):
     from tests.conftest import make_experiment_job
 
     job = make_experiment_job(state_no_sim, job_id="exp_earlier_note", count=2)
-    job.analysis = AnalysisStage(
-        status="completed", request={"recipes": []}, result=_EARLIER_RELEASE_ANALYSIS
-    )
+    job.analysis = AnalysisStage(status="completed", request={"recipes": []}, result=stored)
     data = SyncApi(state_no_sim).jobs(action="status", job_id=job.job_id)
     _replaced_by_the_note(data, 2)
 

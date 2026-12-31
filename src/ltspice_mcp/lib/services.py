@@ -105,6 +105,7 @@ from ltspice_mcp.lib.run_end import (
     logged_run_end,  # noqa: TID251 - result_run_end is its one caller
     raw_left_evidence,
 )
+from ltspice_mcp.lib.signal_analysis import widened
 from ltspice_mcp.lib.simulator import dialect_for_simulator_name
 from ltspice_mcp.lib.simulator_build import (
     Producer,
@@ -2527,7 +2528,10 @@ class Signal:
     def wave(self, raw: RawData, step: int) -> np.ndarray:
         """One step of this signal. Every trace it reads comes from ``raw`` at
         ``step``, so they share that step's axis sample for sample; a form is
-        computed from its operands' samples, in complex where they are."""
+        computed from its operands' samples, in complex where they are. A
+        trace comes as it is stored; a pair is subtracted in 64 bits
+        (``signal_analysis.widened``), or a ripple on one side of a pair would
+        be rounded to what 32 bits hold at the size of the difference."""
         if self.is_expression:
             return self._form_wave(raw, step)
         if self.minus is None:
@@ -2538,7 +2542,7 @@ class Signal:
             return -minus
         plus = np.asarray(raw.get_wave(self.plus, step=step))
         self._same_length(plus, minus, self.plus, self.minus, step)
-        return plus - minus
+        return widened(plus) - widened(minus)
 
     def _form_wave(self, raw: RawData, step: int) -> np.ndarray:
         numerator = None if self.numerator is None else self.numerator.wave(raw, step)
