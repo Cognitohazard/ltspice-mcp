@@ -36,7 +36,7 @@ from ltspice_mcp.lib.raw_parser import NON_REAL_AXIS
 # same clamped-log10 behavior.
 from ltspice_mcp.lib.raw_parser import safe_magnitude_db as magnitude_db
 from ltspice_mcp.lib.result_kinds import axis_coordinates
-from ltspice_mcp.lib.signal_analysis import level_crossings
+from ltspice_mcp.lib.signal_analysis import level_crossings, widened
 
 # Phase sample step above which we warn about possible unwrap errors — if the
 # raw wrapped phase jumps by more than this between adjacent points, unwrap
@@ -1684,7 +1684,8 @@ def integrate_noise(
     i0 = int(np.searchsorted(freqs, lo, side="left"))
     i1 = int(np.searchsorted(freqs, hi, side="right"))
     fb = freqs[i0:i1]
-    db = density[i0:i1]
+    # In 64 bits: the square of a small density stored in 32 underflows there.
+    db = widened(density[i0:i1])
     # A non-finite density sample (NaN/Inf at a singular point) would NaN-poison
     # the whole integral; drop those samples and flag the approximation rather
     # than return a silent NaN total.

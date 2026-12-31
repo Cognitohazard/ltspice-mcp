@@ -30,11 +30,13 @@ _SOURCE = "<attached-analysis-snapshot>"
 
 #: The version of the analysis this build stores and renders: its complete
 #: answer, the snapshot it was computed from and its request. Raised whenever
-#: a field's presence or absence comes to say something an answer stored before
-#: does not: at 2 a complex measurement was stored with no ``angle_deg``, which
-#: now says a result is real. An analysis stored before versions were written
-#: has none.
-ANSWER_VERSION: Final = 3
+#: an answer stored before would now mislead: a field's presence or absence
+#: comes to say something it did not (at 2 a complex measurement was stored
+#: with no ``angle_deg``, which now says a result is real), or a number is
+#: corrected (at 3 the ``std`` of ``signal_stats`` could be several times too
+#: large on samples stored in 32 bits). An analysis stored before versions
+#: were written has none.
+ANSWER_VERSION: Final = 4
 
 
 def envelope(payload: dict[str, Any]) -> dict[str, Any]:

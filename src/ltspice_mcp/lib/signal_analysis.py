@@ -321,6 +321,24 @@ def window_span(
     return lo, hi
 
 
+def widened(samples: np.ndarray) -> np.ndarray:
+    """``samples`` in the precision an analysis computes in: 64 bits.
+
+    LTspice stores a transient trace in 32 bits. numpy computes on such an
+    array in 32 bits, and rounds a Python number it is combined with (a mean, a
+    threshold) to 32 bits too, so a small ripple on a large level loses its
+    digits. A trace is therefore widened where it enters an analysis: by
+    :func:`window_and_clean`, which every windowed recipe reads through, by
+    ``services.Signal`` before it subtracts a pair, and by each function a
+    script may hand stored samples to directly, here or, where only a real
+    signal has a meaning, with ``np.asarray(y, dtype=float)``. Samples already
+    in 64 bits are returned as they are, not copied; complex samples stay
+    complex.
+    """
+    values = np.asarray(samples)
+    return values.astype(np.result_type(values, np.float64), copy=False)
+
+
 def window_and_clean(
     t: np.ndarray,
     y: np.ndarray,
@@ -331,8 +349,9 @@ def window_and_clean(
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Slice to ``[t_start, t_end]`` and strip non-finite samples.
 
-    Returns ``(t_clean, y_clean, dropped_nonfinite)``. Requires at least 3
-    samples after cleaning.
+    Returns ``(t_clean, y_clean, dropped_nonfinite)``, the samples in 64 bits
+    (:func:`widened`; only the window's, so a stored result is never widened
+    whole). Requires at least 3 samples after cleaning.
 
     ``allow_descending`` is for sweep axes (DC/noise) where a strictly
     decreasing axis is a legitimate ordering (e.g. ``.dc V1 5 0 -0.1``), not
@@ -390,8 +409,8 @@ def window_and_clean(
 
     mask = np.isfinite(t_win) & np.isfinite(y_win)
     dropped = int(len(y_win) - int(mask.sum()))
-    t_clean = t_win[mask]
-    y_clean = y_win[mask]
+    t_clean = widened(t_win[mask])
+    y_clean = widened(y_win[mask])
 
     if len(t_clean) < 3:
         raise ValueError(
@@ -559,6 +578,7 @@ def analyze_edge(
     if edge not in ("auto", "rising", "falling"):
         raise ValueError(f"edge must be 'auto', 'rising', or 'falling', got {edge!r}")
 
+    t, y = widened(t), widened(y)
     warnings: list[str] = []
     start_level, end_level = _estimate_levels(y)
 
@@ -724,10 +744,7 @@ def _level_over(t: np.ndarray, y: np.ndarray, a: float, b: float) -> tuple[float
     inside = (t > a) & (t < b)
     tt = np.concatenate(([a], t[inside], [b]))
     yy = np.interp(tt, t, y)
-    span = b - a
-    mean = float(np.trapezoid(yy, tt) / span)
-    variance = float(np.trapezoid((yy - mean) ** 2, tt) / span)
-    return mean, math.sqrt(max(variance, 0.0))
+    return _mean_and_spread(tt, yy)
 
 
 def _level_spans(t: np.ndarray, t_e: float) -> tuple[tuple[float, float], tuple[float, float]]:
@@ -1299,6 +1316,7 @@ def analyze_timing_between(
         raise ValueError(f"threshold_pct must be in [0, 100], got {threshold_pct}")
     if nth < 1:
         raise ValueError(f"nth must be >= 1, got {nth}")
+    t, ya, yb = widened(t), widened(ya), widened(yb)
 
     def _auto_threshold(y: np.ndarray, name: str) -> float:
         lo = float(np.min(y))
@@ -1397,6 +1415,7 @@ def analyze_periodic(
         raise ValueError("Need at least 3 samples")
     if min_periods < 1:
         raise ValueError(f"min_periods must be >= 1, got {min_periods}")
+    t, y = widened(t), widened(y)
 
     y_min = float(np.min(y))
     y_max = float(np.max(y))
@@ -1998,6 +2017,7 @@ def compute_signal_stats(
         raise ValueError(f"Axis and wave have different lengths: {len(t)} vs {len(y)}")
     if len(t) < 1:
         raise ValueError("Signal has no samples")
+    t, y = widened(t), widened(y)
 
     t_start = float(t[0])
     t_end = float(t[-1])
@@ -2010,14 +2030,9 @@ def compute_signal_stats(
     t_at_min = float(t[int(np.argmin(y))])
     t_at_max = float(t[int(np.argmax(y))])
 
-    mean = trapezoid_mean(t, y)
-    mean_sq = trapezoid_mean(t, y * y)
+    mean, std = _mean_and_spread(t, y)
+    rms = float(np.sqrt(trapezoid_mean(t, y * y)))
     abs_mean = trapezoid_mean(t, np.abs(y))
-    rms = float(np.sqrt(mean_sq))
-    if duration > 0 and len(t) >= 2:
-        std = float(np.sqrt(max(mean_sq - mean * mean, 0.0)))
-    else:
-        std = float(np.std(y, ddof=0))
 
     return {
         "t_start": t_start,
@@ -2043,6 +2058,18 @@ def trapezoid_mean(t: np.ndarray, y: np.ndarray) -> float:
     if duration > 0 and len(t) >= 2:
         return float(np.trapezoid(y, t) / duration)
     return float(np.mean(y))
+
+
+def _mean_and_spread(t: np.ndarray, y: np.ndarray) -> tuple[float, float]:
+    """The mean of ``y`` over ``[t[0], t[-1]]`` and its spread (standard
+    deviation), both by :func:`trapezoid_mean`.
+
+    The spread is taken from the deviations from the mean, not as
+    ``mean(y**2) - mean(y)**2``, whose two terms agree in nearly every digit
+    when a small ripple sits on a large level.
+    """
+    mean = trapezoid_mean(t, y)
+    return mean, math.sqrt(max(trapezoid_mean(t, (y - mean) ** 2), 0.0))
 
 
 class TraceStats(TypedDict):

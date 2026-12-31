@@ -78,7 +78,8 @@ class TestRawResultTrace:
         raw = _raw(state_no_sim, work_dir, "ltspice_step_tran")
         assert raw.step_count == 3
         for step in range(raw.step_count):
-            expected = raw.trace("V(a)", step=step) - raw.trace("V(out)", step=step)
+            plus, minus = raw.trace("V(a)", step=step), raw.trace("V(out)", step=step)
+            expected = plus.astype(np.float64) - minus.astype(np.float64)
             got = raw.trace("V(a,out)", step=step)
             assert got.shape == raw.axis(step=step).shape
             np.testing.assert_array_equal(got, expected)
@@ -519,7 +520,11 @@ async def test_one_node_pair_reads_alike_on_every_route(
         )
         for build, path in paths.items()
     }
-    drops = {build: raw.trace("V(in)") - raw.trace("V(out)") for build, raw in raws.items()}
+    # A pair is subtracted in 64 bits, whichever width its traces are stored in.
+    drops = {
+        build: raw.trace("V(in)").astype(np.float64) - raw.trace("V(out)").astype(np.float64)
+        for build, raw in raws.items()
+    }
 
     for build, raw in raws.items():
         np.testing.assert_array_equal(raw.trace("V(in,out)"), drops[build])

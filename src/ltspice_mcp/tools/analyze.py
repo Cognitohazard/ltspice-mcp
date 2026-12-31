@@ -2494,8 +2494,10 @@ def _sample_list(samples: np.ndarray, *, single: bool) -> list[float]:
     A 32-bit sample widened to a double prints seventeen digits of which nine
     are the value (0.9999544620513916 for 0.99995446). Writing it in its 32-bit
     shortest form reads back as the very same 32-bit value, so nothing is lost.
-    ``single`` says the samples hold 32-bit values, which decimation does not
-    see: it returns doubles, but only ever ones it picked from the samples.
+    ``single`` says the samples come from values stored in 32 bits, which their
+    own type does not say: decimation returns doubles, though only ones it
+    picked from the samples, and a node pair is subtracted in 64 bits, whose
+    further digits its two stored values do not have.
     """
     if not single:
         return samples.tolist()
@@ -2543,7 +2545,11 @@ def _inline_waveform(
         for signal in signals
     ]
     samples = [part for _name, parts in traces for part in parts.values()]
-    single = [part.dtype == np.float32 for part in samples]
+    single = [
+        all(raw.get_wave(trace, step=step).dtype == np.float32 for trace in signal.traces)
+        for signal, (_name, parts) in zip(signals, traces, strict=True)
+        for _part in parts
+    ]
     x = axis
     if len(axis) > limit:
         x, samples = downsample_minmax_traces(axis, samples, limit, scale)
