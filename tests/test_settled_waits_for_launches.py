@@ -52,6 +52,7 @@ class _Launches:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self._loop = asyncio.get_running_loop()
         self._held: dict[str, _HeldLaunch] = {}
+        self._holding = True
         launch = ExperimentRunner._submit_case_under_cancel_gate
 
         def held(runner: ExperimentRunner, execution: Any, case: Any, suffix: str) -> bool:
@@ -66,10 +67,15 @@ class _Launches:
         monkeypatch.setattr(ExperimentRunner, "_submit_case_under_cancel_gate", held)
 
     def of(self, job: ExperimentJob) -> _HeldLaunch:
-        return self._held.setdefault(job.job_id, _HeldLaunch())
+        hold = self._held.setdefault(job.job_id, _HeldLaunch())
+        if not self._holding:
+            hold.release.set()
+        return hold
 
     def release_all(self) -> None:
-        for hold in self._held.values():
+        """Let every launch go, and hold none that begins later."""
+        self._holding = False
+        for hold in list(self._held.values()):
             hold.release.set()
 
 
