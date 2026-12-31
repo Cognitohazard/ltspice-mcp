@@ -1713,7 +1713,6 @@ class ExperimentRunner(RunnerBase):
         return launch.result()
 
     async def _run_case(self, execution: _Execution, case: ExperimentCase) -> None:
-        acquired = False
         try:
             # Two layers, innermost last: the job's own share of the cap, then
             # the runner-wide permit every launch in this process competes for.
@@ -1723,12 +1722,10 @@ class ExperimentRunner(RunnerBase):
             except BaseException:
                 execution.semaphore.release()
                 raise
-            acquired = True
             execution.slots_held.add(case.case_id)
             if case.status != "queued" or execution.cancel_event.is_set():
                 if case.status == "queued":
                     self._terminalize_stopped_case(execution, case)
-                self._release_slot(execution, case.case_id)
                 return
 
             future: asyncio.Future[RunOutcome] = self.loop.create_future()
@@ -1750,7 +1747,6 @@ class ExperimentRunner(RunnerBase):
                         "cancelled",
                         exclude_case_id=case.case_id,
                     )
-                    self._release_slot(execution, case.case_id)
                     return
                 # Stamped in the worker thread next to the launch; persist that
                 # transition now that we are back on the loop.
@@ -1758,6 +1754,8 @@ class ExperimentRunner(RunnerBase):
                 case.status = "running"
                 self._checkpoint_case_transition(execution)
             except Exception as exc:
+                # No simulator started, so none will report an end.
+                future.cancel()
                 if _launch_stopped(exc):
                     # A stop of the job refused the launch before its simulator
                     # started: the case is stopped, as one still queued is.
@@ -1772,7 +1770,6 @@ class ExperimentRunner(RunnerBase):
                         code="submission_failed",
                         error=f"Submission failed: {exc}",
                     )
-                self._release_slot(execution, case.case_id)
                 return
 
             outcome, stop_reason = await self._await_case(execution, future)
@@ -1783,7 +1780,7 @@ class ExperimentRunner(RunnerBase):
                     await self._record_run_end(execution, case, outcome)
                 # The simulator has exited: its permit goes to the next case
                 # before the log is read, which waits on the one parser.
-                self._release_slot(execution, case.case_id)
+                self._release_slot(execution, case)
                 outcome = await self._end_of_run(execution, case, outcome, kept=True)
                 if (
                     outcome.error is None
@@ -1843,11 +1840,6 @@ class ExperimentRunner(RunnerBase):
                         error=outcome.error,
                         evidence=outcome.failure_evidence,
                     )
-                self._release_slot(execution, case.case_id)
-        except asyncio.CancelledError:
-            if acquired and case.case_id in execution.slots_held and case.status == "queued":
-                self._release_slot(execution, case.case_id)
-            raise
         except Exception as exc:
             if execution.job.recovery is None:
                 raise
@@ -1860,8 +1852,8 @@ class ExperimentRunner(RunnerBase):
                 else "recovery_artifact_invalid",
                 error=str(exc),
             )
-            if acquired and case.case_id not in execution.retained_slots:
-                self._release_slot(execution, case.case_id)
+        finally:
+            self._release_slot(execution, case)
 
     @staticmethod
     async def _record_run_end(
@@ -1974,7 +1966,6 @@ class ExperimentRunner(RunnerBase):
                 _with_partial_raw(_stopped_run_evidence(limits, outcome), kept),
             ),
         )
-        self._release_slot(execution, case.case_id)
 
     async def _kill_until_exit(
         self,
@@ -2065,7 +2056,7 @@ class ExperimentRunner(RunnerBase):
         self._background.spawn(
             self._retire_late_exit(execution, case, outcome), key=job_id, loop=self.loop
         )
-        self._release_slot(execution, case_id)
+        self._release_slot(execution, case)
         if execution.live.done and not execution.retained_slots:
             self._executions.pop(job_id, None)
 
@@ -2374,9 +2365,24 @@ class ExperimentRunner(RunnerBase):
         if execution.job.recovery is None and execution.case_event_count % step == 0:
             execution.request.state.persist_job(execution.job)
 
-    def _release_slot(self, execution: _Execution, case_id: str) -> None:
-        """Release a case's acquired capacity exactly once on the event loop."""
+    def _release_slot(self, execution: _Execution, case: ExperimentCase) -> None:
+        """Give back the permits ``case`` holds, the job's and the runner's,
+        unless its simulator may still be running. Call on the event loop.
+
+        The one place that decides it: called when a run ends, when a case's
+        task ends in whatever way, and when a simulator that outlived its kill
+        exits. It may be called again for a case that holds nothing. Whether a
+        simulator may be running is read off the launch, not off the case's
+        status, which a stop sets to an end while the launch is still held: a
+        case is stamped as its launch passes the gate, which none does after a
+        stop, and its future is done once its run reported an end or its
+        launch failed.
+        """
+        case_id = case.case_id
         if case_id not in execution.slots_held:
+            return
+        future = execution.futures.get(case_id)
+        if case.submitted_at is not None and future is not None and not future.done():
             return
         execution.slots_held.discard(case_id)
         execution.retained_slots.discard(case_id)
