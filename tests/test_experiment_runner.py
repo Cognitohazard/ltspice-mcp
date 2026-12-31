@@ -866,6 +866,7 @@ class TestCaseConcurrencyAndTimeouts:
         assert case.failure_code == "kill_unconfirmed"
         assert case.case_id in execution.retained_slots
         assert execution.semaphore._value == 0
+        assert runner._launch_slots._value == 0
         assert receipt.job.status == "completed_with_failures"
 
         token = submissions[0]
@@ -882,6 +883,7 @@ class TestCaseConcurrencyAndTimeouts:
         assert case.case_id not in execution.retained_slots
         assert not raw.exists()
         assert execution.semaphore._value == 1
+        assert runner._launch_slots._value == 1
         assert any(item["code"] == "late_simulator_exit" for item in case.observations)
         assert case.log_diagnostics is not None
         assert [entry["code"] for entry in case.log_diagnostics["diagnostics"]] == [

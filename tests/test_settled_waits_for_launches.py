@@ -6,6 +6,11 @@ launch has not. ``SessionState.settled()``, ``ExperimentRunner.settled(job)``
 and the session's shutdown each say when a job's work is over, and each counts
 that launch. The launch is held on an event here, so the moment lasts until the
 test ends it.
+
+A case launching holds one of the permits that limit parallel runs, the job's
+and the runner's. The second half of these tests counts both after each way a
+case ends: one kept is a run fewer at a time for as long as the server lives,
+and one given back twice is a run more than the limit.
 """
 
 from __future__ import annotations
@@ -20,17 +25,19 @@ from typing import Any
 import pytest
 
 from ltspice_mcp import state as state_module
-from ltspice_mcp.lib import experiment_runner
+from ltspice_mcp.lib import experiment_runner, experiment_store
 from ltspice_mcp.lib.experiment_runner import ExperimentRunner
-from ltspice_mcp.lib.experiment_types import ExperimentJob
+from ltspice_mcp.lib.experiment_types import ExperimentCase, ExperimentJob
 from ltspice_mcp.state import SessionState
 from ltspice_mcp.tools.experiments import RunExperimentsInput, handle_run_experiments
 from tests.conftest import (
     CONTROLLED_STARTUP_REASON,
     CONTROLLED_STARTUP_REFUSED,
     LIVENESS_S,
+    await_until,
     coordinator_returned,
     fake_simulator,
+    start_when,
 )
 from tests.test_recovery_cancel_gate import _HeldWrite, _starts
 from tests.test_recovery_launch import RecordedNGspice
@@ -38,7 +45,7 @@ from tests.test_recovery_launch_pool import _begin, _recoverable_job
 
 
 class _HeldLaunch:
-    """One job's launch, held on its thread before it does anything."""
+    """One case's launch, held on its thread before it does anything."""
 
     def __init__(self) -> None:
         self.entered = asyncio.Event()
@@ -47,16 +54,16 @@ class _HeldLaunch:
 
 
 class _Launches:
-    """Holds the launch of every one-case job until the test releases it."""
+    """Holds the launch of every case until the test releases it."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self._loop = asyncio.get_running_loop()
-        self._held: dict[str, _HeldLaunch] = {}
+        self._held: dict[tuple[str, str], _HeldLaunch] = {}
         self._holding = True
         launch = ExperimentRunner._submit_case_under_cancel_gate
 
         def held(runner: ExperimentRunner, execution: Any, case: Any, suffix: str) -> bool:
-            hold = self.of(execution.job)
+            hold = self._of_case(execution.job, case)
             self._loop.call_soon_threadsafe(hold.entered.set)
             hold.release.wait()
             try:
@@ -66,8 +73,12 @@ class _Launches:
 
         monkeypatch.setattr(ExperimentRunner, "_submit_case_under_cancel_gate", held)
 
-    def of(self, job: ExperimentJob) -> _HeldLaunch:
-        hold = self._held.setdefault(job.job_id, _HeldLaunch())
+    def of(self, job: ExperimentJob, index: int = 0) -> _HeldLaunch:
+        """The launch of ``job``'s case ``index``."""
+        return self._of_case(job, job.cases[index])
+
+    def _of_case(self, job: ExperimentJob, case: ExperimentCase) -> _HeldLaunch:
+        hold = self._held.setdefault((job.job_id, case.case_id), _HeldLaunch())
         if not self._holding:
             hold.release.set()
         return hold
@@ -87,15 +98,22 @@ async def launches(monkeypatch: pytest.MonkeyPatch):
     held.release_all()
 
 
-async def _submitted(state: SessionState, work_dir: Path, name: str) -> ExperimentJob:
-    """A one-case job, admitted."""
+async def _submitted(
+    state: SessionState, work_dir: Path, name: str, *, cases: int = 1, **execution: Any
+) -> ExperimentJob:
+    """A job of ``cases`` cases, admitted."""
     deck = work_dir / f"{name}.cir"
     deck.write_text("V1 1 0 1\nR1 1 0 1k\n.op\n.end\n", encoding="utf-8")
     args = RunExperimentsInput.model_validate(
         {
             "request_id": name,
             "circuits": [{"path": str(deck)}],
-            "execution": {"wait_s": 0},
+            "variations": (
+                [{"kind": "assign", "assign": {"R1": [f"{n + 1}k" for n in range(cases)]}}]
+                if cases > 1
+                else []
+            ),
+            "execution": {"wait_s": 0, **execution},
             "lint": "off",
         }
     )
@@ -123,9 +141,13 @@ async def _stop(state: SessionState, runner: ExperimentRunner, job: ExperimentJo
     await state.job_registry.drain_pending()
 
 
+def _launch_at_once(state: SessionState, limit: int) -> None:
+    """The default limit depends on the machine's processors."""
+    state.config = dataclasses.replace(state.config, max_parallel_sims=limit)
+
+
 def _launch_two_at_once(state: SessionState) -> None:
-    """The default is one at a time on a machine with one processor."""
-    state.config = dataclasses.replace(state.config, max_parallel_sims=2)
+    _launch_at_once(state, 2)
 
 
 async def test_settled_waits_for_the_held_launch_of_a_stopped_job(
@@ -225,7 +247,8 @@ async def test_a_stopped_launch_still_queued_for_a_thread_is_withdrawn(
 ):
     """One job holds the only launch thread and another, whose launch is queued
     behind it, is stopped. The stopped job settles while the thread is still
-    held, and its launch never begins."""
+    held, and its launch never begins. The permits it held are back before the
+    thread is free, and none of the other job's."""
     fake_simulator(monkeypatch)
     _launch_two_at_once(state_with_sim)
     with ThreadPoolExecutor(max_workers=1) as one_thread:
@@ -242,9 +265,13 @@ async def test_a_stopped_launch_still_queued_for_a_thread_is_withdrawn(
             monkeypatch.setattr(one_thread, "submit", submitting)
             waiting = await _submitted(state_with_sim, work_dir, "waiting")
             await asyncio.wait_for(queued.wait(), LIVENESS_S)
+            stopped = runner._executions[waiting.job_id]
+            assert runner._launch_slots._value == 0
             await _stop(state_with_sim, runner, waiting)
             await asyncio.wait_for(runner.settled(waiting), LIVENESS_S)
             assert not launches.of(holding).returned.is_set()
+            assert runner._launch_slots._value == 1
+            assert stopped.semaphore._value == stopped.capacity
         finally:
             launches.release_all()
         await asyncio.wait_for(state_with_sim.settled(), LIVENESS_S)
@@ -376,3 +403,227 @@ async def test_settled_returns_when_a_stop_ends_a_launch_waiting_on_the_loop(
     await asyncio.wait_for(asyncio.gather(settling, stopping), LIVENESS_S)
     assert job.status == "cancelled"
     assert started == []
+
+
+def _assert_every_permit_is_back(runner: ExperimentRunner, execution: Any) -> None:
+    """The runner and the job have exactly as many free permits as their limits."""
+    assert runner._launch_slots._value == runner.max_parallel
+    assert runner._slots_claimed == 0
+    assert execution.semaphore._value == execution.capacity
+
+
+async def _assert_a_later_job_runs(
+    state: SessionState, work_dir: Path, launches: _Launches, runner: ExperimentRunner
+) -> None:
+    launches.release_all()
+    later = await _submitted(state, work_dir, "later")
+    await coordinator_returned(state, later)
+    assert later.status == "completed"
+    assert list(state.runners._runners.values()) == [runner], "the later job ran on another runner"
+
+
+@pytest.mark.parametrize("stopped_by", ["cancel", "deadline"])
+async def test_a_job_stopped_while_it_launches_gives_its_permits_back(
+    state_with_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    launches: _Launches,
+    stopped_by: str,
+):
+    """Three cases launch at the limit of three and two wait for the job's
+    permits. The stop marks every case ended and then cancels its task, so the
+    permits must not depend on the case's status."""
+    submitted = fake_simulator(monkeypatch)
+    _launch_at_once(state_with_sim, 3)
+    execution_args: dict[str, Any] = {}
+    launching = asyncio.Event()
+    if stopped_by == "deadline":
+        # timing: the bound under test, which starts once the cases are launching
+        execution_args["job_deadline_s"] = 0.01
+        start_when(
+            monkeypatch,
+            ExperimentRunner,
+            "_deadline_watch",
+            lambda *_: launching.is_set(),
+            what="three launches",
+        )
+    job = await _submitted(state_with_sim, work_dir, "stopped", cases=5, **execution_args)
+    runner = state_with_sim.runners.get_experiment_runner_for(job)
+    assert runner is not None
+    execution = runner._executions[job.job_id]
+    for index in range(3):
+        await asyncio.wait_for(launches.of(job, index).entered.wait(), LIVENESS_S)
+    assert runner._launch_slots._value == execution.semaphore._value == 0
+    launching.set()
+    if stopped_by == "cancel":
+        await _stop(state_with_sim, runner, job)
+    await coordinator_returned(state_with_sim, job)
+    launches.release_all()
+    await asyncio.wait_for(state_with_sim.settled(), LIVENESS_S)
+
+    assert submitted == []
+    assert {case.failure_code for case in job.cases} == {
+        "cancelled" if stopped_by == "cancel" else "job_deadline"
+    }
+    _assert_every_permit_is_back(runner, execution)
+    await _assert_a_later_job_runs(state_with_sim, work_dir, launches, runner)
+
+
+async def test_a_case_stopped_by_another_cases_refused_launch_gives_its_permits_back(
+    state_with_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    launches: _Launches,
+):
+    """Two cases launch. The first finds the job cancelled by another process
+    and is refused, which stops the second while its launch is held."""
+    submitted = fake_simulator(monkeypatch)
+    _launch_two_at_once(state_with_sim)
+    state_with_sim.job_registry.persist_enabled = True
+
+    async def no_watch(_runner: ExperimentRunner, _execution: Any) -> None:
+        """The refused launch is what finds the cancel here, not the poll."""
+
+    monkeypatch.setattr(ExperimentRunner, "_external_cancel_watch", no_watch)
+    job = await _submitted(state_with_sim, work_dir, "stopped", cases=2)
+    runner = state_with_sim.runners.get_experiment_runner_for(job)
+    assert runner is not None
+    execution = runner._executions[job.job_id]
+    for index in range(2):
+        await asyncio.wait_for(launches.of(job, index).entered.wait(), LIVENESS_S)
+    await state_with_sim.job_registry.drain_pending()
+    assert await asyncio.to_thread(
+        experiment_store.request_cancellation,
+        job.job_id,
+        state_with_sim.working_dir,
+        job.control_token,
+    )
+
+    launches.of(job, 0).release.set()
+    await coordinator_returned(state_with_sim, job)
+    assert not launches.of(job, 1).returned.is_set()
+    launches.release_all()
+    await asyncio.wait_for(state_with_sim.settled(), LIVENESS_S)
+
+    assert submitted == []
+    assert [case.status for case in job.cases] == ["cancelled", "cancelled"]
+    _assert_every_permit_is_back(runner, execution)
+    await _assert_a_later_job_runs(state_with_sim, work_dir, launches, runner)
+
+
+@pytest.mark.parametrize(
+    "ending",
+    ["runs to its end", "launch fails", "stopped while launching", "stopped while running"],
+)
+async def test_a_case_gives_its_permits_back_once(
+    state_with_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    launches: _Launches,
+    ending: str,
+):
+    """Of two permits another job's launch holds one throughout, so the runner
+    is never idle and never gets a fresh set of permits: what is free at the
+    end is what this case gave back. Guards against a permit given back twice,
+    which would raise the limit."""
+    _launch_two_at_once(state_with_sim)
+    exits: list[Any] = []
+    fake_simulator(
+        monkeypatch, delay_s=None if ending == "stopped while running" else 0.0, held=exits
+    )
+
+    async def kill(_runner: ExperimentRunner, _token: str) -> None:
+        exits.pop()()
+
+    monkeypatch.setattr(ExperimentRunner, "_kill_case", kill)
+    if ending == "launch fails":
+
+        def failing(*_args: Any, **_kwargs: Any) -> None:
+            raise OSError("no such simulator")
+
+        monkeypatch.setattr(ExperimentRunner, "submit_netlist", failing)
+    runner, _other = await _launching(state_with_sim, work_dir, launches, "other")
+    _runner, job = await _launching(state_with_sim, work_dir, launches, "ending")
+    execution = runner._executions[job.job_id]
+    assert runner._launch_slots._value == 0
+    assert execution.semaphore._value == execution.capacity - 1
+    if ending == "stopped while launching":
+        await _stop(state_with_sim, runner, job)
+    launches.of(job).release.set()
+    if ending == "stopped while running":
+        await await_until(lambda: job.cases[0].status == "running")
+        await _stop(state_with_sim, runner, job)
+    await coordinator_returned(state_with_sim, job)
+    await asyncio.wait_for(runner.settled(job), LIVENESS_S)
+
+    assert job.cases[0].failure_code == {
+        "runs to its end": None,
+        "launch fails": "submission_failed",
+    }.get(ending, "cancelled")
+    assert runner._launch_slots._value == 1
+    assert runner._slots_claimed == 1
+    assert execution.semaphore._value == execution.capacity
+
+
+async def test_a_stopped_run_whose_end_cannot_be_recorded_gives_its_permits_back(
+    state_with_sim: SessionState,
+    work_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    launches: _Launches,
+):
+    """The simulator is killed and reports its exit, and the work that records
+    how far it got then fails: the case's task ends with that error."""
+    exits: list[Any] = []
+    fake_simulator(monkeypatch, delay_s=None, held=exits)
+    _launch_at_once(state_with_sim, 1)
+    launches.release_all()
+
+    async def kill(_runner: ExperimentRunner, _token: str) -> None:
+        exits.pop()()
+
+    def unreadable(*_args: Any, **_kwargs: Any) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(ExperimentRunner, "_kill_case", kill)
+    monkeypatch.setattr(experiment_runner, "_read_raw_progress", unreadable)
+    runner, job = await _launching(state_with_sim, work_dir, launches)
+    execution = runner._executions[job.job_id]
+    await await_until(lambda: job.cases[0].status == "running")
+    await _stop(state_with_sim, runner, job)
+
+    [task] = execution.case_tasks.values()
+    assert isinstance(task.exception(), MemoryError)
+    assert job.cases[0].status == "cancelled"
+    _assert_every_permit_is_back(runner, execution)
+
+
+@pytest.mark.skipif(CONTROLLED_STARTUP_REFUSED, reason=CONTROLLED_STARTUP_REASON)
+async def test_a_recoverable_job_stopped_while_it_launches_gives_its_permits_back(
+    state_with_sim: SessionState, monkeypatch: pytest.MonkeyPatch, launches: _Launches
+):
+    state = state_with_sim
+    state.job_registry.persist_enabled = True
+    started, _ = _starts(monkeypatch)
+
+    def recoverable(name: str) -> tuple[ExperimentJob, Any]:
+        return _recoverable_job(state, job_id=f"exp_{name}", request_id=name, cases=1)
+
+    job, request = recoverable("stopped")
+    assert job.output_folder is not None
+    runner = state.runners.get_experiment_runner(
+        asyncio.get_running_loop(), RecordedNGspice, job.output_folder.parent, 1
+    )
+    await _begin(runner, request, job)
+    await asyncio.wait_for(launches.of(job).entered.wait(), LIVENESS_S)
+    execution = runner._executions[job.job_id]
+    await _stop(state, runner, job)
+    launches.release_all()
+    await asyncio.wait_for(state.settled(), LIVENESS_S)
+
+    assert started == []
+    assert job.status == "cancelled"
+    _assert_every_permit_is_back(runner, execution)
+    later, request = recoverable("later")
+    await _begin(runner, request, later)
+    await coordinator_returned(state, later)
+    assert later.status == "completed"
